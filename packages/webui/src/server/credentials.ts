@@ -28,6 +28,11 @@ export interface WebuiCredential {
 export const WEBUI_CREDENTIAL_COOKIE = "webui_credential";
 
 export function createWebuiCredential(): WebuiCredential {
+  // === pair-host: 固定 token。原版每次启动 randomUUID() 换新 → 重启后所有链接失效，
+  // 每次都得重新取。优先用 unit 里的 WEBUI_TOKEN；长度 <16 视为误设，回落到随机值，
+  // 免得一个短环境变量把凭据变成弱口令。
+  const fixed = process.env.WEBUI_TOKEN;
+  if (typeof fixed === "string" && fixed.length >= 16) return { token: fixed };
   return { token: randomUUID() };
 }
 

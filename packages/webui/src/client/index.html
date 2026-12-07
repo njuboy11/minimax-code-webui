@@ -6,6 +6,46 @@
     <title>MiniMax Code</title>
     <link rel="icon" type="image/png" sizes="96x96" href="./assets/img/minimax-code-agent-icon.png" />
     <link rel="stylesheet" href="./styles.css" />
+  <!-- dsh: fix file drag-and-drop v2 (upstream dragover never preventDefault; only the composer form accepts drops) -->
+<script>
+(function () {
+  function isFileDrag(e) {
+    var dt = e.dataTransfer;
+    if (!dt) return false;
+    var types = dt.types ? Array.prototype.slice.call(dt.types) : [];
+    if (types.indexOf("Files") !== -1) return true;
+    if (dt.items) {
+      for (var i = 0; i < dt.items.length; i++) if (dt.items[i].kind === "file") return true;
+    }
+    return false;
+  }
+  function isEditable(t) {
+    if (!t || !t.tagName) return false;
+    return t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.isContentEditable === true;
+  }
+  window.addEventListener("dragover", function (e) {
+    if (isFileDrag(e) || !isEditable(e.target)) e.preventDefault();
+  }, false);
+  window.addEventListener("drop", function (e) {
+    var fileDrag = isFileDrag(e);
+    if (!fileDrag && isEditable(e.target)) return;
+    e.preventDefault();
+    if (!fileDrag) return;
+    var form = document.querySelector("form[data-webui-composer=\"true\"]");
+    if (!form || form.contains(e.target)) return;
+    var files = e.dataTransfer && e.dataTransfer.files;
+    if (!files || !files.length) return;
+    try {
+      var dt = new DataTransfer();
+      Array.prototype.forEach.call(files, function (f) { dt.items.add(f); });
+      form.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
+    } catch (err) {
+      console.warn("[dsh] forward drop failed:", err);
+    }
+  }, false);
+})();
+</script>
+
   </head>
   <body class="font-sans bg-bg_grouped_secondary text-text_default_primary">
     <div id="webui-root"></div>
