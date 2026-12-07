@@ -1,0 +1,182 @@
+{
+  "$comment": "Every client source that produces a floating layer, with the decision the coordinator migration took for it. `pnpm check:webui-overlays` fails on a surface that is not listed, on a `managed` entry whose source never registers, and on an exception without its interaction boundary. `--strict` fails while any entry is pending.",
+  "dispositions": {
+    "managed": "registers with the coordinator and attaches no listener",
+    "borrows-role": "renders role=\"dialog\" for labelling, is not a layer",
+    "exception": "cannot join; its interaction boundary is stated",
+    "pending": "not migrated yet; the reason is recorded"
+  },
+  "files": {
+    "features/design/ui/DesignPrompt.tsx": { "disposition": "managed", "note": "the caret reference list uses the shared dropdown coordinator without stealing the editable prompt focus" },
+    "features/design/ui/DesignNodeParams.tsx": { "disposition": "managed", "note": "model, parameter and count chips own distinct shared dropdown layers above their triggers" },
+    "features/design/ui/DesignToolPanel.tsx": { "disposition": "managed", "note": "media tool forms and the clip editor use shared dropdown coordination at their source button or card" },
+    "features/design/ui/DesignMenu.tsx": {
+      "disposition": "managed",
+      "note": "source-derived Design node, edge, blank and add menus use the shared dropdown coordinator at a measured pointer or toolbar anchor"
+    },
+    "features/design/ui/DesignDialogs.tsx": {
+      "disposition": "managed",
+      "note": "templates, assets, tools and capabilities retain anchored dropdowns; destructive deletion alone uses WebuiDialog with explicit Escape dismissal"
+    },
+    "ui/field.tsx": {
+      "disposition": "managed",
+      "note": "the shared select menu uses the dropdown coordinator for dismissal and focus return"
+    },
+    "features/account/ui/AccountLoginPage.tsx": {
+      "disposition": "managed",
+      "note": "the sign-in page registers with the coordinator as a full-viewport layer and attaches no listener of its own"
+    },
+    "features/account/ui/UserMenu.tsx": {
+      "disposition": "managed",
+      "note": "the account menu layers on the shared dropdown and closes its fly-outs on every close; the two fly-outs borrow role=dialog for labelling only and live inside that layer, and the portalled settings modal registers its own layer"
+    },
+    "features/account/ui/UserMenuUsage.tsx": {
+      "disposition": "borrows-role",
+      "note": "renders role=dialog for labelling only: it is a hover/focus fly-out inside the account menu's layer and is dismissed by that menu, not by itself"
+    },
+    "features/composer/ui/ComposerEditorStaging.tsx": {
+      "disposition": "managed",
+      "note": "the mention and command menus; the composer region carries both layer ids"
+    },
+    "features/composer/ui/ComposerPermissionControl.tsx": {
+      "disposition": "managed",
+      "note": "the permission menu"
+    },
+    "features/composer/ui/ComposerProjectRow.tsx": {
+      "disposition": "managed",
+      "note": "the home project menu uses the shared dropdown; the operating system owns its folder chooser"
+    },
+    "features/composer/ui/ContextUsageIndicator.tsx": {
+      "disposition": "managed",
+      "note": "the context usage popover"
+    },
+    "features/composer/ui/WebuiComposer.tsx": {
+      "disposition": "managed",
+      "note": "the composer's tool menu"
+    },
+    "features/goal/ui/GoalBanner.public.tsx": {
+      "disposition": "managed",
+      "note": "the delete-goal confirmation uses WebuiDialog with shared scrim, fixed actions and a deferred dismissal policy while deletion is in flight"
+    },
+    "features/models/ui/ModelPicker.public.tsx": {
+      "disposition": "managed",
+      "note": "one layer with a ladder of its own: request-close walks list to panel, a press outside closes"
+    },
+    "features/models/ui/ProviderFormPanel.public.tsx": {
+      "disposition": "managed",
+      "note": "provider editor and delete confirmation use WebuiDialog; the preset and format pickers remain nested managed popovers"
+    },
+    "features/models/ui/ModelSelect.public.tsx": {
+      "disposition": "managed",
+      "note": "the model list is one managed layer; the menu it opens reports its own layer id so the dismissal ladder stays with the shared coordinator"
+    },
+    "features/plugins/ui/PluginCatalogue.tsx": {
+      "disposition": "managed",
+      "note": "the catalogue's filter menu"
+    },
+    "features/plugins/ui/PluginManagementList.tsx": {
+      "disposition": "managed",
+      "note": "row action menus use one managed dropdown layer at a time"
+    },
+    "features/miniapp/ui/MiniAppAppsList.public.tsx": {
+      "disposition": "managed",
+      "note": "Mini App row action menus use the shared managed dropdown layer"
+    },
+    "features/channel/ui/ChannelConnectPanel.public.tsx": {
+      "disposition": "managed",
+      "note": "the bot deletion confirmation; a dismissal closes it"
+    },
+    "features/remote-control/ui/RemoteControlPanel.public.tsx": {
+      "disposition": "managed",
+      "note": "the pairing-code modal; a dismissal closes it"
+    },
+    "features/plugins/ui/PluginImportDialog.tsx": {
+      "disposition": "managed",
+      "note": "a modal layer; a dismissal closes it"
+    },
+    "features/plugins/ui/PluginItemDialog.tsx": {
+      "disposition": "managed",
+      "note": "the plugin editor and the MCP dialog, one layer each mount"
+    },
+    "features/plugins/ui/AgentSelect.public.tsx": {
+      "disposition": "managed",
+      "note": "the agent list is one managed layer, opened by the scheduled-task agent field through the shared coordinator"
+    },
+    "features/settings/ui/MemoryManagerDialog.tsx": {
+      "disposition": "managed",
+      "note": "the parent and nested confirmation use the shared WebuiDialog shell; the menu names the parent directly, so dialog, menu and confirmation stay one nested path"
+    },
+    "features/settings/ui/SettingsModal.public.tsx": {
+      "disposition": "managed",
+      "note": "full-page settings host keeps its page-like layout as a documented visual exception and provides a managed parent boundary to nested dialogs"
+    },
+    "features/settings/ui/settings-atoms.tsx": {
+      "disposition": "managed",
+      "note": "the settings dialog adapter renders the shared WebuiDialog shell; its close policy is passed to the shared coordinator registration"
+    },
+    "features/settings/ui/UsageModelSettings.tsx": {
+      "disposition": "managed",
+      "note": "the model-source menu registers with the coordinator as a layer of the settings page, which is itself a managed parent"
+    },
+    "features/transcript/ui/MessageActions.tsx": {
+      "disposition": "managed",
+      "note": "rewind preview uses WebuiDialog and its fixed shared actions slot"
+    },
+    "features/transcript/ui/MessageItem.tsx": {
+      "disposition": "managed",
+      "note": "fork dialog uses WebuiDialog and mounts only while active"
+    },
+    "features/workspace/ui/WebuiWorkspaceTabStrip.public.tsx": {
+      "disposition": "managed",
+      "note": "the tab strip's overflow menu"
+    },
+    "features/workspace/ui/WorkspaceProgressPanel.tsx": {
+      "disposition": "managed",
+      "note": "commit dialog uses WebuiDialog with shared actions slot"
+    },
+    "ui/ContextMenu.tsx": {
+      "disposition": "managed",
+      "note": "opened at a point; a press anywhere else ends it"
+    },
+    "ui/dialog.tsx": {
+      "disposition": "managed",
+      "note": "the shared public modal shell portals into the document body, registers with the coordinator, and delegates inertness/focus containment and restoration to the browser platform"
+    },
+    "ui/feedback.tsx": {
+      "disposition": "exception",
+      "boundary": "the pending-action overlay is feedback about one command, not a surface the reader opened: it has no dismissal of its own, so it does not register with the coordinator. It portals into the platform's portal target, covers the viewport while the action settles, and leaves with the action's result. It is inert to Escape and outside presses by construction, and a second action cannot start because the control that started it is disabled while it shows."
+    },
+    "features/ssh/ui/SshPanel.public.tsx": {
+      "disposition": "managed",
+      "note": "the SSH panel hosts the add, details and removal dialogs; each registers with the coordinator through the shared dialog and attaches no listener of its own"
+    },
+    "features/ssh/ui/ssh-add-connection-dialog.tsx": {
+      "disposition": "managed",
+      "note": "the add-connection dialog registers with the coordinator as a managed layer and attaches no listener of its own"
+    },
+    "features/ssh/ui/ssh-connection-details-dialog.tsx": {
+      "disposition": "managed",
+      "note": "the connection-details dialog registers with the coordinator as a managed layer and attaches no listener of its own"
+    },
+    "features/ssh/ui/ssh-project-form.tsx": {
+      "disposition": "managed",
+      "note": "the project form renders through the shared dialog, which registers with the coordinator and owns dismissal"
+    },
+    "features/ssh/ui/ssh-terminal-view.tsx": {
+      "disposition": "managed",
+      "note": "the remote terminal window renders through the shared dialog, which registers with the coordinator and owns dismissal"
+    },
+    "features/scheduling/ui/scheduling-editor.tsx": {
+      "disposition": "managed",
+      "note": "the scheduled-task form renders through the shared dialog, which registers with the coordinator and owns dismissal"
+    },
+    "features/ssh/ui/ssh-connection-row.tsx": {
+      "disposition": "managed",
+      "note": "the row's menu is the shared dropdown, which registers with the coordinator and owns its own dismissal"
+    },
+    "features/browser/ui/BrowserAuthorizationSwitches.public.tsx": {
+      "disposition": "managed",
+      "note": "the installation-key dialog is WebuiDialog, so the shared scrim, focus return and dismissal policy own it"
+    }
+  }
+}
