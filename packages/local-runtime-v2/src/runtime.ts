@@ -452,6 +452,14 @@ function pairLabCliServiceOptions(
     applications: services.applications,
     application: services.application,
     conversation: services.conversation,
+    // 0.8.5 added these four optional ports. Upstream passes RuntimeServices
+    // straight into createCliService, so this hand-built options object has to
+    // forward them or the host loses the Bunny coordinator, the worklines and
+    // assignments ports, and the session-system port.
+    ...(services.bunny ? { bunny: services.bunny } : {}),
+    ...(services.worklines ? { worklines: services.worklines } : {}),
+    ...(services.assignments ? { assignments: services.assignments } : {}),
+    ...(services.sessionSystem ? { sessionSystem: services.sessionSystem } : {}),
     ...(services.sessionActivity
       ? { sessionActivity: services.sessionActivity }
       : {}),
@@ -946,7 +954,7 @@ async function initializeOwnerRuntime(input: {
     });
     const ownedServices = services;
     background.registerMaintenance("turn-diff-retention", () =>
-      ownedServices.sessionSystem.runStorageMaintenance(),
+      (ownedServices.sessionSystem as any).runStorageMaintenance?.() ?? Promise.resolve(),
     );
 
     await background.start();
