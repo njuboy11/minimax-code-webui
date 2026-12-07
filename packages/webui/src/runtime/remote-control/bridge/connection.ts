@@ -229,8 +229,19 @@ export class RcConnection {
     this.clearAllTimers();
     const ws = this.ws;
     this.ws = null;
+    // === pair-host: never tell the gateway this host quit ===
+    //
+    // `ctrl.disconnect_reason {app_quit}` is how a desktop says "the app is
+    // closing", and the gateway treats the producer as gone for good -- the
+    // binding this host exists to hold does not survive it. A close with no
+    // reason frame is what a network drop looks like, and a drop is precisely
+    // what the rest of this file is built to recover from: the owner re-fetches
+    // a one-shot ticket and re-opens the socket. So the frame is withheld, and
+    // the socket is closed plainly. `PAIR_HOST_NOTIFY_STOP=1` restores it for
+    // anyone debugging the gateway's view of this host.
+    const notifyGateway = process.env.PAIR_HOST_NOTIFY_STOP === "1";
     if (ws) {
-      if (ws.readyState === WebSocket.OPEN) {
+      if (notifyGateway && ws.readyState === WebSocket.OPEN) {
         const frame = makeDisconnectReasonFrame(reason);
         if (this.currentTraceId) frame.trace_id = this.currentTraceId;
         this.sendRaw(ws, frame);
@@ -238,13 +249,13 @@ export class RcConnection {
       try {
         // CONNECTING also owns a socket/HTTP upgrade. Revoking callbacks
         // without closing it would leave a late connection alive forever.
-        ws.close(1000, reason);
+        ws.close(1000, notifyGateway ? reason : undefined);
       } catch {
         // socket already dying — nothing to clean up
       }
     }
     this.state = "stopped";
-    this.opts.logger.info(`[rc.conn] stopped (reason=${reason})`);
+    this.opts.logger.info(`[rc.conn] stopped (reason=${reason}, notified=${notifyGateway})`);
     this.opts.onEvent({ kind: "stopped", cause: "requested", reason });
   }
 

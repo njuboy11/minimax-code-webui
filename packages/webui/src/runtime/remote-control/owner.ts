@@ -206,6 +206,35 @@ export function createWebuiRemoteControl(
   /** The account the bridge binds the phone to. */
   const currentUserId = (): string | undefined => credential.userId;
 
+  // === pair-host: 401 自愈 ===
+  //
+  // The server can invalidate a bearer this host still believes in: another
+  // client of the same login session refreshes, the grant rotates, and the
+  // token in this host's store stops working while its own `expiresAtMs` is
+  // hours away. `credential.refresh()` cannot help -- it only re-reads the
+  // store -- so every poll keeps failing with 401 and, once the socket drops,
+  // the phone can never be reached again.
+  //
+  // On a 401 the host therefore asks for a renewal the local expiry cannot
+  // justify, then re-reads the credential so the next attempt carries the new
+  // bearer. Throttled, because the watcher polls every few seconds and a
+  // renewal that keeps failing must not turn into a renewal loop.
+  let lastForcedRenewalAtMs = 0;
+  const FORCED_RENEWAL_INTERVAL_MS = 60_000;
+  const recoverFromUnauthorized = async (error: unknown): Promise<void> => {
+    const code = (error as { readonly code?: unknown } | null | undefined)?.code;
+    if (code !== "token_expired") return;
+    const now = Date.now();
+    if (now - lastForcedRenewalAtMs < FORCED_RENEWAL_INTERVAL_MS) return;
+    lastForcedRenewalAtMs = now;
+    logger.warn("[rc.owner] the server rejected the bearer (401); forcing a credential renewal");
+    const renewed = await host.refreshAuthCredential?.().catch(() => false);
+    logger.info(`[rc.owner] forced renewal ${renewed ? "succeeded" : "failed"}`);
+    // Re-read through the same seam the pairing client uses, so the next call
+    // carries the renewed bearer instead of the cached one.
+    await credential.refresh().catch(() => undefined);
+  };
+
   /**
    * The self-heal loop.
    *
@@ -249,6 +278,7 @@ export function createWebuiRemoteControl(
       logger.info(`[rc.owner] binding refresh found no usable binding state=${info.state ?? "none"}`);
       return false;
     } catch (error) {
+      await recoverFromUnauthorized(error);
       logger.warn(
         `[rc.owner] binding refresh failed: ${error instanceof Error ? error.message : String(error)}`,
       );
@@ -371,6 +401,21 @@ export function createWebuiRemoteControl(
    */
   let watchTimer: NodeJS.Timeout | undefined;
   let watching = false;
+  // === pair-host: say what the server reports about this device's binding ===
+  //
+  // The watcher polls every few seconds and used to answer a missing binding by
+  // returning in silence. On a headless host nothing else reports that state, so
+  // "the pairing is gone, pair again" looked exactly like "everything is fine".
+  // The line is written only when the answer changes.
+  let lastReportedBinding: string | undefined;
+  const reportBindingState = (state: string, bindingId: number | undefined): void => {
+    const key = `${state}:${bindingId ?? "none"}`;
+    if (key === lastReportedBinding) return;
+    lastReportedBinding = key;
+    logger.info(
+      `[rc.owner] the server reports state=${state} binding_id=${bindingId ?? "none"} for this device`,
+    );
+  };
   const watchBinding = async (): Promise<void> => {
     if (watching || lifetime.signal.aborted) return;
     watching = true;
@@ -383,6 +428,7 @@ export function createWebuiRemoteControl(
       requireOpen();
       const info = await pairingClient().getBinding(lifetime.signal);
       requireOpen();
+      reportBindingState(info.state ?? "none", info.binding_id);
       if (info.state !== "bound" || info.binding_id === undefined) return;
       if (!info.ticket || !info.endpoint) return;
       const inUse = identityStore().ensure().binding_id;
@@ -413,6 +459,7 @@ export function createWebuiRemoteControl(
       requireOpen();
       await ensureProxy().connect();
     } catch (error) {
+      await recoverFromUnauthorized(error);
       logger.warn(
         `[rc.owner] binding watch failed: ${error instanceof Error ? error.message : String(error)}`,
       );

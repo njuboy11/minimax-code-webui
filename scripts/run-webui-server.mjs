@@ -188,10 +188,45 @@ if (!process.env.WEBUI_SERVER_TSX) {
 // or transferred away. The runtime has no per-session lifecycle signal, and
 // this is the only place that holds both the harness port and the browser
 // service, so the release is wired here rather than on one operation.
-const port = createHarnessPortFromHost(assembled.host, {
+const basePort = createHarnessPortFromHost(assembled.host, {
   onSessionEnded: (sessionId) => browser.releaseSession(sessionId),
   browserPort: browser.port,
 });
+// === pair-host: the phone link is permanent ===
+//
+// This host exists to hold one pairing open for good, so the two operations that
+// would end it are refused by default. Both are reachable from the phone: the
+// remote-control bridge routes any daemon path the gateway allows (`cmd.route`),
+// so "unpair" in the App is a request to this port, not a local action.
+//
+// `disconnectRemoteControl({unbind:true})` deletes the binding on the server and
+// clears the local identity -- the next App launch then needs a new code.
+// `resolveRemoteControlUnbind({confirmed:true})` is the same deletion through the
+// pending-unbind record. Neither is needed by anything that runs here: there is
+// no browser to confirm an unbind, and a headless host has no reason to drop its
+// own pairing. Refusing keeps the binding alive; the phone quitting the App
+// cannot take it with it.
+//
+// `PAIR_HOST_ALLOW_UNBIND=1` restores both, for the one time someone really
+// wants to unpair this machine.
+const allowUnbind = process.env.PAIR_HOST_ALLOW_UNBIND === "1";
+const port = {
+  ...basePort,
+  async disconnectRemoteControl(request) {
+    if (request?.unbind === true && !allowUnbind) {
+      console.warn("[pair-host] refused an unbind request; the pairing is kept");
+      return { success: false, error: "this host keeps its pairing (unbind is disabled)" };
+    }
+    return basePort.disconnectRemoteControl(request);
+  },
+  async resolveRemoteControlUnbind(request) {
+    if (request?.confirmed === true && !allowUnbind) {
+      console.warn("[pair-host] refused an unbind confirmation; the pairing is kept");
+      return { success: false, error: "this host keeps its pairing (unbind is disabled)" };
+    }
+    return basePort.resolveRemoteControlUnbind(request);
+  },
+};
   // The registry and the terminal port are assembled here, by the host, and the
   // network service binds what it was handed (T14). The manager itself belongs to
   // this service's resource scope — one per service, not a host-wide singleton
@@ -228,11 +263,14 @@ const port = createHarnessPortFromHost(assembled.host, {
     // The service closes every Mini App proxy on the way down; a leaked listener
     // holds a plugin's derived port, which would make that Mini App unstartable.
     miniappProxies,
-    // The standalone host owns the process; HTTP shutdown uses the same
-    // bounded cleanup as Ctrl+C. Repeated requests do not force a second exit.
-    requestShutdown: () => {
-      if (!stopping) shutdown();
-    },
+    // === pair-host: no `requestShutdown` ===
+    //
+    // The standalone host owns the process, and `POST /webui-shutdown` is the
+    // page's own way to end it. This host has no page, and the route is reachable
+    // from the phone through the bridge's generic route -- a request the gateway
+    // happens to allow would stop the whole host and take the pairing offline
+    // with it. Not passing the callback makes the route answer 404, so the only
+    // things that can stop this process are its own signals (systemd).
   });
   const close = async () => {
     await service.close();
@@ -274,6 +312,26 @@ const port = createHarnessPortFromHost(assembled.host, {
   // runtime cannot take this port for one of its own Mini Apps first.
   startupStage("preparing-miniapp-proxy");
   await miniappProxies.prepare();
+  // === pair-host: bring the phone link up by itself ===
+  //
+  // The bridge is lazy: nothing creates it until something asks for its status,
+  // and in the WebUI that "something" is the browser opening the 远程控制 tab.
+  // This host has no browser, so without this call the host comes up with no
+  // socket to the gateway at all -- the phone sees the device offline and the
+  // person has to pair again. One status read creates the bridge and starts its
+  // binding watcher, which then applies the persisted binding and opens the
+  // socket on its own (and re-opens it after any drop).
+  startupStage("resuming-remote-control");
+  try {
+    const status = await port.getRemoteControlStatus();
+    console.log(`[pair-host] remote control resumed (phase=${status?.phase ?? "unknown"})`);
+  } catch (error) {
+    // Not fatal: the watcher retries every few seconds, and a host that cannot
+    // hold the link should still serve its local API.
+    console.error(
+      `[pair-host] remote control resume failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
   startupStage("ready");
   console.log(`[webui] server listening at ${info.boundUrl}`);
   console.log(`[webui] Mini App port: ${miniappPort}`);

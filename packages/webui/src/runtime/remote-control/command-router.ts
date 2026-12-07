@@ -28,6 +28,8 @@ import type {
   WebuiRuntimeAttachment,
   WebuiRuntimeCliService,
 } from "../harness/host-contract.js";
+// === pair-host: 子代理面板要合成的子会话视图（与 App 收到的 projects.list 同一套投影）。
+import type { SessionTreeChildView } from "@mavis/protocol/local";
 
 /** 远程控制协议的 API 前缀。 */
 const REMOTE_API_PREFIX = "/minimax-desktop/api/v1";
@@ -179,6 +181,191 @@ export function createRemoteControlLocalRuntimeInvoke(
     return protocolViewResponse(await cliService.putPinnedItemsOrder(items));
   };
 
+  // === pair-host: 子代理侧边栏（Subagents）===
+  //
+  // 桌面 App 的「Subagents」面板只认会话树：面板行 = `store.childSessions[parentSessionId]`
+  // （3.1.24 渲染层 `29542` 模块的 `E()`），而这个 map 只由两处灌：
+  // `applySessionList`（认**同级条目**里的 `parent_session_id`）与
+  // `applySessionTreeNodes`（认树节点的 `child_sessions`）。
+  //
+  // 远程控制下我们一处都没喂到，所以面板永远空：
+  //   * App 从不请求会话树 —— 全量日志里 `cmd.session.list` / `session/tree` 都是 0 次；
+  //   * `GET /projects` 走我们的 overlay，节点是 `{session, child_sessions}`，子会话只嵌在
+  //     `child_sessions` 里；而 App 的项目路径只调 `applySessionList`，不读 `child_sessions`。
+  //     App 自己的分页逻辑（`p.some(e => !!e.parent_session_id)` 时才继续翻页）也说明官方
+  //     口径就是「子会话作为同级条目返回」，我们的 overlay 少喂了这一半。
+  //
+  // 修法两半，都是**只读派生**：不改内核、不写会话历史，每次轮询按当前子会话重算，
+  // 派生失败就退化成今天的行为。
+  //   1. `/projects` 与项目会话列表在 `sessions[]` 末尾补子会话的同级条目
+  //      （`siblingChildSessionNodes`）：App 的 `f()` 接受这种节点，侧边栏列表按
+  //      `!parent_session_id` 把它们滤掉（所以会话列表页仍然不显示子代理），
+  //      `applySessionList` 则把它们灌进 `childSessions` —— 面板就有行了。
+  //   2. 历史响应里派生一条 `subagent.execution` durable system 事件
+  //      （`subagentExecutionMessages`）给面板补状态、给转录补生命周期行。
+  const SUBAGENT_EXECUTION_MSG_PREFIX = "rc-subagent-execution-";
+
+  /** 当前会话的子会话（子代理），走 App 收到 `projects.list` 的同一套投影。 */
+  const subagentChildren = async (
+    sessionId: string,
+  ): Promise<readonly SessionTreeChildView[]> => {
+    const listProjectGroups = cliService.listProjectGroups;
+    if (!listProjectGroups) return [];
+    try {
+      const result = await listProjectGroups.call(cliService, {
+        sessionFilter: {
+          archived: false,
+          includeHidden: true,
+          excludeInternalTreeSessions: true,
+        },
+        limit: 50,
+        sessionLimit: 200,
+      });
+      const groups = Array.isArray(result?.projects) ? result.projects : [];
+      for (const group of groups) {
+        const sessions = Array.isArray(group?.sessions) ? group.sessions : [];
+        for (const node of sessions) {
+          if (node?.session?.sessionId !== sessionId) continue;
+          return Array.isArray(node.childSessions) ? node.childSessions : [];
+        }
+      }
+    } catch {
+      // 派生失败不能影响历史本身：面板空着和今天一样，历史照常返回。
+    }
+    return [];
+  };
+
+  /**
+   * 子会话状态 → `subagent.execution` 的 status 枚举
+   * （`started | completed | failed | aborted | interrupted`）。
+   * 子会话视图的 `statusType`：0=Idle 1=Started 2=Error 3=Abort。
+   */
+  const subagentExecutionStatus = (child: SessionTreeChildView): string => {
+    const statusType = child.status?.statusType;
+    if (statusType === 1) return "started";
+    if (statusType === 2) return "failed";
+    if (statusType === 3) return "aborted";
+    return "completed";
+  };
+
+  /**
+   * 每个子会话一条 `subagent.execution` durable system 事件消息。
+   *
+   * 形状逐字对齐桌面 App 3.1.24 的历史解析器（渲染层 `c21935` 的 `A()` 与 `9162` 的
+   * `iB()`），前两版就是踩在这里：
+   *   * `A()` 只放行 `session.spawned` / `subagent.execution` / `communication.message` /
+   *     `delegation.message` / `todo_updated`，且 `subagent.execution` **必须**带
+   *     `msg_type === 3`（SystemEvent），否则整条丢弃；
+   *   * `iB()` 要 `parent_session_id` / `child_session_id` / `turn_id` / `agent_name` 四个
+   *     非空字符串、父子不相等，`status` ∈ started|completed|failed|aborted|interrupted；
+   *   * 载荷是**扁平**的（`parsed` 就是整个 JSON），不嵌 `data`。
+   * 这类消息会被 App 的转录过滤器剔除（`null === A(content)`），不会把 JSON 当文本画出来。
+   */
+  const subagentExecutionMessages = (
+    children: readonly SessionTreeChildView[],
+    parentSessionId: string,
+  ): Record<string, unknown>[] =>
+    children.flatMap((child) => {
+      const childSessionId = child.sessionId;
+      const childAgentName = child.agentName;
+      if (!childSessionId || !childAgentName) return [];
+      const agent = {
+        agentName: childAgentName,
+        sessionId: childSessionId,
+        parentSessionId,
+        ...(child.title ? { title: child.title } : {}),
+      };
+      return [
+        {
+          msgId: `${SUBAGENT_EXECUTION_MSG_PREFIX}${childSessionId}`,
+          msgType: 3,
+          timestamp: child.createdAt,
+          msgContent: JSON.stringify({
+            eventType: "subagent.execution",
+            parent_session_id: parentSessionId,
+            child_session_id: childSessionId,
+            // 子会话视图不带 turn id；给一个稳定非空值，免得客户端按「缺字段」丢弃。
+            turn_id: childSessionId,
+            agent_name: childAgentName,
+            agent_display_name: childAgentName,
+            ...(child.title ? { title: child.title } : {}),
+            status: subagentExecutionStatus(child),
+            ...(child.createdAt !== undefined ? { createdAt: child.createdAt } : {}),
+            ...(child.updatedAt !== undefined ? { updatedAt: child.updatedAt } : {}),
+          }),
+          toolCalls: [],
+          attachments: [],
+          // 转录不按 role 过滤、只抑制 `todo_updated`，所以给 parts 让它走 parts 分支：
+          // 渲染成一条正常的「agent joined」行，而不是把 JSON 当文本显示。
+          parts: [{ id: `agent-joined-${childSessionId}`, type: "agent_joined", agent }],
+        },
+      ];
+    });
+
+  /**
+   * 把树节点里的子会话补成 `sessions[]` 的同级条目（带 `parent_session_id`）。
+   *
+   * 远程控制下 App 自己的项目/会话树路由（`listProjectSessions` / `listSessionTreePage` /
+   * `getSidebarSessionTree`）根本到不了我们这里 —— 网关没有映射。全量日志里 `/projects`
+   * 只有一种调用形态（`limit=100&session_limit=100`，网关的「生产者资源快照」）。
+   * 面板的子会话表因此只能靠这条链：
+   *   快照里的会话 id → App 逐个 `session.get` → `applySessionList` 按 `parent_session_id`
+   *   把它们灌进 `childSessions`（面板行）。
+   * 所以子会话**必须**出现在 `/projects` 的 `sessions[]` 里，否则 App 压根不知道它们存在。
+   *
+   * 代价是同一份快照也渲染左侧「远程会话」目录，而那个组件（`iW`）只跳过
+   * `archived` / `pinned`，不看父 id —— 子会话会和父会话并排出现，点进去还会整页跳转。
+   * 所以这里给补出来的条目标 `archived: true`：左侧目录与命令面板都会跳过它们，
+   * 而面板用的子会话信息来自随后的 `session.get`（权威值，`archived: false`），不受影响。
+   *
+   * 条目仍然发**树节点**形状 `{session, childSessions: []}`，而不是裸的会话对象：
+   * 响应出口 `protocolViewWire` 会把键全转成 snake_case，而 App 的 `f()` 对裸条目只认
+   * camelCase 的 `e.sessionId`（会被丢掉）；走 `toSessionTreeNodeFromDesktop`（要 `e.session`）
+   * 则由 `toSessionInfo` 读 snake_case，没问题。
+   */
+  const siblingChildSessionNodes = (
+    nodes: readonly {
+      readonly session?: { readonly sessionId?: string } | undefined;
+      readonly childSessions?: readonly SessionTreeChildView[] | undefined;
+    }[],
+  ): Record<string, unknown>[] => {
+    const seen = new Set<string>();
+    for (const node of nodes) {
+      const id = node?.session?.sessionId;
+      if (id) seen.add(id);
+    }
+    const entries: Record<string, unknown>[] = [];
+    for (const node of nodes) {
+      const parentSessionId = node?.session?.sessionId;
+      if (!parentSessionId) continue;
+      const children = Array.isArray(node?.childSessions) ? node.childSessions : [];
+      for (const child of children) {
+        const childSessionId = child?.sessionId;
+        if (!childSessionId || seen.has(childSessionId)) continue;
+        seen.add(childSessionId);
+        entries.push({
+          session: {
+            sessionId: childSessionId,
+            agentName: child.agentName,
+            parentSessionId,
+            ...(child.title !== undefined ? { title: child.title } : {}),
+            ...(child.createdAt !== undefined ? { createdAt: child.createdAt } : {}),
+            ...(child.updatedAt !== undefined ? { updatedAt: child.updatedAt } : {}),
+            // 见上：左侧远程目录只按 archived / pinned 过滤，标归档才能把子会话藏起来。
+            archived: true,
+            ...(child.compressed !== undefined ? { compressed: child.compressed } : {}),
+            ...(child.frameworkType !== undefined ? { frameworkType: child.frameworkType } : {}),
+            ...(child.sessionKind !== undefined ? { sessionKind: child.sessionKind } : {}),
+            ...(child.status !== undefined ? { status: child.status } : {}),
+            visibility: "visible",
+          },
+          childSessions: [],
+        });
+      }
+    }
+    return entries;
+  };
+
   /** `GET /session/{id}/message` —— 一页会话记录。 */
   const sessionMessages = async (
     ctx: RouteContext,
@@ -186,17 +373,27 @@ export function createRemoteControlLocalRuntimeInvoke(
   ): Promise<Response> => {
     const limit = readQueryNumber(ctx.url.searchParams.get("limit"));
     const before = readString(ctx.url.searchParams.get("before"));
+    const sessionId = decodeURIComponent(match[1] ?? "");
     const result = await cliService.getMessages({
-      id: decodeURIComponent(match[1] ?? ""),
+      id: sessionId,
       ...(limit !== undefined ? { limit } : {}),
       ...(before !== undefined ? { before } : {}),
     });
+    const messages: Record<string, unknown>[] = (result.messages ?? []).map((message) => ({
+      ...message,
+      toolCalls: message.toolCalls ?? [],
+      attachments: message.attachments ?? [],
+    }));
+    // 只在最新一页注入：桥把 `messages[0].msg_id` 当成下一页游标，追加在末尾不影响分页。
+    const children = before === undefined ? await subagentChildren(sessionId) : [];
+    const executionMessages = subagentExecutionMessages(children, sessionId);
+    if (executionMessages.length > 0) {
+      logger.info(
+        `[rc.invoke] GET /session/${sessionId}/message -> +${executionMessages.length} subagent.execution messages`,
+      );
+    }
     return protocolViewResponse({
-      messages: (result.messages ?? []).map((message) => ({
-        ...message,
-        toolCalls: message.toolCalls ?? [],
-        attachments: message.attachments ?? [],
-      })),
+      messages: [...messages, ...executionMessages],
       ...(result.hasMore !== undefined ? { hasMore: result.hasMore } : {}),
       ...(result.nextCursor ? { nextCursor: result.nextCursor } : {}),
       ...(result.lastMsgId ? { lastMsgId: result.lastMsgId } : {}),
@@ -640,14 +837,27 @@ export function createRemoteControlLocalRuntimeInvoke(
       ...(sessionLimit === undefined ? {} : { sessionLimit }),
     });
     const groups = Array.isArray(result?.projects) ? result.projects : [];
-    const sessionCount = groups.reduce(
+    // 子会话补成同级条目：App 的 Subagents 面板只从 `applySessionList` 的
+    // `parent_session_id` 分支拿数据，嵌在 `child_sessions` 里它读不到。
+    let flatChildCount = 0;
+    const enriched = groups.map((group) => {
+      const nodes = Array.isArray(group?.sessions) ? group.sessions : [];
+      const children = siblingChildSessionNodes(nodes);
+      flatChildCount += children.length;
+      return children.length > 0
+        ? { ...group, sessions: [...nodes, ...(children as unknown as typeof nodes)] }
+        : group;
+    });
+    const sessionCount = enriched.reduce(
       (total, group) => total + (Array.isArray(group?.sessions) ? group.sessions.length : 0),
       0,
     );
     logger.info(
-      `[rc.invoke] GET /projects -> ${groups.length} projects, ${sessionCount} sessions`,
+      `[rc.invoke] GET /projects -> ${enriched.length} projects, ${sessionCount} sessions` +
+        (flatChildCount > 0 ? ` (+${flatChildCount} sibling child sessions)` : "") +
+        ` query=${ctx.url.search || "(none)"}`,
     );
-    return protocolViewResponse(result);
+    return protocolViewResponse({ ...result, projects: enriched });
   };
 
   const projectSessions = async (ctx: RouteContext): Promise<Response> => {
@@ -663,10 +873,24 @@ export function createRemoteControlLocalRuntimeInvoke(
     const excludePurposePrefix = readString(query.get("exclude_purpose_prefix") ?? query.get("excludePurposePrefix"));
     const includePurposePrefix = readString(query.get("include_purpose_prefix") ?? query.get("includePurposePrefix"));
     if (!cliService.listProjectSessions) return errorResponse(501, NOT_IMPLEMENTED, "project sessions are not available");
-    return protocolViewResponse(await cliService.listProjectSessions(
+    const page = await cliService.listProjectSessions(
       { ...(projectKey !== undefined ? { projectKey } : {}), ...(projectId !== undefined ? { projectId } : {}), ...(workspaceDir !== undefined ? { workspaceDir } : {}) },
       { ...(requestedAgent !== undefined ? { agentName: requestedAgent } : {}), filter: { archived: false, includeHidden: true, excludeInternalTreeSessions: true, ...(excludePurposePrefix !== undefined ? { excludePurposePrefix } : {}), ...(includePurposePrefix !== undefined ? { includePurposePrefix } : {}) }, ...(limit !== undefined ? { limit } : {}), ...(cursor !== undefined ? { cursor } : {}) },
-    ));
+    );
+    // 同 `/projects`：子会话补成同级条目，否则 App 的 Subagents 面板读不到。
+    const nodes = Array.isArray(page?.sessions) ? page.sessions : [];
+    const children = siblingChildSessionNodes(nodes);
+    if (children.length > 0) {
+      logger.info(
+        `[rc.invoke] GET project sessions -> +${children.length} sibling child sessions`,
+      );
+    }
+    return protocolViewResponse({
+      ...page,
+      sessions: children.length > 0
+        ? [...nodes, ...(children as unknown as typeof nodes)]
+        : nodes,
+    });
   };
 
   /**
@@ -872,7 +1096,29 @@ export function createRemoteControlLocalRuntimeInvoke(
   };
 
   const configPut = async (ctx: RouteContext): Promise<Response> => {
-    if (ctx.body.field !== "beta.browserUseTooling" || typeof ctx.body.set !== "boolean") {
+    // 手机按 Desktop 的 `PUT /config` 契约发 `{field, set}`（见官方
+    // `applyLocalConfigUpdate`）。权限模式是本运行时唯一能落盘的一项；
+    // 没有它，手机选「主动询问 / 始终授权」只会拿到 501 然后跳回默认值。
+    const field = readString(ctx.body.field);
+    if (field === "permissionMode" || (field === undefined && ctx.body.permissionMode !== undefined)) {
+      const requested = readString(field === "permissionMode" ? ctx.body.set : ctx.body.permissionMode);
+      const mode = PERMISSION_MODE_OPTIONS.find((option) => option.value === requested)?.value;
+      if (!mode) {
+        return errorResponse(
+          400,
+          "INVALID_ARGUMENT",
+          `permissionMode must be one of ${PERMISSION_MODE_OPTIONS.map((option) => option.value).join(", ")}`,
+        );
+      }
+      await cliService.setPermissionMode({ mode });
+      return configGet();
+    }
+    if (field !== "beta.browserUseTooling" || typeof ctx.body.set !== "boolean") {
+      // The body may carry anything; log only its shape so a later unsupported
+      // field is diagnosable without printing values.
+      logger.warn(
+        `[rc.invoke] PUT /config unsupported field=${field ?? "<none>"} keys=${Object.keys(ctx.body).join(",")}`,
+      );
       return errorResponse(501, NOT_IMPLEMENTED, "this config update is not supported");
     }
     if (!options.browserPort) return errorResponse(501, NOT_IMPLEMENTED, "browser control is not available");
