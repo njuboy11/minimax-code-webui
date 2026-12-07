@@ -140,6 +140,7 @@ const WORKSPACE_KEYS = [
   "workspaceFileUrl",
   "readWorkspaceArchive",
   "extractWorkspaceArchive",
+  "listArtifacts",
 ] as const satisfies readonly (keyof WorkspacePort)[];
 
 const TERMINAL_KEYS = [

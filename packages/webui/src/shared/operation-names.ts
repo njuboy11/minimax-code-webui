@@ -38,6 +38,7 @@ export const GET_WORKSPACE_REVIEW_SUMMARY_OPERATION_NAME = "getWorkspaceReviewSu
 export const LIST_WORKSPACE_REVIEW_FILE_DIFFS_OPERATION_NAME = "listWorkspaceReviewFileDiffs" as const;
 export const GET_WORKSPACE_REVIEW_FILE_CONTENT_OPERATION_NAME = "getWorkspaceReviewFileContent" as const;
 export const SEARCH_WORKSPACE_REVIEW_DIFFS_OPERATION_NAME = "searchWorkspaceReviewDiffs" as const;
+export const LIST_ARTIFACTS_OPERATION_NAME = "listArtifacts" as const;
 export const READ_CANVAS_OPERATION_NAME = "readCanvas" as const;
 export const APPLY_CANVAS_OPERATION_NAME = "applyCanvas" as const;
 export const GET_DESIGN_STATE_OPERATION_NAME = "getDesignState" as const;
@@ -365,6 +366,7 @@ import type {
   WebuiWorkspaceReviewSummary,
 } from "./contracts/review.js";
 import type { WebuiCanvasDocument } from "./contracts/canvas.js";
+import type { WebuiArtifactPage } from "./contracts/artifacts.js";
 import type { GetDesignStateRequest, ApplyDesignActionRequest, DesignState } from "./contracts/design.js";
 import type {
   WebuiAdvisorView,
@@ -645,6 +647,22 @@ export interface OperationSpec {
       readonly prefix?: string;
     };
     response: WebuiWorkspaceArchiveExtractResult;
+  };
+  /**
+   * What the sessions delivered, newest first (`artifacts.listArtifacts`).
+   *
+   * Every field is a filter the runtime's catalog already understands, so the
+   * wire carries the query rather than a page size the client picked: absent
+   * `sessionId` lists across sessions, and `cursor` continues a page.
+   */
+  listArtifacts: {
+    request: {
+      readonly limit?: number;
+      readonly cursor?: string;
+      readonly sessionId?: string;
+      readonly spaceId?: string;
+    };
+    response: WebuiArtifactPage;
   };
   createTerminal: {
     request: { readonly workspaceDir?: string; readonly cols?: number; readonly rows?: number; readonly workspaceTabId?: string };

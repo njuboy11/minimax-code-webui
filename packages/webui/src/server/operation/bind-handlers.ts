@@ -79,6 +79,7 @@ import {
   getAdvisorOperation,
   selectAdvisorOperation,
   getSessionUsageOperation,
+  listArtifactsOperation,
 } from "./queue.js";
 import {
   createCronTaskOperation,
@@ -491,6 +492,12 @@ export const WEBUI_OPERATION_BINDINGS = {
   }),
   selectAdvisor: bind("models")("selectAdvisor")("selectAdvisor")({
     operation: selectAdvisorOperation,
+    args: (body) => [body],
+    result: identity,
+  }),
+  // artifacts
+  listArtifacts: bind("artifacts")("listArtifacts")("listArtifacts")({
+    operation: listArtifactsOperation,
     args: (body) => [body],
     result: identity,
   }),

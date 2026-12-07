@@ -19,6 +19,7 @@ import { createSessionsAdapter } from "./sessions.js";
 import { createExecutionAdapter } from "./execution.js";
 import { createInteractionsAdapter } from "./interactions.js";
 import { createWorkspaceAdapter } from "./workspace.js";
+import { createArtifactsAdapter } from "./artifacts.js";
 import { createSettingsAdapter } from "./settings.js";
 import { createModelsPluginsAdapter } from "./models-plugins.js";
 import { createMiniAppAdapter } from "./miniapp.js";
@@ -86,6 +87,7 @@ export function createHarnessPortFromHost(
     ...createExecutionAdapter(host),
     ...createInteractionsAdapter(host),
     ...createWorkspaceAdapter(host),
+    ...createArtifactsAdapter(host),
     ...createDesignAdapter(host),
     ...createSettingsAdapter(host),
     ...createModelsPluginsAdapter(host),

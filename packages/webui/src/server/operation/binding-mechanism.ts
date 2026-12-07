@@ -91,6 +91,7 @@ export type WebuiOperationPort = Pick<
   | "selectModel"
   | "getAdvisor"
   | "selectAdvisor"
+  | "listArtifacts"
   | "listSkills"
   | "listCronTasks"
   | "createCronTask"
@@ -277,6 +278,13 @@ export interface RuntimeGroups {
     WebuiHarnessPort,
     "listModels" | "selectModel" | "getAdvisor" | "selectAdvisor" | "listSkills"
   >;
+  /**
+   * The artifact catalog (交付物). Its own group because the capability is the
+   * runtime's session-system port rather than a workspace or model one, and a
+   * host without a catalog leaves the member `undefined` — which the client
+   * reads as "this build cannot list deliverables" and hides the section for.
+   */
+  readonly artifacts: Pick<WebuiHarnessPort, "listArtifacts">;
   /**
    * Scheduled tasks (ADR 0027). One group for the six members the panel needs, so the tickets that
    * add the mutations extend a group that already exists rather than inventing a second seam.

@@ -24,6 +24,7 @@ import type {
   WebuiWorkspaceReviewSearchResult,
   WebuiWorkspaceReviewSummary,
 } from "../../../../shared/contracts/review.js";
+import type { WebuiArtifactPage } from "../../../../shared/contracts/artifacts.js";
 
 export interface WorkspacePort {
   readonly listWorkspaceFileTree?: (request: {
@@ -79,4 +80,16 @@ export interface WorkspacePort {
     readonly destination: string;
     readonly prefix?: string;
   }) => Promise<WebuiWorkspaceArchiveExtractResult>;
+  /**
+   * What the sessions delivered (交付物). It belongs to the workspace business
+   * because the progress overview panel is where it is drawn; the catalog
+   * itself is the runtime's, and an absent member means "this host cannot list
+   * deliverables", which hides the section.
+   */
+  readonly listArtifacts?: (request?: {
+    readonly limit?: number;
+    readonly cursor?: string;
+    readonly sessionId?: string;
+    readonly spaceId?: string;
+  }) => Promise<WebuiArtifactPage>;
 }

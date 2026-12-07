@@ -175,6 +175,7 @@ import type {
   WebuiUpdateUserModelProviderRequest,
   WebuiTestUserModelCandidateRequest,
 } from "../shared/contracts/models.js";
+import type { WebuiArtifactPage } from "../shared/contracts/artifacts.js";
 import type { WebuiHostPrerequisiteFacts } from "../shared/capability-manifest.js";
 import type {
   WebuiMiniAppList,
@@ -484,6 +485,19 @@ export interface WebuiHarnessPort {
     readonly contextLimit?: number;
     readonly sessionId?: string;
   }): Promise<WebuiAdvisorView>;
+  /**
+   * What the sessions delivered (交付物), newest first.
+   *
+   * Optional on purpose, like the advisor: a host whose kernel exposes no
+   * artifact catalog answers `undefined` here, and the client then hides the
+   * section instead of drawing one that would always be empty.
+   */
+  listArtifacts?(request?: {
+    readonly limit?: number;
+    readonly cursor?: string;
+    readonly sessionId?: string;
+    readonly spaceId?: string;
+  }): Promise<WebuiArtifactPage>;
   getSessionUsage(request: {
     readonly id: string;
   }): Promise<Record<string, unknown>>;

@@ -2,12 +2,13 @@
   .webui-progress-panel-motion { position: fixed; top: 72px; right: 12px; z-index: 45; display: block; width: min(288px, calc(100vw - 24px)); min-width: 0; max-width: min(288px, calc(100vw - 24px)); overflow: hidden; }
   .webui-progress-overview-panel { position: static; display: flex; width: min(288px, calc(100vw - 24px)); min-width: min(288px, calc(100vw - 24px)); min-height: 0; flex: 0 0 auto; flex-direction: column; overflow: hidden; border: 0; background: transparent; padding: 0; }
   .webui-progress-overview-card { position: relative; display: flex; width: 100%; height: auto; max-height: max(0px, min(560px, calc(100vh - 88px))); max-height: max(0px, min(560px, calc(100dvh - 88px))); min-height: 0; box-sizing: border-box; flex-direction: column; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; border: .5px solid var(--border_default); border-radius: 16px; background: var(--bg_grouped_secondary_elevated); padding: 6px; box-shadow: none; color: var(--text_default_primary); }
-  .webui-progress-overview-card, .webui-progress-scroll, .webui-subagents-scroll { scrollbar-width: none; -ms-overflow-style: none; scrollbar-gutter: auto; }
-  .webui-progress-overview-card::-webkit-scrollbar, .webui-progress-scroll::-webkit-scrollbar, .webui-subagents-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
+  .webui-progress-overview-card, .webui-progress-scroll, .webui-subagents-scroll, .webui-artifacts-scroll { scrollbar-width: none; -ms-overflow-style: none; scrollbar-gutter: auto; }
+  .webui-progress-overview-card::-webkit-scrollbar, .webui-progress-scroll::-webkit-scrollbar, .webui-subagents-scroll::-webkit-scrollbar, .webui-artifacts-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
   .webui-progress-overview-main { display: flex; width: 100%; min-width: 0; min-height: 0; flex: 0 1 auto; flex-direction: column; overflow: visible; }
   .webui-progress-section { display: flex; width: 100%; height: auto; max-height: 200px; min-width: 0; min-height: 58px; box-sizing: border-box; flex: 0 0 auto; flex-direction: column; overflow: hidden; }
   .webui-progress-section.webui-environment-panel { height: auto; max-height: none; min-height: 58px; flex: 0 0 auto; }
   .webui-progress-section.webui-subagents-panel { height: auto; max-height: 200px; flex: 0 0 auto; }
+  .webui-progress-section.webui-artifacts-panel { height: auto; max-height: 200px; flex: 0 0 auto; }
   .webui-progress-section.is-collapsed { height: auto; min-height: 0; flex-basis: auto; }
   .webui-environment-panel, .webui-progress-panel, .webui-subagents-panel { min-width: 0; box-sizing: border-box; }
   .webui-progress-section-body { width: 100%; min-height: 0; flex: 1 1 auto; }
@@ -15,8 +16,10 @@
   .webui-progress-scroll { height: auto; max-height: 171px; min-height: 0; overflow-y: auto; overflow-x: hidden; }
   .webui-progress-empty { margin: 0; padding: 0 6px 6px; color: var(--text_default_tertiary); font-size: var(--size_14); line-height: 20px; }
   .webui-subagents-scroll { height: auto; max-height: 171px; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; -ms-overflow-style: none; scrollbar-gutter: auto; }
+  .webui-artifacts-scroll { height: auto; max-height: 171px; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; -ms-overflow-style: none; scrollbar-gutter: auto; }
   .webui-environment-panel + .webui-progress-panel { border-top: 1px solid var(--border_light); }
   .webui-progress-panel + .webui-subagents-panel { border-top: 1px solid var(--border_light); }
+  .webui-progress-panel + .webui-artifacts-panel, .webui-subagents-panel + .webui-artifacts-panel { border-top: 1px solid var(--border_light); }
   .webui-environment-body { min-height: 0; padding: 0 6px 6px; }
   .webui-environment-panel.is-loading .webui-environment-body { display: flex; min-height: 132px; box-sizing: border-box; flex-direction: column; justify-content: center; overflow: hidden; }
   .webui-environment-loading { display: flex; min-height: 132px; box-sizing: border-box; flex-direction: column; justify-content: center; gap: var(--spacing_8); overflow: hidden; padding: 0 6px 6px; color: var(--text_default_tertiary); font-size: var(--size_12); }
@@ -39,10 +42,25 @@
   .webui-progress-row--in_progress .webui-progress-marker { background: var(--bg_grouped_tertiary); color: var(--text_default_primary); }
   .webui-progress-row--pending .webui-progress-marker { background: var(--bg_default_secondary); color: var(--text_default_tertiary); }
   .webui-progress-row--cancelled .webui-progress-marker { background: var(--bg_default_secondary); color: var(--text_default_tertiary); }
-  .webui-subagent-row { display: flex; min-height: 32px; width: 100%; align-items: center; gap: var(--spacing_8); padding: 0 var(--spacing_4); }
+  .webui-subagent-row { display: flex; min-height: 32px; width: 100%; align-items: center; gap: var(--spacing_8); padding: 0 var(--spacing_4); font-size: var(--size_12); font-weight: var(--weight_regular); }
   .webui-subagent-status { display: inline-flex; width: 18px; height: 18px; flex: 0 0 18px; align-items: center; justify-content: center; border-radius: 50%; color: var(--text_default_tertiary); font-size: var(--size_14); font-weight: var(--weight_medium); }
   .webui-subagent-status--completed { background: var(--icon_default_secondary); color: var(--text_default_inverted); }
   .webui-subagent-status--error { color: var(--text_label_danger_secondary_default); }
   .webui-progress-section-body .webui-progress-scroll { overflow-y: auto; overflow-x: hidden; }
   .webui-progress-section-body .webui-subagents-scroll { overflow-y: auto; overflow-x: hidden; }
+  .webui-progress-section-body .webui-artifacts-scroll { overflow-y: auto; overflow-x: hidden; }
+  /* The delivering Session's heading: quieter and smaller than the section's own
+   * title, because it groups rows rather than naming the surface. */
+  .webui-artifact-group-title { display: flex; min-height: 26px; height: 26px; width: 100%; box-sizing: border-box; align-items: center; justify-content: flex-start; gap: var(--spacing_4); padding: 0 var(--spacing_4); color: var(--text_default_tertiary); font-size: var(--size_12); font-weight: var(--weight_regular); }
+  .webui-artifact-group-title .webui-progress-section-chevron { width: 14px; height: 14px; flex: 0 0 14px; }
+  .webui-artifact-row { display: flex; min-height: 30px; width: 100%; align-items: center; gap: var(--spacing_8); padding: 0 var(--spacing_4); color: var(--text_default_primary); font-size: var(--size_12); font-weight: var(--weight_regular); }
+  .webui-artifact-icon { width: 16px; height: 16px; flex: 0 0 16px; color: var(--icon_default_tertiary); }
+  .webui-artifacts-empty { margin: 0; padding: 0 6px 6px; color: var(--text_default_tertiary); font-size: var(--size_12); line-height: 18px; }
+  /* These are list rows, not actions: the `rail` size states 36px for a row
+   * that is pressed, and a 36px pitch reads as a list with air in it. The
+   * section states its own height, with two classes so it wins over the size
+   * class whatever order the stylesheets are bundled in. */
+  .webui-progress-section .webui-subagent-row { height: 30px; min-height: 30px; }
+  .webui-progress-section .webui-artifact-row { height: 28px; min-height: 28px; }
+  .webui-progress-section .webui-artifact-group-title { height: 24px; min-height: 24px; }
 }

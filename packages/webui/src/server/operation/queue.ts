@@ -1,7 +1,7 @@
 import { WebuiErrorCode } from "../../shared/envelope.js";
 import type { WebuiOperation } from "./operation-contract.js";
 import { validateSessionIdBody, validateOptionalObjectBody } from "./common.js";
-import { ABORT_SESSION_OPERATION_NAME, LIST_QUEUE_MESSAGES_OPERATION_NAME, DELETE_QUEUE_ITEM_OPERATION_NAME, STEER_QUEUE_ITEM_OPERATION_NAME, LIST_MODELS_OPERATION_NAME, SELECT_MODEL_OPERATION_NAME, GET_ADVISOR_OPERATION_NAME, SELECT_ADVISOR_OPERATION_NAME, LIST_SKILLS_OPERATION_NAME, GET_SESSION_USAGE_OPERATION_NAME } from "../../shared/operation-names.js";
+import { ABORT_SESSION_OPERATION_NAME, LIST_QUEUE_MESSAGES_OPERATION_NAME, DELETE_QUEUE_ITEM_OPERATION_NAME, STEER_QUEUE_ITEM_OPERATION_NAME, LIST_MODELS_OPERATION_NAME, SELECT_MODEL_OPERATION_NAME, GET_ADVISOR_OPERATION_NAME, SELECT_ADVISOR_OPERATION_NAME, LIST_SKILLS_OPERATION_NAME, GET_SESSION_USAGE_OPERATION_NAME, LIST_ARTIFACTS_OPERATION_NAME } from "../../shared/operation-names.js";
 export const abortSessionOperation: WebuiOperation<
   {
     readonly id: string;
@@ -357,6 +357,61 @@ export const getSessionUsageOperation: WebuiOperation<
   name: GET_SESSION_USAGE_OPERATION_NAME,
   validate: (body) =>
     validateSessionIdBody(GET_SESSION_USAGE_OPERATION_NAME, body),
+};
+
+/**
+ * One page of the artifact catalog (交付物).
+ *
+ * Every field is optional because the runtime's own query is: an absent
+ * `sessionId` lists across sessions, and an absent `limit` takes the catalog's
+ * default. The bound on `limit` is the catalog's own (`parseLimit`), stated here
+ * so a client learns the rule from the wire rather than from a runtime error.
+ */
+export const listArtifactsOperation: WebuiOperation<
+  {
+    readonly limit?: number;
+    readonly cursor?: string;
+    readonly sessionId?: string;
+    readonly spaceId?: string;
+  },
+  import("../../shared/contracts/artifacts.js").WebuiArtifactPage
+> = {
+  name: LIST_ARTIFACTS_OPERATION_NAME,
+  validate: (body) => {
+    const value = validateOptionalObjectBody(LIST_ARTIFACTS_OPERATION_NAME, body);
+    if (!value.ok) return value;
+    const { limit, cursor, sessionId, spaceId } = value.body;
+    if (
+      limit !== undefined &&
+      (!Number.isInteger(limit) || (limit as number) < 1 || (limit as number) > 200)
+    )
+      return {
+        ok: false,
+        code: WebuiErrorCode.invalidBody,
+        message: "limit must be an integer between 1 and 200",
+      };
+    for (const [field, entry] of [
+      ["cursor", cursor],
+      ["sessionId", sessionId],
+      ["spaceId", spaceId],
+    ] as const) {
+      if (entry !== undefined && (typeof entry !== "string" || !entry.trim()))
+        return {
+          ok: false,
+          code: WebuiErrorCode.invalidBody,
+          message: `${field} must be a non-empty string`,
+        };
+    }
+    return {
+      ok: true,
+      body: {
+        ...(typeof limit === "number" ? { limit } : {}),
+        ...(typeof cursor === "string" ? { cursor } : {}),
+        ...(typeof sessionId === "string" ? { sessionId } : {}),
+        ...(typeof spaceId === "string" ? { spaceId } : {}),
+      },
+    };
+  },
 };
 
 

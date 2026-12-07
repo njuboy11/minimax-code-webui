@@ -593,6 +593,36 @@ export interface WebuiRuntimeCliService {
   }>;
   /** === pair-host: 全局顾问开关（`advisor.enabled`）。 */
   getAdvisorEnabled?(): Promise<boolean> | undefined;
+  /**
+   * === pair-host: 交付物目录。运行时侧是
+   * `cliService.listArtifacts(query?) → CliArtifactPage`；这里照 `getAdvisor`
+   * 的做法把形状写死在 WebUI 自己的契约里。Optional 是因为没有
+   * `sessionSystem.artifactCatalog` 的内核连方法都没有 —— 缺它时客户端隐藏
+   * 「交付物」区块，而不是画一个永远空的列表。
+   */
+  listArtifacts?(query?: {
+    readonly limit?: number;
+    readonly cursor?: string;
+    readonly spaceId?: string;
+    readonly sessionId?: string;
+  }): Promise<{
+    readonly artifacts: readonly {
+      readonly id: string;
+      readonly name: string;
+      readonly path: string;
+      readonly extension: string;
+      readonly category: string;
+      readonly sessionId: string;
+      readonly sessionTitle: string;
+      readonly workspaceDir: string;
+      readonly deliveredAtMs: number;
+      readonly spaceId?: string;
+    }[];
+    readonly hasMore: boolean;
+    readonly nextCursor?: string;
+    readonly indexing: boolean;
+    readonly indexErrorCount: number;
+  }>;
   /** Converted: see `listProviderPresets`. */
   getSessionUsage(request: {
     readonly id: string;

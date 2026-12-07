@@ -73,6 +73,7 @@ import type {
 } from "../features/transcript/contracts/message-view.js";
 import type { WebuiTodo } from "../features/workspace/projection/panel-projection.js";
 import type { WebuiUsageQuotaResult } from "../../shared/contracts/usage-quota.js";
+import type { WebuiArtifact } from "../../shared/contracts/artifacts.js";
 import type { WebuiVersionInfo } from "../../shared/contracts/version.js";
 import type {
   WebuiWorkspaceProgressState,
@@ -922,6 +923,7 @@ export function WebuiClientFoundationApp(
   const [workspaceEnvironmentCollapsed, setWorkspaceEnvironmentCollapsed] = useState(false);
   const [workspaceProgressCollapsed, setWorkspaceProgressCollapsed] = useState(false);
   const [workspaceSubagentsCollapsed, setWorkspaceSubagentsCollapsed] = useState(false);
+  const [workspaceArtifactsCollapsed, setWorkspaceArtifactsCollapsed] = useState(false);
   /**
    * The rail's form.
    *
@@ -1033,9 +1035,22 @@ export function WebuiClientFoundationApp(
     setWorkspaceEnvironmentCollapsed(false);
     setWorkspaceProgressCollapsed(false);
     setWorkspaceSubagentsCollapsed(false);
+    setWorkspaceArtifactsCollapsed(false);
   }, [selectedSessionId]);
 
-  const progressPanelContent = <WebuiProgressOverviewPanel open={progressPanelOpen} workspaceDir={selectedSession?.workspaceDir} isDefaultWorkspace={selectedSession?.isDefaultWorkspace} environmentLoading={loading} todos={progressTodos} subagents={progressSubagents} showProgress={!homeMode} environmentCollapsed={workspaceEnvironmentCollapsed} progressCollapsed={workspaceProgressCollapsed} subagentsCollapsed={workspaceSubagentsCollapsed} onToggleEnvironment={() => setWorkspaceEnvironmentCollapsed((value) => !value)} onToggleProgress={() => setWorkspaceProgressCollapsed((value) => !value)} onToggleSubagents={() => setWorkspaceSubagentsCollapsed((value) => !value)} onMemberClick={handleWorkspaceSubagentClick} onOpenChanges={() => selectedSession?.workspaceDir && selectedSessionId ? dispatchWorkspacePanel({ type: "open-workspace-review", sessionId: selectedSessionId, workspaceDir: selectedSession.workspaceDir }) : undefined} onOpenTerminal={() => dispatchWorkspacePanel({ type: "open-tab", kind: "terminal", workspaceDir: selectedSession?.workspaceDir })} />;
+  const handleArtifactClick = useCallback(
+    (artifact: WebuiArtifact) => {
+      dispatchWorkspacePanel({
+        type: "open-file",
+        sessionId: artifact.sessionId,
+        workspaceDir: artifact.workspaceDir,
+        path: artifact.path,
+      });
+    },
+    [dispatchWorkspacePanel],
+  );
+
+  const progressPanelContent = <WebuiProgressOverviewPanel open={progressPanelOpen} workspaceDir={selectedSession?.workspaceDir} isDefaultWorkspace={selectedSession?.isDefaultWorkspace} environmentLoading={loading} todos={progressTodos} subagents={progressSubagents} showProgress={!homeMode} environmentCollapsed={workspaceEnvironmentCollapsed} progressCollapsed={workspaceProgressCollapsed} subagentsCollapsed={workspaceSubagentsCollapsed} artifactsCollapsed={workspaceArtifactsCollapsed} onToggleEnvironment={() => setWorkspaceEnvironmentCollapsed((value) => !value)} onToggleProgress={() => setWorkspaceProgressCollapsed((value) => !value)} onToggleSubagents={() => setWorkspaceSubagentsCollapsed((value) => !value)} onToggleArtifacts={() => setWorkspaceArtifactsCollapsed((value) => !value)} onMemberClick={handleWorkspaceSubagentClick} onArtifactClick={handleArtifactClick} onOpenChanges={() => selectedSession?.workspaceDir && selectedSessionId ? dispatchWorkspacePanel({ type: "open-workspace-review", sessionId: selectedSessionId, workspaceDir: selectedSession.workspaceDir }) : undefined} onOpenTerminal={() => dispatchWorkspacePanel({ type: "open-tab", kind: "terminal", workspaceDir: selectedSession?.workspaceDir })} />;
 
   const openTranscriptFile = useCallback<NonNullable<ComponentProps<typeof WebuiSessionTranscript>["onOpenFile"]>>(
     ({ sessionId, workspaceDir, reference }) => dispatchWorkspacePanel({
