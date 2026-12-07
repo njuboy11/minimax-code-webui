@@ -1,7 +1,7 @@
 import { marked, type Token } from "marked";
 import katex from "katex";
 import { isWebuiMermaidFence, WebuiMermaid } from "./webui-mermaid.js";
-import { WebuiIconFileReference } from "../../../shell/icons.js";
+import { WebuiIconFileReference, WebuiIconMessageCopied, WebuiIconMessageCopy } from "../../../shell/icons.js";
 import hljs from "highlight.js/lib/core";
 import bash from "highlight.js/lib/languages/bash";
 import c from "highlight.js/lib/languages/c";
@@ -32,6 +32,8 @@ import {
   type ReactNode,
 } from "react";
 import { parseWebuiMessageFileReference } from "../projection/message-file-reference.js";
+import { useWebuiBrowserCapabilities } from "../../../bindings/browser-capabilities.js";
+import { copyWebuiMessageText, scheduleWebuiCopiedReset } from "../application/message-feedback.js";
 
 // The same `highlight.js/lib/core` registration `components/workspace/WorkspacePanels.tsx`
 // performs for the file viewer — the full `highlight.js` bundle is never
@@ -425,27 +427,15 @@ function blocks(
     }
     if (token.type === "code") {
       const language = codeFenceLanguage(token.lang);
-      const highlighted = highlightCodeFence(token.text, language);
-      const gutter = codeFenceGutter(token.text);
       return (
-        <div key={key} className={gutter.length > 0 ? "webui-code-block webui-code-block--numbered" : "webui-code-block"}>
-          {gutter.length > 0 ? (
-            <ol className="webui-code-gutter" aria-hidden="true">
-              {gutter.map((lineNumber) => (
-                <li key={lineNumber}>{lineNumber}</li>
-              ))}
-            </ol>
-          ) : null}
-          <pre>
-            <code
-              className={highlighted === undefined ? undefined : `hljs language-${language}`}
-              data-language={token.lang ?? undefined}
-              {...(highlighted === undefined ? {} : { dangerouslySetInnerHTML: { __html: highlighted } })}
-            >
-              {highlighted === undefined ? token.text : undefined}
-            </code>
-          </pre>
-        </div>
+        <WebuiCodeBlock
+          key={key}
+          text={token.text}
+          language={language}
+          rawLang={token.lang}
+          highlighted={highlightCodeFence(token.text, language)}
+          gutter={codeFenceGutter(token.text)}
+        />
       );
     }
     if (token.type === "table") {
@@ -521,6 +511,75 @@ function blocks(
       </p>
     );
   });
+}
+
+/**
+ * One fenced code block, with its own copy affordance.
+ *
+ * It is a component rather than an element built inside `blocks()` because the
+ * "已复制" state has to live somewhere: `blocks()` renders through a cache that
+ * hands the same element back while a block is unchanged, so a flag held
+ * outside the element would be shared by every block ever rendered.
+ */
+function WebuiCodeBlock({
+  text,
+  language,
+  rawLang,
+  highlighted,
+  gutter,
+}: {
+  readonly text: string;
+  readonly language: string | undefined;
+  readonly rawLang: string | undefined;
+  readonly highlighted: string | undefined;
+  readonly gutter: readonly number[];
+}): ReactElement {
+  const { dom } = useWebuiBrowserCapabilities();
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      const ok = await copyWebuiMessageText(text, {
+        ...(typeof navigator !== "undefined" && navigator.clipboard
+          ? { clipboard: navigator.clipboard }
+          : {}),
+        ...(dom.portalTarget() ? { fallback: () => dom.copyTextFallback(text) } : {}),
+      });
+      setCopied(ok);
+      if (ok) scheduleWebuiCopiedReset(setCopied, window.setTimeout);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <div className={gutter.length > 0 ? "webui-code-block webui-code-block--numbered" : "webui-code-block"}>
+      {gutter.length > 0 ? (
+        <ol className="webui-code-gutter" aria-hidden="true">
+          {gutter.map((lineNumber) => (
+            <li key={lineNumber}>{lineNumber}</li>
+          ))}
+        </ol>
+      ) : null}
+      <pre>
+        <code
+          className={highlighted === undefined ? undefined : `hljs language-${language}`}
+          data-language={rawLang ?? undefined}
+          {...(highlighted === undefined ? {} : { dangerouslySetInnerHTML: { __html: highlighted } })}
+        >
+          {highlighted === undefined ? text : undefined}
+        </code>
+      </pre>
+      <button
+        type="button"
+        className="webui-code-copy"
+        data-webui-code-copy="true"
+        aria-label={copied ? "已复制" : "复制"}
+        onClick={() => void copy()}
+      >
+        {copied ? <WebuiIconMessageCopied size={16} /> : <WebuiIconMessageCopy size={16} />}
+        <span>{copied ? "已复制" : "复制"}</span>
+      </button>
+    </div>
+  );
 }
 
 /**

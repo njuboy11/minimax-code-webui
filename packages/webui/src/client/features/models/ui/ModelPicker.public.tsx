@@ -107,6 +107,41 @@ export interface ModelPickerProps {
 /** Which of the popup's two states is on screen. */
 type PickerView = "panel" | "list" | "advisor";
 
+/**
+ * The advisor mark: a lollipop swirl riding the left of the model name while
+ * this Session has an advisor on. Drawn inline rather than as an icon-font
+ * glyph so it keeps its colours at 18px and never inherits icon metrics.
+ */
+function WebuiAdvisorLollipop(): ReactElement {
+  return (
+    <svg
+      className="webui-advisor-lollipop"
+      viewBox="0 0 20 20"
+      width={18}
+      height={18}
+      aria-hidden="true"
+      focusable="false"
+    >
+      <circle cx="10" cy="10" r="9" fill="#FF6FA9" />
+      <path
+        d="M9.75 10.76 L9.51 10.83 L9.23 10.82 L8.93 10.73 L8.64 10.54 L8.40 10.25 L8.21 9.89 L8.12 9.45 L8.14 8.98 L8.29 8.49 L8.56 8.02 L8.96 7.60 L9.48 7.27 L10.09 7.06 L10.77 6.99 L11.49 7.08 L12.19 7.35 L12.85 7.79 L13.41 8.39 L13.84 9.14 L14.10 10.00 L14.16 10.93 L14.01 11.89 L13.63 12.82 L13.03 13.67 L12.24 14.39 L11.27 14.93 L10.17 15.25 L8.98 15.32 L7.78 15.13 L6.62 14.65 L5.56 13.91 L4.67 12.93 L4.00 11.74 L3.60 10.40 L3.51 8.97 L3.73 7.52 L4.29 6.12 L5.16 4.85 L6.32 3.77 L7.71 2.96"
+        fill="none"
+        stroke="#FFD84D"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M10.80 10.00 L10.94 10.21 L11.02 10.48 L11.02 10.79 L10.93 11.12 L10.74 11.45 L10.45 11.73 L10.06 11.95 L9.60 12.08 L9.09 12.10 L8.56 11.98 L8.04 11.73 L7.56 11.34 L7.17 10.82 L6.90 10.20 L6.77 9.49 L6.80 8.73 L7.02 7.97 L7.42 7.25 L8.00 6.61 L8.73 6.10 L9.60 5.75 L10.56 5.60 L11.56 5.68 L12.55 5.98 L13.48 6.52 L14.30 7.27 L14.94 8.22 L15.38 9.32 L15.56 10.53 L15.47 11.78 L15.09 13.01 L14.43 14.16 L13.51 15.17 L12.36 15.96 L11.03 16.49 L9.58 16.73 L8.07 16.63 L6.59 16.20 L5.22 15.43 L4.01 14.35"
+        fill="none"
+        stroke="#FFFFFF"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+      />
+      <circle cx="10" cy="10" r="9" fill="none" stroke="#E24C8E" strokeWidth="1" />
+    </svg>
+  );
+}
+
 export function WebuiModelPicker({
   models,
   selected,
@@ -501,6 +536,13 @@ export function WebuiModelPicker({
               <span className="webui-model-trigger-icon">
                 <WebuiIconModel />
               </span>
+              {/*
+                The advisor mark sits where the eye already goes to read the
+                model name: immediately left of it, not out past the chevron.
+                It only shows while the advisor is on, so its appearance is
+                itself the state.
+              */}
+              {advisor?.enabled ? <WebuiAdvisorLollipop /> : null}
               <WebuiInline as="span" gap="compact" align="baseline" className="min-w-0">
                 <span className="webui-model-trigger-label min-w-0 truncate whitespace-nowrap">
                   {triggerText}

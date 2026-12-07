@@ -750,3 +750,7 @@
   }
 
 }
+
+/* dsh: hide composer mascot（与 VM106 线上 npm WebUI 的补丁同款） */
+.webui-composer-mascot { display: none !important; }
+.webui-session-layout .webui-goal-composer-panel { --webui-composer-mascot-width: 0px !important; }

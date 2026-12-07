@@ -179,6 +179,46 @@
     background-color: var(--bg_grouped_tertiary);
     border-radius: var(--radius_16);
     overflow: hidden;
+    /* The copy affordance is positioned against the block, not the `pre`, so
+       it stays put while the code scrolls underneath it. */
+    position: relative;
+  }
+  /*
+   * Copy affordance for a fenced block.
+   *
+   * Quiet by default: a persistent button on every fence would compete with
+   * the code itself, so it surfaces on hover and on keyboard focus. A pointer
+   * device without hover (touch) gets it permanently, because there is no
+   * hover to wait for.
+   */
+  .webui-code-copy {
+    position: absolute;
+    top: var(--spacing_8);
+    right: var(--spacing_8);
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing_4);
+    padding: var(--spacing_4) var(--spacing_8);
+    border: 1px solid var(--border_tertiary_inactive);
+    border-radius: var(--radius_8);
+    background-color: var(--bg_grouped_tertiary);
+    color: var(--text_default_secondary);
+    font-size: 12px;
+    line-height: 16px;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+  .webui-code-block:hover .webui-code-copy,
+  .webui-code-copy:focus-visible {
+    opacity: 1;
+  }
+  .webui-code-copy:hover {
+    color: var(--text_default_primary);
+  }
+  @media (hover: none) {
+    .webui-code-copy { opacity: 1; }
   }
   .webui-code-block pre {
     margin: 0;

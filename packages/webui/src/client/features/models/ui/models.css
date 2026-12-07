@@ -98,6 +98,13 @@
     display: none;
   }
 
+  /* The advisor mark rides the model name, so it keeps the name's company:
+   * present in the trigger's full form, gone in the narrow glyph form where
+   * the name itself is not shown. */
+  .webui-advisor-lollipop {
+    flex-shrink: 0;
+  }
+
   @container webui-composer (max-width: 359px) {
     .webui-model-selector-trigger {
       width: 32px;
@@ -108,6 +115,7 @@
 
     .webui-model-selector-trigger .webui-model-trigger-label,
     .webui-model-selector-trigger .webui-model-trigger-chevron,
+    .webui-model-selector-trigger .webui-advisor-lollipop,
     .webui-model-selector-trigger [data-webui-model-chip-level="true"] {
       display: none;
     }
