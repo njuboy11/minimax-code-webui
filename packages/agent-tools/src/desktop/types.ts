@@ -331,6 +331,10 @@ export type LocalBrowserToolAction =
   | 'query'
   | 'navigate'
   | 'open_tab'
+  // pair-lab: restored. The WebUI's isolated-Chromium provider implements this
+  // action and the Desktop declared it in the generation the WebUI was written
+  // against; without it the runtime's gate refuses a call the provider can serve.
+  | 'return_to_previous_tab'
   | 'list_tabs'
   | 'select_tab'
   | 'close_tab'

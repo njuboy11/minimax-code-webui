@@ -143,6 +143,10 @@
       "types": "./src/miniapp-surface.ts",
       "import": "./dist/miniapp-surface.js"
     },
+    "./marketplace-visibility": {
+      "types": "./src/marketplace-visibility.ts",
+      "import": "./dist/marketplace-visibility.js"
+    },
     "./agent-mention": {
       "types": "./src/agent-mention/index.ts",
       "import": "./dist/agent-mention/index.js"

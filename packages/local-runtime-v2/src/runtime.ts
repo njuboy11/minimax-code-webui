@@ -30,6 +30,10 @@ import {
   type DatabaseInitializationResult,
 } from "./infra/db/initialize.js";
 import { createCliService } from "./local/app.js";
+// pair-lab: facade dependencies for the members the pairing host needs.
+import { createCliManagementApplication } from "./application/cli-management-application.js";
+import { PinApplication } from "./application/session/pin-application.js";
+import type { CliServiceOptions } from "./local/cli-service.js";
 import type {
   CreateLocalRuntimeHostOptions,
   CreatedLocalRuntimeHost,
@@ -303,7 +307,7 @@ async function createLocalRuntimeHostV2Internal(
       bindAskUserSuppressionProbe(v1.apiHost, ownerRuntime.services.turnSystem);
     }
     const cliService = ownerRuntime
-      ? createCliService(ownerRuntime.services)
+      ? createCliService(pairLabCliServiceOptions(ownerRuntime.services, v1))
       : undefined;
 
     const close = createSharedClose({
@@ -434,15 +438,51 @@ function reportDetachedOwnerChannelStartupTiming(
   });
 }
 
+/**
+ * pair-lab: compose the CliService dependencies the pairing host's restored
+ * members read from. Everything comes from the owner services already built
+ * for this host; nothing is constructed twice.
+ */
+function pairLabCliServiceOptions(
+  services: RuntimeServices,
+  v1: V1CreatedLocalRuntimeHost,
+): CliServiceOptions {
+  const agentRuntimePort = v1.apiHost.agentRuntimePort;
+  return {
+    applications: services.applications,
+    application: services.application,
+    conversation: services.conversation,
+    ...(services.sessionActivity
+      ? { sessionActivity: services.sessionActivity }
+      : {}),
+    management: createCliManagementApplication({
+      application: services.application,
+      canvas: services.canvas,
+      mcp: services.mcp,
+      ...(agentRuntimePort ? { agentManagementPort: agentRuntimePort } : {}),
+    }),
+    pin: new PinApplication({ service: services.pinService }),
+    projects: services.sessionSystem.projects.service,
+    workspace: services.workspace,
+    modelProviders: services.modelSystem.providers,
+    ...(services.cron ? { cron: services.cron } : {}),
+  };
+}
+
 function createStartedHost(
   v1: V1CreatedLocalRuntimeHost,
   ownerRuntime: InitializedOwnerRuntime | undefined,
   ready: Promise<void>,
 ): CreatedLocalRuntimeHost {
-  const cliService = ownerRuntime ? createCliService(ownerRuntime.services) : undefined;
+  const cliService = ownerRuntime
+    ? createCliService(pairLabCliServiceOptions(ownerRuntime.services, v1))
+    : undefined;
   return {
     ...v1,
     ...(ownerRuntime ? { application: ownerRuntime.services.application } : {}),
+    // pair-lab: expose the owner services so an out-of-tree host can implement
+    // facade members that no longer live on CliService.
+    ...(ownerRuntime ? { services: ownerRuntime.services } : {}),
     ...(cliService ? { cliService } : {}),
     apiHost: v1.apiHost,
     ready,
@@ -535,7 +575,13 @@ function isV2RuntimeOwner(options: CreateLocalRuntimeHostOptions): boolean {
     (options.runtimeOwnerKind === "electron" &&
       options.capabilities?.electronHost === true) ||
     ((options.runtimeOwnerKind === "cli" ||
-      options.runtimeOwnerKind === "tui") &&
+      options.runtimeOwnerKind === "tui" ||
+      // pair-lab: a WebUI host is a desktop-class client that embeds the CLI
+      // runtime, so it owns the V2 runtime exactly as an embedded command-line
+      // owner does. Without this the host is composed as a legacy V1 host with
+      // no CliService and no owner services, and every in-process facade the
+      // pairing bridge forwards to is missing.
+      options.runtimeOwnerKind === "webui") &&
       options.capabilities?.cliEmbedded === true)
   );
 }
@@ -841,6 +887,13 @@ async function initializeOwnerRuntime(input: {
       options.startupExecutionPolicy,
     );
     const electronOwner = options.runtimeOwnerKind === "electron";
+    // pair-lab: a WebUI host owns its scheduled execution the way the Desktop
+    // does — it is a long-lived desktop-class client with a Scheduler, so Cron
+    // definitions it stores are armed by it. Without this the host composes no
+    // Scheduler, `RuntimeServices.cron` is absent, and every scheduled-task
+    // member the pairing bridge forwards to has nothing to answer with.
+    const schedulerOwner =
+      electronOwner || options.runtimeOwnerKind === "webui";
     background = await createBackgroundRuntime({
       db: database.db,
       dataDir: v1.dataDir,
@@ -848,7 +901,7 @@ async function initializeOwnerRuntime(input: {
       metrics: v1.metricsClient,
       ...(options.nowMs ? { nowMs: options.nowMs } : {}),
       restorePersistedJobExecution: startupExecutionEnabled,
-      enableScheduler: electronOwner,
+      enableScheduler: schedulerOwner,
     });
     services = await createRuntimeServices({
       db: database.db,

@@ -287,6 +287,40 @@ export interface LocalRuntimeApplication {
     setPtcEnabled?(input: { enabled: boolean }): Promise<boolean>;
     /** Effective global advisor switch, as this host's config projection sees it. */
     getAdvisorEnabled?(): Promise<boolean>;
+    // pair-lab: the two long-term-memory switches and the four browser
+    // authorization grants, restored for the WebUI host. Optional on the same
+    // terms as the pairs above: an absent method means "this host cannot
+    // answer", never "off".
+    getMemorySettings?(): Promise<{ enabled: boolean; proactive: boolean }>;
+    setMemorySettings?(input: {
+      enabled?: boolean;
+      proactive?: boolean;
+    }): Promise<{ enabled: boolean; proactive: boolean }>;
+    /**
+     * The four browser authorization switches.
+     *
+     * Four booleans rather than one because they are four different grants:
+     * launching an isolated browser, reaching the person's Edge, reaching the
+     * person's Chrome, and letting a caller send every DevTools command
+     * instead of the restricted set.
+     */
+    getBrowserAuthorization?(): Promise<{
+      isolatedChromium: boolean;
+      edge: boolean;
+      chrome: boolean;
+      fullCdp: boolean;
+    }>;
+    setBrowserAuthorization?(input: {
+      isolatedChromium?: boolean;
+      edge?: boolean;
+      chrome?: boolean;
+      fullCdp?: boolean;
+    }): Promise<{
+      isolatedChromium: boolean;
+      edge: boolean;
+      chrome: boolean;
+      fullCdp: boolean;
+    }>;
     /** Persists `advisor.enabled` in config.yaml and returns the effective value. */
     setAdvisorEnabled?(input: { enabled: boolean }): Promise<boolean>;
   };

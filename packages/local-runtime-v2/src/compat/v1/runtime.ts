@@ -32,6 +32,17 @@ import {
   type LocalRuntimeProductHostOptions as V1LocalRuntimeProductHostOptions,
 } from "@mavis/local-runtime";
 import type { AgentReferenceResolver } from "@mavis/shared";
+import {
+  getRuntimeBuildEnv,
+  getRuntimeRegion,
+  replaceLocalManagedMinimaxProvider,
+} from "@mavis/config";
+import {
+  OfficialModelConfigFetchError,
+  OfficialModelConfigSync,
+  fetchOfficialModelConfig,
+  resolveOfficialModelConfigUrl,
+} from "../../service/model-system/index.js";
 import type {
   GlobalEventInput,
   GlobalThreadGoal,
@@ -597,6 +608,53 @@ export function createV1RuntimeCompatibility(
     }),
     createServiceCompatibility: (host, options) => {
       const api = host.apiHost;
+      // The official model snapshot (M4 and whatever follows it) only reaches a
+      // host that binds this refresh. Nothing in the kernel wires it, so a host
+      // assembled outside the Desktop app keeps whatever catalog its config.yaml
+      // was first written with — `listModels` then answers from that stale tree.
+      const officialModelConfigSync = new OfficialModelConfigSync({
+        fetchSnapshot: () => {
+          const managed = api.configGetter().provider?.minimax as
+            | { readonly options?: { readonly baseURL?: unknown } }
+            | undefined;
+          const baseURL = managed?.options?.baseURL;
+          if (typeof baseURL !== "string" || !baseURL) {
+            throw new OfficialModelConfigFetchError("network");
+          }
+          return fetchOfficialModelConfig(
+            resolveOfficialModelConfigUrl(
+              baseURL,
+              getRuntimeRegion(),
+              getRuntimeBuildEnv(),
+            ),
+            fetch,
+            api.authContextGetter?.()?.accessToken,
+          );
+        },
+        writeProvider: async (provider) => {
+          // The snapshot's `options` carry the legacy managed baseURL and no
+          // `authMode`, so taking them would churn the host's own routing and
+          // auth settings. Only the catalog is the snapshot's to decide.
+          const current = api.configGetter().provider?.minimax as
+            | { readonly options?: unknown }
+            | undefined;
+          await replaceLocalManagedMinimaxProvider(
+            current?.options === undefined
+              ? provider
+              : { ...provider, options: current.options },
+          );
+        },
+        logger: {
+          warn: (fields, message) =>
+            console.warn(`[models] ${message} ${JSON.stringify(fields)}`),
+        },
+      });
+      api.bindOfficialModelConfigRefresh(() =>
+        officialModelConfigSync.refreshIfStale(),
+      );
+      // `listModels` is the only caller, so without this a host that restarts
+      // keeps answering from a catalog it never fetched.
+      void officialModelConfigSync.refreshIfStale().catch(() => undefined);
       const notifications = createBackgroundTaskNotificationProjection(api);
       const processLocal = createV1ProcessLocalSupport(host, notifications);
       return {
@@ -884,6 +942,64 @@ function createPeripheralApplication(
           set: enabled,
         });
         return host.apiHost.configGetter().advisor?.enabled === true;
+      },
+      // pair-lab: the memory pair and the browser authorization grants, read
+      // and written as their own narrow surface rather than a general config
+      // patch. Read as "on only when the configuration says `true`", so a
+      // missing tree is the documented default — nothing is authorized — rather
+      // than an error.
+      getMemorySettings: async () => {
+        const memory = host.apiHost.configGetter().memory;
+        return {
+          enabled: memory?.enabled !== false,
+          proactive: memory?.proactive === true,
+        };
+      },
+      setMemorySettings: async (input) => {
+        if (input.enabled !== undefined)
+          await host.apiHost.updateConfig({
+            field: "memory.enabled",
+            set: input.enabled,
+          });
+        if (input.proactive !== undefined)
+          await host.apiHost.updateConfig({
+            field: "memory.proactive",
+            set: input.proactive,
+          });
+        const memory = host.apiHost.configGetter().memory;
+        return {
+          enabled: memory?.enabled !== false,
+          proactive: memory?.proactive === true,
+        };
+      },
+      getBrowserAuthorization: async () => {
+        const browser = host.apiHost.configGetter().browser;
+        return {
+          isolatedChromium: browser?.isolatedChromium === true,
+          edge: browser?.edge === true,
+          chrome: browser?.chrome === true,
+          fullCdp: browser?.fullCdp === true,
+        };
+      },
+      setBrowserAuthorization: async (input) => {
+        for (const key of [
+          "isolatedChromium",
+          "edge",
+          "chrome",
+          "fullCdp",
+        ] as const) {
+          const value = input[key];
+          if (value === undefined) continue;
+          // One dotted write per grant, so a sibling grant is never dropped.
+          await host.apiHost.updateConfig({ field: `browser.${key}`, set: value });
+        }
+        const browser = host.apiHost.configGetter().browser;
+        return {
+          isolatedChromium: browser?.isolatedChromium === true,
+          edge: browser?.edge === true,
+          chrome: browser?.chrome === true,
+          fullCdp: browser?.fullCdp === true,
+        };
       },
     },
     backgroundTasks: {

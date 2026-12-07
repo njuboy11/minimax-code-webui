@@ -1,0 +1,141 @@
+/*
+ * The feedback family's own arrangement (#292, ADR 0028 § Shared contracts).
+ *
+ * A state's layout and the one thing only CSS can say: a live announcement has no
+ * visual form. Colour stays with the surface, except where a state's meaning is
+ * the colour's job — an error is an error in every business.
+ */
+
+@layer components {
+  .webui-feedback {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+  .webui-feedback-title {
+    margin: 0;
+    color: inherit;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .webui-feedback-description {
+    margin: 0;
+    color: var(--text_default_secondary);
+    font-size: 12px;
+    line-height: 16px;
+  }
+  .webui-feedback--error .webui-feedback-title {
+    color: var(--text_status_error);
+  }
+  .webui-feedback--inline {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--spacing_12);
+  }
+  .webui-feedback--empty {
+    align-items: flex-start;
+    padding: 16px 0;
+  }
+  /* Only an announcement is invisible: it exists to be heard. */
+  .webui-feedback-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+  .webui-feedback-skeleton-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .webui-feedback-skeleton-body[data-columns="2"] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .webui-feedback-skeleton-body[data-columns="3"] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .webui-feedback-skeleton-body[data-columns="4"] {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .webui-feedback--busy {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+  .webui-feedback-spinner {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--border_default);
+    border-top-color: var(--text_default_primary);
+    border-radius: 50%;
+    animation-name: webui-feedback-spin;
+    /* The family's loading timing, so reduced motion collapses it with everything
+     * else instead of this file inventing a duration. */
+    animation-duration: var(--webui-motion-duration-loading);
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+  }
+  .webui-feedback-spinner--compact {
+    width: 10px;
+    height: 10px;
+    flex-shrink: 0;
+    border: 2px solid var(--icon_default_accent);
+    border-top-color: transparent;
+  }
+  @keyframes webui-feedback-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .webui-feedback-busy-label {
+    color: var(--text_default_secondary);
+    font-size: 12px;
+    line-height: 16px;
+  }
+  /* The overlay says a command is running; it does not take the surface away.
+   * The control that started the command owns its own loading state (ADR 0028),
+   * and a blocking scrim also made the dialog the command came from impossible
+   * to close — so the press goes through to it. */
+  .webui-feedback-loading-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 155;
+    display: grid;
+    place-items: center;
+    background: rgb(0 0 0 / 18%);
+    pointer-events: none;
+  }
+  .webui-feedback-loading-dialog {
+    display: flex;
+    min-width: 160px;
+    align-items: center;
+    justify-content: center;
+    gap: var(--spacing_12);
+    border-radius: var(--radius_12);
+    padding: var(--spacing_16) var(--spacing_20);
+    background: var(--bg_default_primary);
+    box-shadow: var(--elevation_lg);
+  }
+  .webui-feedback-progress-track {
+    display: block;
+    height: 4px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--bg_grouped_secondary);
+  }
+  .webui-feedback-progress-fill {
+    display: block;
+    height: 100%;
+    background: var(--text_default_primary);
+  }
+}

@@ -47,8 +47,13 @@ export {
 export {
   isRetryableWindowsFileError,
   retryWindowsFileSystemOperation,
+  retryWindowsFileSystemOperationAsync,
+  type WindowsFileSystemAsyncRetryOptions,
   type WindowsFileSystemRetryOptions,
 } from './windows-file-system.js';
+// pair-lab: restored for the WebUI host; the cloud marketplace filters by the
+// desktop version a client declares, and this host declares one on its behalf.
+export { MARKETPLACE_VISIBILITY_DESKTOP_VERSION } from './marketplace-visibility.js';
 export { isPidAlive } from './process-alive.js';
 
 export { SESSION_LLM_RETRY_EVENT_TYPE } from './llm-retry-event.js';

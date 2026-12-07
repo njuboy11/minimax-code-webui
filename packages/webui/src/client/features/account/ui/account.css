@@ -1,0 +1,448 @@
+/* account — moved out of styles/shell.css; rules kept in their original relative order. */
+@layer components {
+
+
+  /* ------------------------------------------------------------ user menu */
+
+  .webui-user-menu-anchor {
+    position: relative;
+    min-height: 52px;
+    padding: 2px 4px 3px;
+  }
+  .webui-user-menu-anchor-collapsed {
+    display: flex;
+    justify-content: center;
+    padding: var(--spacing_6) 0;
+  }
+  .webui-user-menu-trigger-rail {
+    border-radius: var(--radius_full);
+  }
+  .webui-user-menu-avatar {
+    display: flex;
+    width: 28px;
+    height: 28px;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border: 1px solid var(--border_light);
+    border-radius: var(--radius_full);
+  }
+  .webui-user-menu-avatar > svg {
+    width: 100%;
+    height: 100%;
+  }
+  .webui-user-menu-avatar > img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .webui-user-menu-avatar > span {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg_grouped_tertiary);
+    color: var(--text_default_accent);
+    font-size: var(--size_12);
+    font-weight: var(--weight_medium);
+  }
+  .webui-user-menu-avatar-compact {
+    width: 24px;
+    height: 24px;
+  }
+  .webui-user-menu-identity {
+    display: flex;
+    min-width: 0;
+    max-width: 135px;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--spacing_2);
+    margin-left: var(--spacing_8);
+    overflow: hidden;
+  }
+  .webui-user-menu-identity > span,
+  .webui-user-menu-identity > small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .webui-user-menu-identity > span {
+    font-size: var(--size_14);
+    line-height: var(--line_height_20);
+  }
+  .webui-user-menu-identity > small {
+    color: var(--text_default_tertiary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+  .webui-user-menu-bell {
+    display: flex;
+    width: 32px;
+    height: 32px;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    margin-left: auto;
+    color: var(--icon_default_primary);
+    opacity: 0.4;
+  }
+  /* The menu's own content layout only. The surface — background, border,
+   * radius, shadow, z-index, placement and the enter/exit motion — is the shared
+   * dropdown's (`.webui-dropdown-popup` in `styles/dropdown.css`), which also
+   * measures the trigger and places the panel in viewport coordinates. */
+  .webui-user-menu-popover {
+    width: 244px;
+    padding: var(--spacing_4);
+  }
+  .webui-user-menu-uid {
+    display: flex;
+    height: 24px;
+    align-items: center;
+    overflow: hidden;
+    border-radius: 6px;
+    padding: 0 var(--spacing_6);
+    color: var(--text_default_tertiary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+    white-space: nowrap;
+  }
+  .webui-user-menu-list {
+    display: flex;
+    flex-direction: column;
+  }
+  /* The row itself is the shared menu-item contract (styles/menu-item.css).
+   * What is left here is the user menu's own arrangement: its rows are a
+   * little shorter than the contract's default and sit flush with the menu's
+   * own padding, and the shortcut hint appears only while the row is under
+   * the pointer. */
+  .webui-user-menu-item {
+    position: relative;
+    height: 32px;
+    padding: 0 var(--spacing_6);
+    white-space: nowrap;
+  }
+  .webui-user-menu-shortcut {
+    color: var(--text_default_tertiary);
+    font-size: var(--size_12);
+    opacity: 0;
+  }
+  .webui-user-menu-item:hover .webui-user-menu-shortcut,
+  .webui-user-menu-item:focus-visible .webui-user-menu-shortcut {
+    opacity: 1;
+  }
+  .webui-user-menu-chevron {
+    color: var(--icon_default_secondary);
+  }
+  .webui-user-menu-usage-anchor {
+    position: relative;
+    --webui-user-menu-flyout-gap: 11px;
+  }
+  /* A hover fly-out, so it is not a dropdown — but it is the same surface:
+   * the background, border, radius, shadow and motion come from
+   * `WebuiFlyoutSurface` in the shared dropdown layer, and only this panel's
+   * own box and typography stay here. */
+  .webui-user-menu-usage-panel {
+    position: absolute;
+    top: -176px;
+    left: calc(100% + var(--webui-user-menu-flyout-gap));
+    z-index: 111;
+    width: 222px;
+    min-height: 154px;
+    padding: var(--spacing_12);
+    color: var(--text_default_primary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+
+  .webui-user-menu-usage-hairline {
+    height: 1px;
+    margin: var(--spacing_8) 0;
+    background-color: var(--border_default);
+  }
+
+  .webui-user-menu-usage-signed-out {
+    /* Flex so the 登录 button sits beside the copy, not under it. */
+    display: flex;
+    align-items: center;
+    gap: var(--spacing_8);
+    margin: 0;
+    color: var(--text_default_secondary);
+    font-size: 13px;
+    line-height: var(--line_height_18);
+  }
+  .webui-user-menu-usage-content {
+    min-width: 0;
+  }
+  .webui-user-menu-quota-rows {
+    min-width: 0;
+  }
+  .webui-user-menu-quota-row {
+    border-radius: var(--radius_8);
+    overflow: hidden;
+  }
+  .webui-user-menu-quota-line {
+    min-width: 0;
+  }
+  .webui-user-menu-quota-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--size_14);
+    line-height: var(--line_height_20);
+    font-weight: 400;
+    color: var(--text_default_primary);
+  }
+  .webui-user-menu-quota-value {
+    flex: 0 0 auto;
+    font-size: var(--size_14);
+    line-height: var(--line_height_20);
+    font-weight: 400;
+    color: var(--text_default_primary);
+  }
+  .webui-user-menu-quota-value--tertiary {
+    color: var(--text_default_tertiary);
+  }
+  .webui-user-menu-quota-meta {
+    color: var(--text_default_secondary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+  .webui-user-menu-credits-row {
+    display: flex;
+    height: 32px;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing_8);
+    overflow: hidden;
+    font-size: var(--size_14);
+    line-height: var(--line_height_20);
+    color: var(--text_default_primary);
+  }
+  .webui-user-menu-usage-error {
+    min-width: 0;
+  }
+  .webui-user-menu-usage-error-title {
+    font-size: var(--size_14);
+    line-height: var(--line_height_20);
+    font-weight: 500;
+    color: var(--text_default_primary);
+  }
+  .webui-user-menu-usage-retry {
+    align-self: flex-start;
+    margin-top: var(--spacing_4);
+  }
+  .webui-user-menu-usage-skeleton {
+    min-height: 72px;
+    padding: var(--spacing_8) 0;
+  }
+
+  /* ---- Daily check-in card ----
+   * The `.signin-*` rules and the `mavis-button` base are declared in this
+   * stylesheet; the anchor/panel wrapper positions the card the way the
+   * hover popover does (right of the menu, centered on the row).
+   */
+  .webui-user-menu-signin-anchor {
+    position: relative;
+    --webui-user-menu-flyout-gap: 11px;
+  }
+  /* Positioning belongs to the account menu; the page boundary reads its shared
+   * surface entrance from `ui/page.tsx` / `styles/motion.css`. */
+  .webui-user-menu-signin-panel {
+    position: absolute;
+    top: -84px;
+    left: calc(100% + var(--webui-user-menu-flyout-gap));
+    z-index: 111;
+  }
+  .signin-card-container {
+    width: 339px;
+    max-width: min(100%, 100vw - 16px);
+  }
+  .signin-card-surface {
+    container-type: inline-size;
+    min-height: 201px;
+    box-shadow: 0 0 20px 0 var(--shadow_default);
+  }
+  .signin-corner-clip {
+    pointer-events: none;
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: 96px;
+    height: 80px;
+    overflow: hidden;
+    border-top-right-radius: 16px;
+  }
+  .signin-corner-default img {
+    position: absolute;
+    right: -18.09px;
+    top: -36px;
+    width: 101.089px;
+    height: 109.646px;
+    max-width: none;
+  }
+  .signin-progress-scroll {
+    overflow-x: auto;
+  }
+  .signin-progress {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--spacing_4);
+    min-width: 214px;
+    padding: 0 var(--spacing_8);
+  }
+  .signin-day,
+  .signin-day-dot {
+    display: flex;
+    align-items: center;
+    width: 22px;
+  }
+  .signin-day {
+    flex: 0 0 22px;
+    flex-direction: column;
+    gap: var(--spacing_8);
+  }
+  .signin-day-dot {
+    position: relative;
+    height: 22px;
+    flex: 0 0 22px;
+    justify-content: center;
+    border-radius: 50%;
+  }
+  .signin-day-ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .signin-day-check path {
+    vector-effect: non-scaling-stroke;
+  }
+  .signin-day-points {
+    font-size: 11px;
+    line-height: 14px;
+    white-space: nowrap;
+    font-feature-settings: "tnum";
+    font-variant-numeric: tabular-nums;
+  }
+  .signin-connector {
+    width: 0;
+    height: 1.2px;
+    min-width: 0;
+    flex: 1 1 16px;
+    margin-top: 10.4px;
+  }
+  .signin-bonus-tag {
+    pointer-events: none;
+  }
+  .signin-day-claimed-animation {
+    animation: signin-day-claimed 0.36s ease-out;
+  }
+  @keyframes signin-day-claimed {
+    0% { transform: scale(0.8); }
+    60% { transform: scale(1.15); }
+    to { transform: scale(1); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .signin-card-collapsing,
+    .signin-day-claimed-animation {
+      animation: none;
+    }
+  }
+  /* Credits-info tooltip: antd tooltip stand-in (placement top,
+   * maxWidth 340, dark bubble with arrow). */
+  .webui-signin-credits-anchor {
+    position: relative;
+    display: inline-flex;
+  }
+  .webui-signin-credits-link {
+    display: inline;
+    padding: 0;
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: currentColor;
+    text-underline-offset: 2px;
+  }
+  @container (max-width: 265px) {
+    .signin-progress {
+      gap: 3px;
+      padding: 0 var(--spacing_4);
+    }
+    .signin-day-points {
+      font-size: 10px;
+    }
+  }
+
+  /* ---------------------------------------------------------- login page */
+  /* The login page is a full-viewport overlay. The overlay is the modal's mask —
+   * the application behind it is inert while the page is open — and the page
+   * inside it carries its own geometry. */
+  .webui-account-login-page-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 120;
+    overflow-y: auto;
+    background-color: var(--bg_default_primary);
+  }
+  .webui-account-login-page {
+    display: flex;
+    width: 100%;
+    min-height: 100%;
+    flex-direction: column;
+    overflow-y: auto;
+    border-radius: var(--radius_16);
+    background-color: var(--bg_default_primary);
+    padding-bottom: var(--spacing_12);
+    padding-top: 138px;
+  }
+  .webui-account-login-logo {
+    object-fit: contain;
+  }
+  /* The wordmark uses the same structure as the rail's product mark. */
+  .webui-account-login-wordmark {
+    display: flex;
+    align-items: baseline;
+    gap: var(--spacing_4);
+    color: var(--text_default_primary);
+    font-size: var(--size_16);
+    font-weight: var(--weight_medium);
+    letter-spacing: -0.02em;
+  }
+  .webui-account-login-wordmark > span:last-child {
+    color: var(--text_label_accent_default);
+  }
+  /* The login action uses a fully rounded shape and a medium label. */
+  .webui-account-login-action {
+    border-radius: 9999px;
+  }
+  .webui-account-login-action-label {
+    font-size: var(--size_16);
+    font-weight: var(--weight_medium);
+  }
+  .webui-account-login-body {
+    display: flex;
+    width: 100%;
+    max-width: 320px;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--spacing_12);
+  }
+  .webui-account-login-actions {
+    display: flex;
+    justify-content: center;
+  }
+  .webui-account-login-assist {
+    border-radius: 9999px;
+  }
+  /* The shared error family's own appearance stays shared; this class only
+   * places it where the page puts its error line. */
+  .webui-account-login-error {
+    width: 100%;
+    max-width: 360px;
+    margin-top: var(--spacing_12);
+    text-align: center;
+  }
+}

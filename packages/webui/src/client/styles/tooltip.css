@@ -1,0 +1,64 @@
+/*
+ * The shared tooltip bubble (ADR 0028 § Shared contracts).
+ *
+ * One dark shape with an arrow, and until this file it was three copies of it
+ * plus a fourth that no longer had a caller: the shell's section hint, the
+ * account menu's credits note and the composer's context label each carried
+ * their own background, radius, type and arrow, and the copies had already
+ * drifted — one of them wrapped its text and the others did not, and the arrow
+ * was on two of the three.
+ *
+ * What is here is the shape. Where a bubble sits, how wide it may grow and
+ * whether it wraps are the caller's own, and so is the pointer: a bubble that
+ * carries only text turns the pointer off, so the pointer leaving the glyph
+ * towards the bubble does not drop the hover that is showing it, and a bubble
+ * that carries a link turns it back on.
+ *
+ * The colours are antd's `Tooltip` defaults — `colorBgSpotlight` and
+ * `colorTextLightSolid` — and they are DELIBERATELY not tokens: the bubble
+ * is black under BOTH `.light` and `.dark`, so a theme binding here would
+ * be a fidelity regression dressed up as a fix. The 6px radius is antd's
+ * `borderRadius` default for the same reason.
+ *
+ * The second shape here is the CARD. A tip that carries more than a line — the
+ * account page's calendar tip, which is two lines of ink — is not a bubble: it
+ * has no arrow, its own radius and its own padding. It used to be one of the
+ * bubbles anyway, because the shared tooltip added the bubble's shape to every
+ * caller and the caller then corrected it in its own stylesheet. The two
+ * shapes are declared here instead, and the caller names the one it draws: the
+ * account page's tip keeps its geometry and stops fighting a bubble it never
+ * wanted.
+ */
+@layer components {
+  .webui-tooltip-bubble {
+    width: max-content;
+    border-radius: 6px;
+    background: rgb(0 0 0 / 85%);
+    color: #fff;
+    font-size: var(--size_12);
+    transform-origin: bottom center;
+    pointer-events: none;
+  }
+  .webui-tooltip-bubble::after {
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    border: 5px solid transparent;
+    border-top-color: rgb(0 0 0 / 85%);
+    content: "";
+    transform: translateX(-50%);
+  }
+  /* The card: the same dark ink, without the bubble's arrow and with the
+   * padding a tip that carries two lines needs. It is a shape of its own, not
+   * a bubble with its internals overridden — the caller states where it goes
+   * and what it says, and the shape stays here. */
+  .webui-tooltip-card {
+    width: max-content;
+    border-radius: var(--radius_4);
+    background: rgb(0 0 0 / 85%);
+    padding: 8px 10px;
+    color: var(--text_default_inverted_static);
+    font-size: var(--size_12);
+    pointer-events: none;
+  }
+}

@@ -4,6 +4,23 @@ import { readEnvSwitch } from './browser-beta-flags.js';
 export interface BrowserConfig {
   /** Optional Chrome executable path. Omit it to use Chrome for Testing. */
   chromePath?: string;
+  // pair-lab: the four host-level browser authorization grants, restored for
+  // the WebUI host. They are host policy, not runtime behaviour: a host that
+  // drives a person's own browser has to be told it may. Every one defaults to
+  // false, so a kernel that never reads them is unaffected.
+  /** Whether the isolated Chromium this process launches and owns may be used. */
+  isolatedChromium?: boolean;
+  /** Whether the person's Microsoft Edge may be driven through the extension bridge. */
+  edge?: boolean;
+  /** Whether the person's Google Chrome may be driven through the extension bridge. */
+  chrome?: boolean;
+  /**
+   * Whether a caller may send every DevTools command the active provider
+   * exposes, instead of only the restricted command set.
+   *
+   * This widens an already-authorized surface; it never authorizes one.
+   */
+  fullCdp?: boolean;
   /** `false` shows the Chrome window; omitted or `true` keeps Chrome headless. */
   headless?: boolean;
   /** Automatic post-action screenshots. */
@@ -24,13 +41,22 @@ export interface BrowserConfig {
   compactInspect?: boolean;
 }
 
-export const BROWSER_CONFIG_DEFAULTS: BrowserConfig = {};
+export const BROWSER_CONFIG_DEFAULTS: BrowserConfig = {
+  isolatedChromium: false,
+  edge: false,
+  chrome: false,
+  fullCdp: false,
+};
 
 export function parseBrowserConfig(raw: unknown): BrowserConfig {
   if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) {
     return { ...BROWSER_CONFIG_DEFAULTS };
   }
   const chromePath = Reflect.get(raw, 'chromePath');
+  const isolatedChromium = Reflect.get(raw, 'isolatedChromium');
+  const edge = Reflect.get(raw, 'edge');
+  const chrome = Reflect.get(raw, 'chrome');
+  const fullCdp = Reflect.get(raw, 'fullCdp');
   const headless = Reflect.get(raw, 'headless');
   const screenshot: unknown = Reflect.get(raw, 'screenshot');
   const ptcAuto =
@@ -43,6 +69,12 @@ export function parseBrowserConfig(raw: unknown): BrowserConfig {
     ...(typeof chromePath === 'string' && chromePath.trim()
       ? { chromePath: chromePath.trim() }
       : {}),
+    // pair-lab: a grant is on only when the configuration says `true` in so
+    // many words, so an unconfigured browser is not a browser someone asked for.
+    isolatedChromium: isolatedChromium === true,
+    edge: edge === true,
+    chrome: chrome === true,
+    fullCdp: fullCdp === true,
     ...(typeof headless === 'boolean' ? { headless } : {}),
     ...(typeof ptcAuto === 'boolean' ? { screenshot: { ptcAuto } } : {}),
     ...(typeof compactInspect === 'boolean' ? { compactInspect } : {}),

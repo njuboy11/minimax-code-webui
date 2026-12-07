@@ -1,0 +1,6 @@
+{
+  "source": "AI-edited open-eye chibi octopus girl keyframe based on the existing composer poster and the user's eye reference image",
+  "destination": "minimax-octopus-composer-poster.png",
+  "description": "Transparent first frame fallback for the animated composer mascot.",
+  "conversion": "Scale the edited open-eye RGBA keyframe to 384x288 with Lanczos."
+}

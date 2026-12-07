@@ -30,6 +30,48 @@ export function retryWindowsFileSystemOperation<T>(
   }
 }
 
+export interface WindowsFileSystemAsyncRetryOptions {
+  platform?: NodeJS.Platform;
+  retries?: number;
+  retryDelayMs?: number;
+  wait?(delayMs: number): Promise<void>;
+}
+
+/**
+ * pair-lab: the asynchronous sibling of `retryWindowsFileSystemOperation`.
+ *
+ * Restored from the kernel generation the WebUI was written against; the same
+ * refusal has to be retried where the operation is a promise, and the wait
+ * between attempts must not block the event loop the way the sync helper does.
+ */
+export async function retryWindowsFileSystemOperationAsync<T>(
+  operation: () => Promise<T>,
+  options: WindowsFileSystemAsyncRetryOptions = {},
+): Promise<T> {
+  const platform = options.platform ?? process.platform;
+  const retries = Math.max(0, Math.floor(options.retries ?? DEFAULT_RETRIES));
+  const retryDelayMs = Math.max(0, Math.floor(options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS));
+  const wait = options.wait ?? waitAsynchronously;
+
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      if (attempt >= retries || !isRetryableWindowsFileError(error, platform)) {
+        throw error;
+      }
+      await wait(retryDelayMs * (attempt + 1));
+    }
+  }
+}
+
+async function waitAsynchronously(delayMs: number): Promise<void> {
+  if (delayMs <= 0) return;
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, delayMs);
+  });
+}
+
 export function isRetryableWindowsFileError(
   error: unknown,
   platform: NodeJS.Platform = process.platform,

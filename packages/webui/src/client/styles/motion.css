@@ -1,0 +1,324 @@
+/*
+ * Motion foundations (ADR 0028 § Shared contracts).
+ *
+ * The client's motion speaks one vocabulary. Four named families cover every
+ * effect in the product, and a surface that moves says which family it belongs
+ * to instead of choosing a number:
+ *
+ *   feedback     a control answers a pointer, hover, focus or press
+ *   surface      a floating surface enters or leaves
+ *   disclosure   a region opens, closes or resizes
+ *   loading      something indicates that work is in progress
+ *
+ * The tokens are the only place a duration or an easing is written. A rule that
+ * needs a value the families do not carry is a distinct effect, and it is
+ * recorded in `docs/design/motion-inventory.json` with the reason it is not one
+ * of the four — `check:webui-motion` fails on a raw duration that is neither.
+ *
+ * Reduced motion is a policy, not a per-rule accident: the tokens collapse to
+ * the shortest duration a browser will still run an animation for, so every
+ * surface that reads a token stops moving at once.
+ */
+
+@layer components {
+  :root {
+    /* Durations. */
+    --webui-motion-duration-feedback: 120ms;
+    --webui-motion-duration-surface: 180ms;
+    --webui-motion-duration-disclosure: 160ms;
+    --webui-motion-duration-loading: 1.2s;
+    /* The shared popup's exit. The skeleton keeps the surface mounted for exactly
+     * this long, so the number lives in one place: `WEBUI_DROPDOWN_EXIT_MS` in
+     * `ui/Dropdown.tsx` writes it as an inline custom property, and this token is
+     * the fallback for a stylesheet that renders the class without the skeleton.
+     * `webui-motion-single-source.test.ts` fails when the two disagree. */
+    --webui-motion-duration-popup-exit: 120ms;
+    /* Easings. */
+    --webui-motion-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+    --webui-motion-ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+    --webui-motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+    /* The distance a surface travels while it enters. */
+    --webui-motion-distance-surface: 8px;
+  }
+  /* feedback — a control answers input. */
+  .webui-motion-feedback {
+    transition-property: accent-color, color, background-color, border-color, box-shadow, opacity, outline-color, transform;
+    transition-duration: var(--webui-motion-duration-feedback);
+    transition-timing-function: var(--webui-motion-ease-standard);
+  }
+  .webui-motion-feedback-clip { transition: clip-path var(--webui-motion-duration-feedback) var(--webui-motion-ease-standard); }
+  /* A title that reserves the row actions' room with padding rather than with a
+   * clip: the padding sits inside the title's own box, so the text ends in an
+   * ellipsis, a short title keeps its words, and the row does not move while it
+   * answers a hover. */
+  .webui-motion-feedback-padding { transition: padding-right var(--webui-motion-duration-feedback) var(--webui-motion-ease-standard); }
+  .webui-motion-feedback-opacity { transition: opacity var(--webui-motion-duration-feedback) var(--webui-motion-ease-standard); }
+  /* Shared progress motion for geometry-driven meters in any feature. */
+  .webui-motion-progress {
+    transition-property: width, stroke-dashoffset;
+    transition-duration: var(--webui-motion-duration-feedback);
+    transition-timing-function: var(--webui-motion-ease-standard);
+  }
+  /* Keep the conversation's reserved gutter in step with its panel's exit. */
+  .webui-motion-panel-layout {
+    transition-property: padding-inline-end;
+    transition-duration: var(--webui-motion-duration-surface);
+    transition-timing-function: var(--webui-motion-ease-standard);
+  }
+  /* surface — a floating surface arrives. The caller names the keyframes, which
+   * carry the direction; the family carries the timing so every surface in the
+   * client arrives at the same speed. */
+  .webui-motion-surface-enter {
+    animation-duration: var(--webui-motion-duration-surface);
+    animation-timing-function: var(--webui-motion-ease-enter);
+    animation-fill-mode: both;
+  }
+  .webui-motion-surface-exit {
+    animation-duration: var(--webui-motion-duration-popup-exit);
+    animation-timing-function: var(--webui-motion-ease-exit);
+    animation-fill-mode: forwards;
+  }
+  .webui-motion[data-webui-motion="surface"][data-webui-page="drawer"] {
+    transform: translateX(-100%);
+    transition: transform var(--webui-motion-duration-surface) var(--webui-motion-ease-standard);
+  }
+  .webui-motion[data-webui-motion="surface"][data-webui-page="drawer"][data-webui-page-visible="true"] {
+    transform: translateX(0);
+  }
+  /* disclosure — a region opens or closes. */
+  .webui-motion-disclosure {
+    transition-property: height, max-height, opacity, padding, transform, width;
+    transition-duration: var(--webui-motion-duration-disclosure);
+    transition-timing-function: var(--webui-motion-ease-standard);
+  }
+  /* Shared semantic motion wrappers. A caller supplies state and direction;
+   * the wrapper owns the visual effect and all timing stays in this file. */
+  .webui-motion[data-webui-motion="surface"][data-webui-motion-state="enter"],
+  .webui-motion[data-webui-motion="surface"][data-webui-motion-state="exit"],
+  .webui-motion[data-webui-motion="card"][data-webui-motion-state="enter"],
+  .webui-motion[data-webui-motion="card"][data-webui-motion-state="exit"],
+  .webui-motion[data-webui-motion="panel"][data-webui-motion-state="enter"],
+  .webui-motion[data-webui-motion="panel"][data-webui-motion-state="expand"],
+  .webui-motion[data-webui-motion="panel"][data-webui-motion-state="collapse"],
+  .webui-motion[data-webui-motion="panel"][data-webui-motion-state="exit"] {
+    --webui-motion-offset-x: 0px;
+    --webui-motion-offset-y: 0px;
+    animation-duration: var(--webui-motion-duration-surface);
+    animation-timing-function: var(--webui-motion-ease-enter);
+    animation-fill-mode: both;
+  }
+  .webui-motion[data-webui-motion-direction="up"][data-webui-motion-state] { --webui-motion-offset-y: 8px; }
+  .webui-motion[data-webui-motion-direction="down"][data-webui-motion-state] { --webui-motion-offset-y: -8px; }
+  .webui-motion[data-webui-motion-direction="left"][data-webui-motion-state] { --webui-motion-offset-x: 8px; }
+  .webui-motion[data-webui-motion-direction="right"][data-webui-motion-state] { --webui-motion-offset-x: -8px; }
+  .webui-motion[data-webui-motion-direction="none"][data-webui-motion-state] { --webui-motion-offset-x: 0px; --webui-motion-offset-y: 0px; }
+  .webui-motion[data-webui-motion="surface"][data-webui-motion-state="enter"],
+  .webui-motion[data-webui-motion="panel"][data-webui-motion-state="enter"],
+  .webui-motion[data-webui-motion="card"][data-webui-motion-state="enter"] {
+    animation-name: webui-motion-surface-enter;
+  }
+  .webui-motion[data-webui-motion="card"][data-webui-motion-state="exit"] {
+    animation-name: webui-motion-surface-exit;
+    animation-duration: var(--webui-motion-duration-popup-exit);
+    animation-timing-function: var(--webui-motion-ease-exit);
+    animation-fill-mode: forwards;
+  }
+  .webui-motion[data-webui-motion="surface"][data-webui-motion-state="exit"] {
+    animation-name: webui-motion-surface-exit;
+    animation-duration: var(--webui-motion-duration-popup-exit);
+    animation-timing-function: var(--webui-motion-ease-exit);
+  }
+  .webui-motion[data-webui-motion="panel"][data-webui-motion-state="expand"] {
+    animation-name: webui-motion-panel-expand;
+  }
+  .webui-motion[data-webui-motion="panel"][data-webui-motion-state="collapse"] {
+    animation-name: webui-motion-panel-collapse;
+  }
+  .webui-motion[data-webui-motion="panel"][data-webui-motion-state="exit"] {
+    animation-name: webui-motion-panel-exit;
+    animation-timing-function: var(--webui-motion-ease-exit);
+    animation-fill-mode: forwards;
+  }
+  .webui-motion[data-webui-motion="disclosure"] {
+    transition-property: border-inline-start-width, flex-basis, grid-template-rows, height, max-height, opacity, transform, visibility, width;
+    transition-duration: var(--webui-motion-duration-disclosure);
+    transition-timing-function: var(--webui-motion-ease-standard);
+  }
+  .webui-motion[data-webui-motion="disclosure"][data-webui-disclosure-axis="vertical"] {
+    display: grid;
+    grid-template-rows: 0fr;
+    overflow: hidden;
+    opacity: 0;
+  }
+  .webui-motion[data-webui-motion="disclosure"][data-webui-disclosure-axis="vertical"][data-webui-motion-state="expand"] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  .webui-motion[data-webui-motion="disclosure"][data-webui-disclosure-axis="horizontal"] {
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+  /* A horizontal disclosure opens sideways: it is a panel. Its content fills
+   * the panel and lays out as a column, so a panel whose body scrolls — the
+   * workspace's file tree — scrolls inside the panel. Without this the content
+   * layer is a plain block: the panel's own column layout never reaches the
+   * body, the body takes its content's height, and the disclosure's overflow
+   * clips the rest of it away with nothing left to scroll. */
+  .webui-motion[data-webui-motion="disclosure"][data-webui-disclosure-axis="horizontal"] > .webui-disclosure-content {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+  }
+  .webui-disclosure-content { min-width: 0; min-height: 0; overflow: hidden; }
+  .webui-motion-disclosure-transform {
+    transition: transform var(--webui-motion-duration-disclosure) var(--webui-motion-ease-standard);
+  }
+  .webui-motion-disclosure-transform.is-rotated-90 { transform: rotate(90deg); }
+  .webui-motion-disclosure-transform.is-rotated-minus-90 { transform: rotate(-90deg); }
+  .webui-motion-disclosure-transform.is-rotated-180 { transform: rotate(180deg); }
+  .webui-motion[data-webui-motion="card"][data-webui-motion-hoverable="true"] {
+    transition: color var(--webui-motion-duration-feedback) var(--webui-motion-ease-standard),
+      background-color var(--webui-motion-duration-feedback) var(--webui-motion-ease-standard),
+      border-color var(--webui-motion-duration-feedback) var(--webui-motion-ease-standard),
+      opacity var(--webui-motion-duration-feedback) var(--webui-motion-ease-standard),
+      box-shadow var(--webui-motion-duration-feedback) var(--webui-motion-ease-standard);
+  }
+  .webui-motion[data-webui-motion="card"][data-webui-motion-role="icon"][data-webui-motion-hoverable="true"] img {
+    transition: scale var(--webui-motion-duration-feedback) var(--webui-motion-ease-standard);
+  }
+  .webui-motion[data-webui-motion="card"][data-webui-motion-role="icon"][data-webui-motion-hoverable="true"]:hover img,
+  .webui-motion[data-webui-motion="card"][data-webui-motion-role="icon"][data-webui-motion-hoverable="true"]:focus-within img {
+    scale: 1.08;
+  }
+  .webui-motion[data-webui-motion="sortable"] {
+    transition: transform var(--webui-motion-duration-disclosure) var(--webui-motion-ease-standard),
+      opacity var(--webui-motion-duration-feedback) var(--webui-motion-ease-standard);
+  }
+  .webui-motion[data-webui-motion="range"] {
+    transition-property: background-color, box-shadow, left, opacity, scale, transform, width;
+    transition-duration: var(--webui-motion-duration-feedback);
+    transition-timing-function: var(--webui-motion-ease-standard);
+  }
+  .webui-motion[data-webui-motion="range"][data-webui-motion-role="track"]:hover .webui-motion[data-webui-motion="range"][data-webui-motion-role="thumb"] {
+    scale: 1.08;
+    box-shadow: 0 3px 12px rgb(0 0 0 / 20%), 0 0 0 1px rgb(0 0 0 / 6%);
+  }
+  .webui-motion[data-webui-motion="range"][data-webui-motion-role="track"]:active .webui-motion[data-webui-motion="range"][data-webui-motion-role="thumb"] {
+    scale: 1.1;
+  }
+  .webui-motion[data-webui-motion="range"]::after {
+    transition: opacity var(--webui-motion-duration-feedback) var(--webui-motion-ease-standard);
+  }
+  .webui-motion[data-webui-motion="range"][data-empty="true"] {
+    transition: none;
+  }
+  .webui-motion[data-webui-motion="tooltip"] {
+    opacity: 0;
+    translate: 0 3px;
+    visibility: hidden;
+    transition: opacity var(--webui-motion-duration-feedback) var(--webui-motion-ease-standard),
+      translate var(--webui-motion-duration-feedback) var(--webui-motion-ease-standard),
+      visibility var(--webui-motion-duration-feedback) step-end;
+  }
+  .webui-motion[data-webui-motion="tooltip"][data-webui-tooltip-visible="true"] {
+    opacity: 1;
+    translate: 0 0;
+    visibility: visible;
+    transition: opacity var(--webui-motion-duration-feedback) var(--webui-motion-ease-standard),
+      translate var(--webui-motion-duration-feedback) var(--webui-motion-ease-standard), visibility 0s;
+  }
+  /* loading — work is in progress. */
+  .webui-motion-loading {
+    animation-duration: var(--webui-motion-duration-loading);
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+  }
+  .webui-skeleton {
+    display: block;
+    width: min(72%, 320px);
+    min-width: 72px;
+    height: 28px;
+    min-height: 28px;
+    flex: 0 1 auto;
+    overflow: hidden;
+    border-radius: var(--radius_16);
+    background-color: var(--border_default);
+    background-image: none;
+    box-shadow: none;
+  }
+  .webui-page-skeleton-node > .webui-skeleton + .webui-skeleton { margin-block-start: var(--spacing_8); }
+  .webui-page-skeleton-node:not(.webui-stack):not(.webui-inline) > .webui-page-skeleton-node + .webui-page-skeleton-node { margin-block-start: var(--spacing_8); }
+  .webui-skeleton.webui-motion-loading,
+  .webui-page-skeleton-node.webui-motion-loading {
+    animation-name: webui-skeleton-pulse;
+    animation-timing-function: ease-in-out;
+  }
+  .webui-skeleton-group { display: flex; min-width: 0; flex-direction: column; gap: var(--spacing_8); }
+  .webui-skeleton:nth-child(8n + 1) { width: 88%; }
+  .webui-skeleton:nth-child(8n + 2) { width: 62%; }
+  .webui-skeleton:nth-child(8n + 3) { width: 72%; }
+  .webui-skeleton:nth-child(8n + 4) { width: 44%; }
+  .webui-skeleton:nth-child(8n + 5) { width: 62%; }
+  .webui-skeleton:nth-child(8n + 6) { width: 44%; }
+  .webui-skeleton:nth-child(8n + 7) { width: 84%; }
+  .webui-skeleton:nth-child(8n) { width: 58%; }
+  .webui-page { min-width: 0; min-height: 0; color: var(--text_default_primary); }
+  .webui-page-skeleton-layout { background-color: transparent !important; background-image: none !important; border-color: transparent !important; box-shadow: none !important; }
+  .webui-page-skeleton-node { pointer-events: none !important; color: transparent !important; }
+  .webui-page-skeleton-node:not([data-webui-page-skeleton-surface="true"]) { background-color: transparent !important; border-color: transparent !important; box-shadow: none !important; }
+  .webui-page-loading-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  @keyframes webui-skeleton-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.48; }
+  }
+  @keyframes webui-motion-surface-enter {
+    from { opacity: 0; translate: var(--webui-motion-offset-x) var(--webui-motion-offset-y); }
+    to { opacity: 1; translate: 0 0; }
+  }
+  @keyframes webui-motion-surface-exit {
+    from { opacity: 1; translate: 0 0; }
+    to { opacity: 0; translate: 0 -4px; }
+  }
+  @keyframes webui-motion-panel-expand {
+    from { opacity: .88; translate: -12px 0; }
+    to { opacity: 1; translate: 0 0; }
+  }
+  @keyframes webui-motion-panel-collapse {
+    from { opacity: .88; translate: 12px 0; }
+    to { opacity: 1; translate: 0 0; }
+  }
+  @keyframes webui-motion-panel-exit {
+    from { opacity: 1; translate: 0 0; }
+    to { opacity: 0; translate: 8px 0; }
+  }
+  /*
+   * The reduced-motion policy.
+   *
+   * Every duration collapses to the shortest value a browser still animates, and
+   * iteration stops, so a surface that reads a token stops moving without every
+   * rule needing its own media query. A rule that hard-codes a duration instead of
+   * reading a token escapes this block — which is one of the reasons the inventory
+   * gate exists.
+   */
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --webui-motion-duration-feedback: 0.01ms;
+      --webui-motion-duration-surface: 0.01ms;
+      --webui-motion-duration-disclosure: 0.01ms;
+      --webui-motion-duration-loading: 0.01ms;
+      --webui-motion-duration-popup-exit: 0.01ms;
+    }
+    .webui-motion-loading {
+      animation-iteration-count: 1;
+    }
+  }
+}

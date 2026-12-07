@@ -512,7 +512,13 @@ export async function createRuntimeServices(
     internalTurnPromptReads,
     writeGlobalEvent,
     nowMs,
-    enableCron: ownsElectronRuntimeCapabilities(options.runtimeOwnerKind),
+    // pair-lab: a WebUI host owns its scheduled execution like the Desktop does,
+    // so it composes Cron. `ownsElectronRuntimeCapabilities` is deliberately
+    // left alone: it also decides browser-use composition, which a WebUI host
+    // gets from the `browser-use` plugin rather than from the Electron wiring.
+    enableCron:
+      ownsElectronRuntimeCapabilities(options.runtimeOwnerKind) ||
+      options.runtimeOwnerKind === "webui",
     runtimeOwnerIdentity: options.runtimeOwnerIdentity,
     planEntryEnabled,
     agentPlanEntryEnabled,

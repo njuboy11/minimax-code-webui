@@ -112,6 +112,9 @@ interface CreateLocalRuntimeHostOptions extends V1CreateLocalRuntimeHostOptions 
 interface CreatedLocalRuntimeHost extends V1CreatedLocalRuntimeHost {
   application?: LocalRuntimeApplication;
   cliService?: import('./cli-service.js').CliService;
+  // pair-lab: the owner services behind the facade, for out-of-tree hosts that
+  // implement facade members the current CliService no longer declares.
+  services?: import('../services.js').RuntimeServices;
 }
 
 export type {
@@ -122,3 +125,12 @@ export type {
   LocalRuntimeProductHostOptions,
   ToolResultCompactionConfig,
 };
+
+// pair-lab: the native Design port the WebUI host's contract names. Declared
+// only; this kernel composes no in-process Design executor.
+export type {
+  NativeDesignAgentInput,
+  NativeDesignAgentOptions,
+  NativeDesignExecution,
+  NativeDesignToolAdapter,
+} from './design-host-contract.js';

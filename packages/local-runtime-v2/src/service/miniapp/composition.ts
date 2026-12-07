@@ -29,11 +29,22 @@ export interface RuntimeMiniAppServiceOptions {
 export function resolveRuntimeMiniAppOptions(
   input: RuntimeMiniAppServiceOptions & { readonly runtimeOwnerKind?: string },
 ): RuntimeMiniAppOptions | undefined {
-  if (input.runtimeOwnerKind !== undefined && input.runtimeOwnerKind !== 'electron') {
+  // pair-lab: a WebUI host presents Mini Apps exactly as the Desktop does — it
+  // owns the presenter, the proxy port and the panel that frames the page — so
+  // it composes the Mini App runtime like an Electron owner. Any other owner
+  // kind still gets nothing.
+  if (
+    input.runtimeOwnerKind !== undefined &&
+    input.runtimeOwnerKind !== "electron" &&
+    input.runtimeOwnerKind !== "webui"
+  ) {
     return undefined;
   }
   if (input.miniApp) return input.miniApp;
-  return input.runtimeOwnerKind === 'electron' ? {} : undefined;
+  return input.runtimeOwnerKind === "electron" ||
+    input.runtimeOwnerKind === "webui"
+    ? {}
+    : undefined;
 }
 
 export function createDeferredRuntimeOwnersLifecycle(): {

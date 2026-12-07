@@ -5,6 +5,7 @@ import type {
   SessionTreePage as GetSessionTreeResp,
   ListSessionsInput as ListSessionsReq,
   SessionPage as ListSessionsResp,
+  SearchSessionsInput as SearchSessionsReq,
 } from "../application/session/query-contract.js";
 import type {
   AbortSessionInput as AbortSessionReq,
@@ -104,11 +105,73 @@ import type {
   McpAuthTestResult,
 } from "../application/session/process-local-application-contract.js";
 
+// === pair-lab: imports for the members restored below. ===
+import type {
+  GetSessionDiffInput as GetSessionDiffReq,
+  GetSessionDiffResult as GetSessionDiffResp,
+  GetTurnDiffInput as GetTurnDiffReq,
+  GetTurnDiffResult as GetTurnDiffResp,
+  RevertTurnDiffInput as RevertTurnDiffReq,
+  RevertTurnDiffResult as RevertTurnDiffResp,
+  ReapplyTurnDiffInput as ReapplyTurnDiffReq,
+  ReapplyTurnDiffResult as ReapplyTurnDiffResp,
+} from "@mavis/protocol/local";
+import type {
+  CliManagementApplication,
+  CliPluginManagementRequest,
+} from "../application/cli-management-application.js";
+import type {
+  PinApplication,
+  PinnedItemRef,
+} from "../application/session/pin-application.js";
+import {
+  toProjectDetail,
+  toSessionTreeNodeView,
+  type ListProjectsResp,
+} from "../application/session/pair-compat-views.js";
+import type {
+  ProjectListInput,
+  ProjectService,
+} from "../service/session-system/index.js";
+import type { WorkspaceSystem } from "../service/workspace/initialize.js";
+import type {
+  PairMiniAppAgentCapability,
+  PairMiniAppPermissionList,
+  PairMiniAppToolAnswer,
+  PairMiniAppToolApprovalPending,
+  PairMiniAppToolRunInput,
+} from "./pair-miniapp-contract.js";
+import type { LocalModelProviderService } from "../service/model-system/index.js";
+import type {
+  CreateCronDefinitionCommand,
+  CronDefinitionView,
+  CronPage,
+  CronRunView,
+  CronService,
+  DeleteCronDefinitionCommand,
+  ListCronDefinitionsQuery,
+  ListCronRunsQuery,
+  UpdateCronDefinitionCommand,
+} from "../service/cron/index.js";
+
 export interface CliServiceOptions {
   readonly applications: RuntimeApplications;
   readonly application: LocalRuntimeApplication;
   readonly conversation: ConversationApplication;
   readonly sessionActivity?: SessionActivityApplication;
+  // === pair-lab: dependencies for the members restored below. ===
+  readonly management: CliManagementApplication;
+  readonly pin: PinApplication;
+  readonly projects: ProjectService;
+  readonly workspace: WorkspaceSystem;
+  readonly modelProviders: LocalModelProviderService;
+  /**
+   * The v2 Cron service.
+   *
+   * Absent on a host composed without an owned Scheduler, which is why every
+   * cron member below fails closed with one message instead of assuming it.
+   */
+  readonly cron?: CronService;
 }
 
 export type CliSendMessageReq = ConversationSendMessageRequest;
@@ -971,6 +1034,491 @@ export class CliService {
     if (!questionnaires)
       throw new Error("Runtime does not expose Questionnaire Application.");
     return questionnaires;
+  }
+
+  // === pair-lab: members restored for the WebUI pairing host. ===
+  //
+  // The kernel generation the WebUI was written against exposed these on
+  // CliService. This generation moved each capability behind `services.*` or
+  // dropped it; the pairing host still has to answer them in process because
+  // the phone reaches them through the host's own HTTP routes. Each member
+  // below is additive and reads only from the injected dependencies, so an
+  // upgrade that re-adds one upstream shows up as a duplicate-member error
+  // rather than a silent behaviour change.
+
+  searchSessions(req: SearchSessionsReq, ctx: ProcessLocalContext = {}) {
+    return this.options.applications.session.query.searchSessions(ctx, req);
+  }
+
+  getPinnedItemsOrder() {
+    return this.options.pin.getOrder();
+  }
+
+  putPinnedItemsOrder(items: readonly PinnedItemRef[]) {
+    return this.options.pin.putOrder(items);
+  }
+
+  pinSession(input: {
+    readonly sessionId: string;
+    readonly pinned: boolean;
+    readonly insertIndex?: number;
+  }) {
+    return this.options.pin.pinSession(input);
+  }
+
+  listVisibleProjects(limit = 100) {
+    return this.options.projects
+      .list({
+        // The sidebar shows projects across Agents. The session rail still
+        // filters conversations to the primary Agent further down the stack.
+        sessionFilter: {
+          archived: false,
+          includeHidden: false,
+          excludeInternalTreeSessions: true,
+        },
+        limit,
+        sessionLimit: 1,
+      })
+      .then((page) => page.projects.map(({ project }) => project));
+  }
+
+  /**
+   * The projects together with the sessions under them.
+   *
+   * `listVisibleProjects` answers "which projects exist"; a client that
+   * renders a project's conversations needs the sessions too, and reading them
+   * separately would race with the project page it belongs to.
+   */
+  async listProjectGroups(input: ProjectListInput): Promise<ListProjectsResp> {
+    const page = await this.options.projects.list(input);
+    return {
+      projects: page.projects.map((group) => ({
+        project: toProjectDetail(group.project),
+        sessions: group.sessions.map((session) =>
+          toSessionTreeNodeView(session, group.childrenByParent),
+        ),
+        hasMoreSessions: group.hasMoreSessions,
+        ...(group.nextSessionCursor
+          ? { nextSessionCursor: group.nextSessionCursor }
+          : {}),
+      })),
+      hasMore: page.hasMore,
+      ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
+    };
+  }
+
+  listProjectSessions(
+    ...args: Parameters<ProjectService["listSessions"]>
+  ) {
+    return this.options.projects.listSessions(...args).then((page) => ({
+      sessions: page.sessions.map((session) =>
+        toSessionTreeNodeView(session, page.childrenByParent),
+      ),
+      hasMore: page.hasMore,
+      ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
+    }));
+  }
+
+  getSessionDiff(
+    req: GetSessionDiffReq,
+    ctx: ProcessLocalContext = {},
+  ): Promise<GetSessionDiffResp> {
+    return this.options.applications.session.diff.getSessionDiff(ctx, req);
+  }
+
+  getTurnDiff(
+    req: GetTurnDiffReq,
+    ctx: ProcessLocalContext = {},
+  ): Promise<GetTurnDiffResp> {
+    return this.options.applications.session.diff.getTurnDiff(ctx, req);
+  }
+
+  revertTurnDiff(
+    req: RevertTurnDiffReq,
+    ctx: ProcessLocalContext = {},
+  ): Promise<RevertTurnDiffResp> {
+    return this.options.applications.session.diff.revertTurnDiff(ctx, req);
+  }
+
+  reapplyTurnDiff(
+    req: ReapplyTurnDiffReq,
+    ctx: ProcessLocalContext = {},
+  ): Promise<ReapplyTurnDiffResp> {
+    return this.options.applications.session.diff.reapplyTurnDiff(ctx, req);
+  }
+
+  // --- Mini App surface -----------------------------------------------------
+  //
+  // This kernel keeps Mini App runtime supervision (`application.miniApps`) but
+  // no longer ships the page tool host, the device-permission store or the Mini
+  // App Agent. Those members keep their names and their real signatures so the
+  // pairing host's contract and conversions resolve, and refuse with one
+  // sentence so a surface can show why a control did nothing.
+
+  listMiniApps() {
+    return this.requireCapability("miniApps", "Mini App").list();
+  }
+
+  listInstalledMiniApps(): Promise<never> {
+    throw new Error("This kernel does not expose the installed Mini App listing.");
+  }
+
+  listMiniAppPermissions(_pluginId: string): Promise<PairMiniAppPermissionList> {
+    throw new Error("This kernel does not expose Mini App device permissions.");
+  }
+
+  setMiniAppPermission(_input: {
+    readonly pluginId: string;
+    readonly permission: string;
+    readonly enabled: boolean;
+  }): Promise<PairMiniAppPermissionList> {
+    throw new Error("This kernel does not expose Mini App device permissions.");
+  }
+
+  miniAppToolCall(_input: PairMiniAppToolRunInput): Promise<PairMiniAppToolAnswer> {
+    throw new Error("This kernel does not expose the Mini App tool channel.");
+  }
+
+  watchMiniAppToolApprovals(
+    _onPending: (pending: readonly PairMiniAppToolApprovalPending[]) => void,
+  ): () => void {
+    throw new Error("This kernel does not expose Mini App tool approvals.");
+  }
+
+  replyMiniAppToolApproval(_input: {
+    readonly pluginId: string;
+    readonly requestId: string;
+    readonly decision: "allow" | "deny" | "allowAlways";
+    readonly names?: readonly string[];
+  }): Promise<{ readonly success: true }> {
+    throw new Error("This kernel does not expose Mini App tool approvals.");
+  }
+
+  openMiniApp(input: { readonly pluginId: string; readonly signal?: AbortSignal }) {
+    return this.requireCapability("miniApps", "Mini App").open(input);
+  }
+
+  stopMiniApp(input: { readonly pluginId: string; readonly signal?: AbortSignal }) {
+    return this.requireCapability("miniApps", "Mini App").stop(input);
+  }
+
+  // --- Mini App Agent -------------------------------------------------------
+
+  private unsupportedMiniAppAgent(member: string): never {
+    throw new Error(`This kernel does not expose the Mini App Agent (${member}).`);
+  }
+
+  runMiniAppAgentTurn(
+    input: Parameters<PairMiniAppAgentCapability["run"]>[0],
+  ): Promise<never> {
+    return this.unsupportedMiniAppAgent(`run(${input.caller.pluginId})`);
+  }
+
+  observeMiniAppAgent(
+    input: Parameters<PairMiniAppAgentCapability["observe"]>[0],
+  ): Promise<never> {
+    return this.unsupportedMiniAppAgent(`observe(${input.requestId})`);
+  }
+
+  cancelMiniAppAgentObserve(
+    input: Parameters<PairMiniAppAgentCapability["cancelObserve"]>[0],
+  ): boolean {
+    return this.unsupportedMiniAppAgent(`cancelObserve(${input.requestId})`);
+  }
+
+  answerMiniAppAgentQuestion(
+    input: Parameters<PairMiniAppAgentCapability["answer"]>[0],
+  ): Promise<never> {
+    return this.unsupportedMiniAppAgent(`answer(${input.requestId})`);
+  }
+
+  replyMiniAppAgentPermission(
+    input: Parameters<PairMiniAppAgentCapability["reply"]>[0],
+  ): Promise<never> {
+    return this.unsupportedMiniAppAgent(`reply(${input.requestId})`);
+  }
+
+  openMiniAppAgentSession(
+    input: Parameters<PairMiniAppAgentCapability["open"]>[0],
+  ): Promise<never> {
+    return this.unsupportedMiniAppAgent(`open(${input.sessionId})`);
+  }
+
+  panelOpenedMiniAppAgentSession(
+    input: Parameters<PairMiniAppAgentCapability["panelOpened"]>[0],
+  ): Promise<never> {
+    return this.unsupportedMiniAppAgent(`panelOpened(${input.sessionId})`);
+  }
+
+  panelClosedMiniAppAgentSession(
+    input: Parameters<PairMiniAppAgentCapability["panelClosed"]>[0],
+  ): Promise<never> {
+    return this.unsupportedMiniAppAgent(`panelClosed(${input.sessionId})`);
+  }
+
+  listMiniAppAgentModels(
+    input: Parameters<PairMiniAppAgentCapability["models"]>[0],
+  ): Promise<never> {
+    return this.unsupportedMiniAppAgent(`models(${input.caller.pluginId})`);
+  }
+
+  listMiniAppAgentAgents(
+    input: Parameters<PairMiniAppAgentCapability["agents"]>[0],
+  ): Promise<never> {
+    return this.unsupportedMiniAppAgent(`agents(${input.caller.pluginId})`);
+  }
+
+  listMiniAppAgentSessions(
+    input: Parameters<PairMiniAppAgentCapability["sessions"]>[0],
+  ): Promise<never> {
+    return this.unsupportedMiniAppAgent(`sessions(${input.caller.pluginId})`);
+  }
+
+  readMiniAppAgentSession(
+    input: Parameters<PairMiniAppAgentCapability["session"]>[0],
+  ): Promise<never> {
+    return this.unsupportedMiniAppAgent(`session(${input.caller.pluginId})`);
+  }
+
+  createMiniAppAgentSession(
+    input: Parameters<PairMiniAppAgentCapability["create"]>[0],
+  ): Promise<never> {
+    return this.unsupportedMiniAppAgent(`create(${input.caller.pluginId})`);
+  }
+
+  // --- Session transfer -----------------------------------------------------
+  //
+  // `transfer-application` does not exist on this kernel line.
+
+  exportSessionTransfer(_sessionId: string): Promise<never> {
+    throw new Error("This kernel does not expose session transfer export.");
+  }
+
+  importSessionTransfer(_req: unknown): Promise<never> {
+    throw new Error("This kernel does not expose session transfer import.");
+  }
+
+  // --- Workspace ------------------------------------------------------------
+
+  readWorkspaceFile(input: { workspaceDir: string; path: string }) {
+    return this.options.management.readWorkspaceFile(input);
+  }
+
+  getWorkspaceReviewSummary(workspaceDir: string) {
+    return this.options.workspace.git.getReviewSummary(workspaceDir, {
+      type: "workspace",
+    });
+  }
+
+  listWorkspaceReviewFileDiffs(input: {
+    workspaceDir: string;
+    reviewSnapshotId: string;
+    fileIds?: string[];
+  }) {
+    return this.options.workspace.git.listReviewFileDiffs(
+      input.workspaceDir,
+      { type: "workspace" },
+      {
+        reviewSnapshotId: input.reviewSnapshotId,
+        ...(input.fileIds ? { fileIds: input.fileIds } : {}),
+      },
+    );
+  }
+
+  getWorkspaceReviewFileContent(input: {
+    workspaceDir: string;
+    reviewSnapshotId: string;
+    fileId: string;
+    side: "old" | "new";
+  }) {
+    return this.options.workspace.git.getReviewFileContent(
+      input.workspaceDir,
+      { type: "workspace" },
+      {
+        reviewSnapshotId: input.reviewSnapshotId,
+        fileId: input.fileId,
+        side: input.side,
+      },
+    );
+  }
+
+  searchWorkspaceReviewDiffs(input: {
+    workspaceDir: string;
+    reviewSnapshotId: string;
+    query: string;
+    includeUntrackedFiles: boolean;
+    pageIndex?: number;
+    pageSize?: number;
+  }) {
+    return this.options.workspace.git.searchReviewDiffs(
+      input.workspaceDir,
+      { type: "workspace" },
+      {
+        reviewSnapshotId: input.reviewSnapshotId,
+        query: input.query,
+        includeUntrackedFiles: input.includeUntrackedFiles,
+        ...(input.pageIndex !== undefined ? { pageIndex: input.pageIndex } : {}),
+        ...(input.pageSize !== undefined ? { pageSize: input.pageSize } : {}),
+      },
+    );
+  }
+
+  getWorkspaceGitBranches(workspaceDir: string, includeRemote = false) {
+    return this.options.workspace.git.getBranches(workspaceDir, includeRemote);
+  }
+
+  /** The branches plus the worktrees that carry them. */
+  getWorkspaceGitBranchPicker(workspaceDir: string) {
+    return this.options.workspace.git.getBranchPicker(workspaceDir);
+  }
+
+  /** The branch a fresh workspace would start from. */
+  getWorkspaceGitDefaultBranch(workspaceDir: string) {
+    return this.options.workspace.git.getDefaultBranch(workspaceDir);
+  }
+
+  /** Whether the workspace is a git repository at all. */
+  getWorkspaceGitProbe(workspaceDir: string) {
+    return this.options.workspace.git.probe(workspaceDir);
+  }
+
+  /** The worktrees of the workspace. */
+  getWorkspaceGitWorktrees(workspaceDir: string) {
+    return this.options.workspace.git.listWorktrees(workspaceDir);
+  }
+
+  checkoutWorkspaceGitBranch(workspaceDir: string, branch: string) {
+    return this.options.workspace.git.checkout(workspaceDir, branch);
+  }
+
+  async getWorkspaceGitEnvironment(workspaceDir: string) {
+    const git = this.options.workspace.git;
+    const [metadata, changes] = await Promise.all([
+      git.getMetadata(workspaceDir),
+      git.getChanges(workspaceDir, "full"),
+    ]);
+    return { metadata, changes };
+  }
+
+  mutateWorkspaceGit(input: {
+    workspaceDir: string;
+    action: "commit" | "commitAndPush" | "push";
+    message?: string;
+  }) {
+    const git = this.options.workspace.git;
+    if (input.action === "push") return git.push(input.workspaceDir);
+    if (!input.message?.trim())
+      throw new Error("A commit message is required.");
+    if (input.action === "commitAndPush")
+      return git.commitAndPush(input.workspaceDir, input.message.trim(), true);
+    return git.commit(input.workspaceDir, input.message.trim(), true);
+  }
+
+  // --- Canvas ---------------------------------------------------------------
+
+  readCanvas(input: { sessionId: string }) {
+    return this.options.management.readCanvas(input);
+  }
+
+  applyCanvas(input: Parameters<CliManagementApplication["applyCanvas"]>[0]) {
+    return this.options.management.applyCanvas(input);
+  }
+
+  // --- Plugins / skills / MCP / agents --------------------------------------
+
+  pluginManagement(request: CliPluginManagementRequest) {
+    return this.options.management.pluginManagement(request);
+  }
+
+  // --- Models ---------------------------------------------------------------
+
+  testUserModelCandidate(input: {
+    readonly candidate: Parameters<
+      LocalModelProviderService["testUserModelCandidate"]
+    >[0];
+    readonly modelId?: string;
+  }) {
+    return this.options.modelProviders.testUserModelCandidate(
+      input.candidate,
+      input.modelId ?? "",
+    );
+  }
+
+  revealModelProviderApiKey(input: { providerId: string; keyId?: string }) {
+    return this.options.modelProviders.revealModelProviderApiKey(input);
+  }
+
+  refreshModels(): Promise<never> {
+    throw new Error("This kernel does not expose a model catalogue refresh.");
+  }
+
+  // --- Memory / browser authorization ---------------------------------------
+
+  getMemorySettings() {
+    return this.requireConfiguration().getMemorySettings?.() ??
+      Promise.reject(new Error("Runtime does not expose memory settings."));
+  }
+
+  setMemorySettings(input: {
+    readonly enabled?: boolean;
+    readonly proactive?: boolean;
+  }) {
+    return this.requireConfiguration().setMemorySettings?.(input) ??
+      Promise.reject(new Error("Runtime does not expose memory settings."));
+  }
+
+  getBrowserAuthorization() {
+    return this.requireConfiguration().getBrowserAuthorization?.() ??
+      Promise.reject(new Error("Runtime does not expose browser authorization."));
+  }
+
+  setBrowserAuthorization(input: {
+    readonly isolatedChromium?: boolean;
+    readonly edge?: boolean;
+    readonly chrome?: boolean;
+    readonly fullCdp?: boolean;
+  }) {
+    return this.requireConfiguration().setBrowserAuthorization?.(input) ??
+      Promise.reject(new Error("Runtime does not expose browser authorization."));
+  }
+
+  private requireConfiguration(): NonNullable<
+    LocalRuntimeApplication["configuration"]
+  > {
+    return this.requireCapability("configuration", "Configuration");
+  }
+
+  // --- Cron -----------------------------------------------------------------
+
+  listCronTasks(query: ListCronDefinitionsQuery = {}): CronPage<CronDefinitionView> {
+    return this.requireCron().listDefinitions(query);
+  }
+
+  createCronTask(command: CreateCronDefinitionCommand): Promise<CronDefinitionView> {
+    return this.requireCron().createDefinition(command);
+  }
+
+  updateCronTask(command: UpdateCronDefinitionCommand): Promise<CronDefinitionView> {
+    return this.requireCron().updateDefinition(command);
+  }
+
+  async deleteCronTask(command: DeleteCronDefinitionCommand): Promise<void> {
+    await this.requireCron().deleteDefinition(command);
+  }
+
+  runCronTaskNow(cronId: string): Promise<CronRunView> {
+    return this.requireCron().triggerManualRun(cronId);
+  }
+
+  listCronTaskRuns(query: ListCronRunsQuery): CronPage<CronRunView> {
+    return this.requireCron().listRuns(query);
+  }
+
+  private requireCron(): CronService {
+    const cron = this.options.cron;
+    if (!cron)
+      throw new Error("Runtime does not expose the Cron service.");
+    return cron;
   }
 
   private requirePermissions(): NonNullable<
