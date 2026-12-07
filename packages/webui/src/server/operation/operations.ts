@@ -9,7 +9,7 @@ export { getMessagesOperation, getSessionDiffOperation, getTurnDiffOperation, re
 export { isGoalEnabledOperation, getGoalOperation, createGoalOperation, patchGoalOperation, clearGoalOperation } from "./goal.js";
 export { sendMessageOperation, enqueueMessageOperation, resumeSessionOperation } from "./interaction.js";
 export { watchEventsOperation, listPendingPermissionsOperation, getPendingQuestionnaireOperation, replyPermissionOperation, replyQuestionnaireOperation, dismissQuestionnaireOperation } from "./questionnaire.js";
-export { abortSessionOperation, listQueueMessagesOperation, deleteQueueItemOperation, steerQueueItemOperation, listModelsOperation, listSkillsOperation, selectModelOperation, getSessionUsageOperation } from "./queue.js";
+export { abortSessionOperation, listQueueMessagesOperation, deleteQueueItemOperation, steerQueueItemOperation, listModelsOperation, listSkillsOperation, selectModelOperation, getAdvisorOperation, selectAdvisorOperation, getSessionUsageOperation } from "./queue.js";
 export {
   createCronTaskOperation,
   deleteCronTaskOperation,
@@ -284,6 +284,8 @@ export function createOperationRegistry(
   registerOperation(registry, entry("deleteQueueItem"));
   registerOperation(registry, entry("listModels"));
   registerOperation(registry, entry("selectModel"));
+  registerOperation(registry, entry("getAdvisor"));
+  registerOperation(registry, entry("selectAdvisor"));
   registerOperation(registry, entry("listSkills"));
   registerOperation(registry, entry("pluginManagement"));
   registerOperation(registry, entry("getPermissionMode"));

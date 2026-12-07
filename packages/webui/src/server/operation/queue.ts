@@ -1,7 +1,7 @@
 import { WebuiErrorCode } from "../../shared/envelope.js";
 import type { WebuiOperation } from "./operation-contract.js";
 import { validateSessionIdBody, validateOptionalObjectBody } from "./common.js";
-import { ABORT_SESSION_OPERATION_NAME, LIST_QUEUE_MESSAGES_OPERATION_NAME, DELETE_QUEUE_ITEM_OPERATION_NAME, STEER_QUEUE_ITEM_OPERATION_NAME, LIST_MODELS_OPERATION_NAME, SELECT_MODEL_OPERATION_NAME, LIST_SKILLS_OPERATION_NAME, GET_SESSION_USAGE_OPERATION_NAME } from "../../shared/operation-names.js";
+import { ABORT_SESSION_OPERATION_NAME, LIST_QUEUE_MESSAGES_OPERATION_NAME, DELETE_QUEUE_ITEM_OPERATION_NAME, STEER_QUEUE_ITEM_OPERATION_NAME, LIST_MODELS_OPERATION_NAME, SELECT_MODEL_OPERATION_NAME, GET_ADVISOR_OPERATION_NAME, SELECT_ADVISOR_OPERATION_NAME, LIST_SKILLS_OPERATION_NAME, GET_SESSION_USAGE_OPERATION_NAME } from "../../shared/operation-names.js";
 export const abortSessionOperation: WebuiOperation<
   {
     readonly id: string;
@@ -219,6 +219,129 @@ export const selectModelOperation: WebuiOperation<
           : candidate.thinking !== undefined
             ? { thinking: { effort: (candidate.thinking as { effort: string }).effort } }
             : {}),
+        ...(typeof candidate.sessionId === "string"
+          ? { sessionId: candidate.sessionId }
+          : {}),
+      },
+    };
+  },
+};
+
+export const getAdvisorOperation: WebuiOperation<
+  { readonly sessionId?: string },
+  import("../../shared/contracts/models.js").WebuiAdvisorView
+> = {
+  name: GET_ADVISOR_OPERATION_NAME,
+  validate: (body) => {
+    const value = validateOptionalObjectBody(GET_ADVISOR_OPERATION_NAME, body);
+    if (!value.ok) return value;
+    if (
+      value.body.sessionId !== undefined &&
+      typeof value.body.sessionId !== "string"
+    )
+      return {
+        ok: false,
+        code: WebuiErrorCode.invalidBody,
+        message: "sessionId must be a string",
+      };
+    return {
+      ok: true,
+      body: value.body.sessionId ? { sessionId: value.body.sessionId } : {},
+    };
+  },
+};
+
+export const selectAdvisorOperation: WebuiOperation<
+  {
+    readonly enabled: boolean;
+    readonly providerId?: string;
+    readonly modelId?: string;
+    readonly thinking?: { readonly effort: string };
+    readonly contextLimit?: number;
+    readonly sessionId?: string;
+  },
+  import("../../shared/contracts/models.js").WebuiAdvisorView
+> = {
+  name: SELECT_ADVISOR_OPERATION_NAME,
+  validate: (body) => {
+    if (body === null || typeof body !== "object" || Array.isArray(body))
+      return {
+        ok: false,
+        code: WebuiErrorCode.invalidBody,
+        message: "selectAdvisor body must be an object",
+      };
+    const candidate = body as Record<string, unknown>;
+    if (typeof candidate.enabled !== "boolean")
+      return {
+        ok: false,
+        code: WebuiErrorCode.invalidBody,
+        message: "enabled must be a boolean",
+      };
+    // A model is named by both halves or by neither. The runtime refuses a
+    // half-named advisor, so the wire refuses it first, with a message that
+    // names this request instead of the runtime's own verdict.
+    const providerId =
+      typeof candidate.providerId === "string"
+        ? candidate.providerId.trim()
+        : "";
+    const modelId =
+      typeof candidate.modelId === "string" ? candidate.modelId.trim() : "";
+    if ((providerId && !modelId) || (!providerId && modelId))
+      return {
+        ok: false,
+        code: WebuiErrorCode.invalidBody,
+        message: "providerId and modelId must be given together",
+      };
+    if (
+      candidate.contextLimit !== undefined &&
+      (typeof candidate.contextLimit !== "number" ||
+        !Number.isSafeInteger(candidate.contextLimit) ||
+        candidate.contextLimit <= 0)
+    )
+      return {
+        ok: false,
+        code: WebuiErrorCode.invalidBody,
+        message: "contextLimit must be a positive safe integer",
+      };
+    if (
+      candidate.thinking !== undefined &&
+      (typeof candidate.thinking !== "object" ||
+        candidate.thinking === null ||
+        Array.isArray(candidate.thinking) ||
+        typeof (candidate.thinking as Record<string, unknown>).effort !==
+          "string" ||
+        !(candidate.thinking as { effort: string }).effort.trim())
+    )
+      return {
+        ok: false,
+        code: WebuiErrorCode.invalidBody,
+        message: "thinking must be an object with an effort string",
+      };
+    if (
+      candidate.sessionId !== undefined &&
+      typeof candidate.sessionId !== "string"
+    )
+      return {
+        ok: false,
+        code: WebuiErrorCode.invalidBody,
+        message: "sessionId must be a string",
+      };
+    return {
+      ok: true,
+      body: {
+        enabled: candidate.enabled,
+        ...(providerId ? { providerId } : {}),
+        ...(modelId ? { modelId } : {}),
+        ...(typeof candidate.contextLimit === "number"
+          ? { contextLimit: candidate.contextLimit }
+          : {}),
+        ...(candidate.thinking !== undefined
+          ? {
+              thinking: {
+                effort: (candidate.thinking as { effort: string }).effort,
+              },
+            }
+          : {}),
         ...(typeof candidate.sessionId === "string"
           ? { sessionId: candidate.sessionId }
           : {}),

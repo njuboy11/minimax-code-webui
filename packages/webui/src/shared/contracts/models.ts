@@ -70,6 +70,28 @@ export interface WebuiSkillEntry {
 }
 
 /* ------------------------------------------------------------------ *
+ * Advisor (顾问模型).
+ *
+ * Mirrors the runtime's `AdvisorSelectionView`
+ * (`local-runtime-v2/src/application/session/model-provider-contracts.ts`),
+ * which `models.getAdvisor` / `models.selectAdvisor` answer with. The
+ * runtime's shape is the source of truth; this is the wire's closed
+ * statement of it, so a misspelling here fails the typecheck instead of
+ * rendering an advisor row that selects nothing.
+ *
+ * `enabled: false` is the answer for a Session that bound no advisor, and
+ * for every Session while the global switch is off — the runtime reports
+ * what a Turn would run, not what is stored.
+ * ------------------------------------------------------------------ */
+export interface WebuiAdvisorView {
+  readonly enabled: boolean;
+  readonly providerId?: string;
+  readonly modelId?: string;
+  readonly thinking?: { readonly effort: string };
+  readonly contextLimit?: number;
+}
+
+/* ------------------------------------------------------------------ *
  * Provider write requests.
  *
  * These mirror the runtime's real provider inputs

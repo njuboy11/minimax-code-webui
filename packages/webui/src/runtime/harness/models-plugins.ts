@@ -24,6 +24,8 @@ export function createModelsPluginsAdapter(
   WebuiHarnessPort,
   | "listModels"
   | "selectModel"
+  | "getAdvisor"
+  | "selectAdvisor"
   | "listSkills"
   | "pluginManagement"
   | "listUserModelProviders"
@@ -65,6 +67,25 @@ export function createModelsPluginsAdapter(
       // that guard unable to fire — it compares `undefined` to `false`.
       const success = await requireCliService(host).selectModel(request);
       return { success };
+    },
+
+    async getAdvisor(request) {
+      // A kernel without the advisor has no `getAdvisor` on its cliService at
+      // all, so this is where "this build cannot do it" is said. The client
+      // treats a refusal as "no advisor here" and hides the control, which is
+      // the honest answer — a build without the advisor must not render a
+      // picker that would select nothing.
+      const cliService = requireCliService(host);
+      if (!cliService.getAdvisor)
+        throw new Error("当前运行时不支持顾问模式。");
+      return cliService.getAdvisor(request);
+    },
+
+    async selectAdvisor(request) {
+      const cliService = requireCliService(host);
+      if (!cliService.selectAdvisor)
+        throw new Error("当前运行时不支持顾问模式。");
+      return cliService.selectAdvisor(request);
     },
 
     async listSkills(request) {

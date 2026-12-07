@@ -7,6 +7,7 @@
 // Every method stays optional — `undefined` means "the operation is not wired".
 
 import type {
+  WebuiAdvisorView,
   WebuiCreateUserModelProviderRequest,
   WebuiDiscoverUserModelsCandidateRequest,
   WebuiModelEntry,
@@ -24,6 +25,23 @@ export interface ModelsPort {
   readonly selectModel?: (
     request: WebuiModelSelectionRequest,
   ) => Promise<{ readonly success?: boolean }>;
+  /**
+   * The advisor this Session would consult (顾问模型). Optional like the rest:
+   * a runtime without the advisor leaves it `undefined`, and the picker then
+   * draws no advisor control at all rather than one that selects nothing.
+   */
+  readonly getAdvisor?: (request?: {
+    readonly sessionId?: string;
+  }) => Promise<WebuiAdvisorView>;
+  /** Bind (or clear) this Session's advisor; `enabled: false` keeps the model. */
+  readonly selectAdvisor?: (request: {
+    readonly enabled: boolean;
+    readonly providerId?: string;
+    readonly modelId?: string;
+    readonly thinking?: { readonly effort: string };
+    readonly contextLimit?: number;
+    readonly sessionId?: string;
+  }) => Promise<WebuiAdvisorView>;
   readonly listUserModelProviders?: () => Promise<readonly WebuiModelProviderView[]>;
   readonly createUserModelProvider?: (
     request: WebuiCreateUserModelProviderRequest,

@@ -556,6 +556,43 @@ export interface WebuiRuntimeCliService {
     readonly contextLimit?: number;
     readonly sessionId?: string;
   }): Promise<boolean>;
+  /**
+   * === pair-host: 顾问（advisor）读接口。
+   *
+   * 运行时侧是 `models.getAdvisor(input?) → AdvisorSelectionView`；这里照
+   * `selectModel` 的做法把形状写死在 WebUI 自己的契约里，不 reach into
+   * 运行时类型。Optional 是因为老内核没有这个方法 —— 缺它时 RC 只回
+   * `models`，不假装有顾问。
+   */
+  getAdvisor?(input?: {
+    readonly sessionId?: string;
+  }): Promise<{
+    readonly enabled: boolean;
+    readonly providerId?: string;
+    readonly modelId?: string;
+    readonly thinking?: { readonly effort: string };
+    readonly contextLimit?: number;
+  }>;
+  /**
+   * === pair-host: 写顾问选择。运行时侧是
+   * `models.selectAdvisor(input) → AdvisorSelectionView`。
+   */
+  selectAdvisor?(input: {
+    readonly enabled: boolean;
+    readonly providerId?: string;
+    readonly modelId?: string;
+    readonly thinking?: { readonly effort: string };
+    readonly contextLimit?: number;
+    readonly sessionId?: string;
+  }): Promise<{
+    readonly enabled: boolean;
+    readonly providerId?: string;
+    readonly modelId?: string;
+    readonly thinking?: { readonly effort: string };
+    readonly contextLimit?: number;
+  }>;
+  /** === pair-host: 全局顾问开关（`advisor.enabled`）。 */
+  getAdvisorEnabled?(): Promise<boolean> | undefined;
   /** Converted: see `listProviderPresets`. */
   getSessionUsage(request: {
     readonly id: string;

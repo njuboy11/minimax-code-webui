@@ -98,7 +98,7 @@ import type {
   WebuiQuestionnaireAnswer,
   WebuiQuestionnaireRequest,
 } from "../../../../shared/contracts/interactions.js";
-import type { WebuiModelEntry } from "../../../../shared/contracts/models.js";
+import type { WebuiAdvisorView, WebuiModelEntry } from "../../../../shared/contracts/models.js";
 import type { WebuiModelSelectionRequest } from "../../../features/models/contracts/model-view.js";
 import type { WebuiQueueItem } from "../../../../shared/contracts/queue.js";
 import type { WebuiUsageQuotaResult } from "../../../../shared/contracts/usage-quota.js";
@@ -109,6 +109,7 @@ import { WebuiQueuePanel } from "./QueuePanel.js";
 import {
   WebuiModelPicker,
   type WebuiModelPickerDraft,
+  type WebuiModelPickerEntry,
 } from "../../../features/models/ui/ModelPicker.public.js";
 import {
   chipLevelLabel,
@@ -357,6 +358,29 @@ export function WebuiComposer({
   // the composer used to hold a second copy fed by its own 2s poll of the raw
   // `listModels` port method.
   const modelsWorkflows = useWebuiModelsWorkflows();
+  /**
+   * The advisor this Session would consult (顾问模型).
+   *
+   * `undefined` means this runtime has no advisor, which is what hides the
+   * picker's advisor row; `{ enabled: false }` is a runtime that has one and
+   * this Session has not bound it.
+   */
+  const [advisor, setAdvisor] = useState<WebuiAdvisorView | undefined>();
+  // Re-read when the session changes: the answer is per-session, and a stale
+  // one would name another session's advisor in this composer.
+  useEffect(() => {
+    let cancelled = false;
+    if (!modelsWorkflows) {
+      setAdvisor(undefined);
+      return;
+    }
+    void modelsWorkflows.readAdvisor(sessionId).then((next) => {
+      if (!cancelled) setAdvisor(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [modelsWorkflows, sessionId]);
   // The subscription, not the value: the models owner publishes on every
   // catalogue commit, and this component reads its own session's entry below.
   // The subscription is what makes that read current.
@@ -552,6 +576,79 @@ export function WebuiComposer({
       if (!sessionId) {
         pendingHomeModelSelectionRef.current = buildWebuiModelSelectionRequest(model, draft);
       }
+    } catch (error) {
+      setInteractionError(
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  };
+
+  const handleSelectAdvisor = async (model: WebuiModelPickerEntry) => {
+    if (!modelsWorkflows) return;
+    setInteractionError(undefined);
+    try {
+      setAdvisor(
+        await modelsWorkflows.selectAdvisor({
+          enabled: true,
+          providerId: model.providerId,
+          modelId: model.modelId,
+          ...(sessionId ? { sessionId } : {}),
+        }),
+      );
+    } catch (error) {
+      setInteractionError(
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  };
+
+  const handleClearAdvisor = async () => {
+    if (!modelsWorkflows) return;
+    setInteractionError(undefined);
+    try {
+      // `enabled: false` keeps the stored model, so turning the advisor back on
+      // returns to the same choice — the runtime's rule, not a client one.
+      setAdvisor(
+        await modelsWorkflows.selectAdvisor({
+          enabled: false,
+          ...(sessionId ? { sessionId } : {}),
+        }),
+      );
+    } catch (error) {
+      setInteractionError(
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  };
+
+  /**
+   * Commit one of the advisor's own settings. This re-sends the bound model
+   * alongside the changed setting, because the runtime's advisor write takes
+   * the whole selection rather than a patch.
+   */
+  const handleUpdateAdvisor = async (
+    model: WebuiModelPickerEntry,
+    draft: WebuiModelPickerDraft,
+  ) => {
+    if (!modelsWorkflows) return;
+    setInteractionError(undefined);
+    try {
+      setAdvisor(
+        await modelsWorkflows.selectAdvisor({
+          enabled: true,
+          providerId: model.providerId,
+          modelId: model.modelId,
+          // `null` is the reset: back to the model's own resting effort, which
+          // the runtime names on the effort scale rather than as "no effort".
+          ...(draft.thinkingEffort !== undefined
+            ? { thinking: { effort: draft.thinkingEffort ?? "default" } }
+            : {}),
+          ...(draft.contextLimit !== undefined
+            ? { contextLimit: draft.contextLimit }
+            : {}),
+          ...(sessionId ? { sessionId } : {}),
+        }),
+      );
     } catch (error) {
       setInteractionError(
         error instanceof Error ? error.message : String(error),
@@ -1159,6 +1256,12 @@ export function WebuiComposer({
                   <WebuiModelPicker
                     models={enabledModels}
                     selected={selectedModel}
+                    advisor={advisor}
+                    onSelectAdvisor={(model) => void handleSelectAdvisor(model)}
+                    onClearAdvisor={() => void handleClearAdvisor()}
+                    onUpdateAdvisor={(model, draft) =>
+                      void handleUpdateAdvisor(model, draft)
+                    }
                     // The level rides the model name. It is resolved from the
                     // SAME option list the panel's slider reads, so the two
                     // cannot disagree about whether this model has a depth

@@ -111,6 +111,8 @@ export const DELETE_QUEUE_ITEM_OPERATION_NAME = "deleteQueueItem" as const;
 export const STEER_QUEUE_ITEM_OPERATION_NAME = "steerQueueItem" as const;
 export const LIST_MODELS_OPERATION_NAME = "listModels" as const;
 export const SELECT_MODEL_OPERATION_NAME = "selectModel" as const;
+export const GET_ADVISOR_OPERATION_NAME = "getAdvisor" as const;
+export const SELECT_ADVISOR_OPERATION_NAME = "selectAdvisor" as const;
 export const LIST_SKILLS_OPERATION_NAME = "listSkills" as const;
 export const PLUGIN_MANAGEMENT_OPERATION_NAME = "pluginManagement" as const;
 export const GET_PERMISSION_MODE_OPERATION_NAME = "getPermissionMode" as const;
@@ -365,6 +367,7 @@ import type {
 import type { WebuiCanvasDocument } from "./contracts/canvas.js";
 import type { GetDesignStateRequest, ApplyDesignActionRequest, DesignState } from "./contracts/design.js";
 import type {
+  WebuiAdvisorView,
   WebuiCreateUserModelProviderRequest,
   WebuiDiscoverUserModelsCandidateRequest,
   WebuiModelEntry,
@@ -812,6 +815,31 @@ export interface OperationSpec {
       readonly sessionId?: string;
     };
     response: { readonly success?: boolean };
+  };
+  /**
+   * The advisor this Session would consult, as the runtime reports it
+   * (`models.getAdvisor`). Omitting `sessionId` reads the new-conversation
+   * default instead of a Session's own choice.
+   */
+  getAdvisor: {
+    request: { readonly sessionId?: string };
+    response: WebuiAdvisorView;
+  };
+  /**
+   * Bind (or clear) this Session's advisor model. `enabled: false` keeps the
+   * stored model, so turning the advisor off and on again returns to the same
+   * choice — that is the runtime's rule, not this contract's.
+   */
+  selectAdvisor: {
+    request: {
+      readonly enabled: boolean;
+      readonly providerId?: string;
+      readonly modelId?: string;
+      readonly thinking?: { readonly effort: string };
+      readonly contextLimit?: number;
+      readonly sessionId?: string;
+    };
+    response: WebuiAdvisorView;
   };
   listSkills: {
     request: { readonly agentName?: string };

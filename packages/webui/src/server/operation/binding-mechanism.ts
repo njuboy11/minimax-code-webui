@@ -89,6 +89,8 @@ export type WebuiOperationPort = Pick<
   | "steerQueueItem"
   | "listModels"
   | "selectModel"
+  | "getAdvisor"
+  | "selectAdvisor"
   | "listSkills"
   | "listCronTasks"
   | "createCronTask"
@@ -271,7 +273,10 @@ export interface RuntimeGroups {
     | "replyQuestionnaire"
     | "dismissQuestionnaire"
   >;
-  readonly models: Pick<WebuiHarnessPort, "listModels" | "selectModel" | "listSkills">;
+  readonly models: Pick<
+    WebuiHarnessPort,
+    "listModels" | "selectModel" | "getAdvisor" | "selectAdvisor" | "listSkills"
+  >;
   /**
    * Scheduled tasks (ADR 0027). One group for the six members the panel needs, so the tickets that
    * add the mutations extend a group that already exists rather than inventing a second seam.

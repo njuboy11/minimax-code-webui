@@ -31,6 +31,7 @@ import {
 } from "../../../conversation/request-freshness.js";
 import type { ModelsPort } from "../contracts/provider-port.js";
 import type {
+  WebuiAdvisorView,
   WebuiCreateUserModelProviderRequest,
   WebuiDiscoverUserModelsCandidateRequest,
   WebuiModelEntry,
@@ -55,6 +56,8 @@ export type WebuiModelsPortSlice = Pick<
   ModelsPort,
   | "listModels"
   | "selectModel"
+  | "getAdvisor"
+  | "selectAdvisor"
   | "listUserModelProviders"
   | "createUserModelProvider"
   | "updateUserModelProvider"
@@ -92,6 +95,8 @@ export interface WebuiModelsWorkflows {
 
   readonly canReadModels: boolean;
   readonly canSelectModel: boolean;
+  /** The runtime has an advisor to consult (顾问模式). */
+  readonly canReadAdvisor: boolean;
   readonly canManageProviders: boolean;
   readonly canReadPresets: boolean;
   readonly canUpsertApiKey: boolean;
@@ -137,6 +142,24 @@ export interface WebuiModelsWorkflows {
     readonly variant?: string;
     readonly sessionId?: string;
   }) => Promise<void>;
+  /**
+   * The advisor this Session would consult (顾问模型).
+   *
+   * `undefined` means the runtime has no advisor at all — that is what hides
+   * the picker's advisor control, as distinct from `{ enabled: false }`, which
+   * is a runtime that has one and this Session has not bound it.
+   */
+  readonly readAdvisor: (
+    sessionId?: string,
+  ) => Promise<WebuiAdvisorView | undefined>;
+  readonly selectAdvisor: (request: {
+    readonly enabled: boolean;
+    readonly providerId?: string;
+    readonly modelId?: string;
+    readonly thinking?: { readonly effort: string };
+    readonly contextLimit?: number;
+    readonly sessionId?: string;
+  }) => Promise<WebuiAdvisorView | undefined>;
 
   readonly loadProviders: () => Promise<void>;
   /**
@@ -493,6 +516,35 @@ export function createWebuiModelsWorkflows(deps: {
     // follows, and bump this owner's revision so its readers refresh.
     await loadModels(request.sessionId);
     markModels();
+  };
+
+  /**
+   * Read the advisor. A refusal is answered as `undefined` rather than thrown:
+   * "this build cannot consult an advisor" and "this build has no advisor" are
+   * the same fact to the control that renders from this, and a panel that threw
+   * would leave the user looking at an error instead of no advisor row.
+   */
+  const readAdvisor = async (
+    sessionId?: string,
+  ): Promise<WebuiAdvisorView | undefined> => {
+    if (!port.getAdvisor) return undefined;
+    try {
+      return await port.getAdvisor(sessionId ? { sessionId } : undefined);
+    } catch {
+      return undefined;
+    }
+  };
+
+  const selectAdvisor = async (request: {
+    readonly enabled: boolean;
+    readonly providerId?: string;
+    readonly modelId?: string;
+    readonly thinking?: { readonly effort: string };
+    readonly contextLimit?: number;
+    readonly sessionId?: string;
+  }): Promise<WebuiAdvisorView | undefined> => {
+    if (!port.selectAdvisor) throw new Error("当前运行时不支持顾问模式。");
+    return port.selectAdvisor(request);
   };
 
   const loadProviders = async (): Promise<void> => {
@@ -852,6 +904,7 @@ export function createWebuiModelsWorkflows(deps: {
     subscribe,
     canReadModels: port.listModels !== undefined,
     canSelectModel: port.selectModel !== undefined,
+    canReadAdvisor: port.getAdvisor !== undefined,
     canManageProviders: port.listUserModelProviders !== undefined,
     canReadPresets: port.listProviderPresets !== undefined,
     canUpsertApiKey: port.upsertMiniMaxApiKey !== undefined,
@@ -862,6 +915,8 @@ export function createWebuiModelsWorkflows(deps: {
     setProviderModelEnabled,
     reorderProviderModels,
     selectModel,
+    readAdvisor,
+    selectAdvisor,
     loadProviders,
     createProvider,
     updateProvider,

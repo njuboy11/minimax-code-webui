@@ -194,6 +194,8 @@ const GOAL_KEYS = [
 const MODELS_KEYS = [
   "listModels",
   "selectModel",
+  "getAdvisor",
+  "selectAdvisor",
   "listUserModelProviders",
   "createUserModelProvider",
   "updateUserModelProvider",

@@ -35,6 +35,7 @@ import {
   type ReactElement,
 } from "react";
 
+import type { WebuiAdvisorView } from "../../../../shared/contracts/models.js";
 import { WebuiIconChevronDown, WebuiIconModel } from "../../../shell/icons.js";
 import { WebuiDropdown } from "../../../ui/Dropdown.js";
 import { WebuiButton } from "../../../ui/button.js";
@@ -81,10 +82,30 @@ export interface ModelPickerProps {
    * about.
    */
   readonly triggerLevel?: string;
+  /**
+   * The advisor this Session would consult (顾问模型).
+   *
+   * `undefined` — the runtime has no advisor — hides the panel's advisor row
+   * and its list state entirely. `{ enabled: false }` still draws both: the
+   * user can bind one.
+   */
+  readonly advisor?: WebuiAdvisorView;
+  /** Bind this model as the Session's advisor. */
+  readonly onSelectAdvisor?: (model: WebuiModelPickerEntry) => void;
+  /** Turn the advisor off, keeping the stored model. */
+  readonly onClearAdvisor?: () => void;
+  /**
+   * Commit one of the advisor's own settings (thinking level, context window)
+   * without re-picking its model.
+   */
+  readonly onUpdateAdvisor?: (
+    model: WebuiModelPickerEntry,
+    draft: WebuiModelPickerDraft,
+  ) => void;
 }
 
 /** Which of the popup's two states is on screen. */
-type PickerView = "panel" | "list";
+type PickerView = "panel" | "list" | "advisor";
 
 export function WebuiModelPicker({
   models,
@@ -93,6 +114,10 @@ export function WebuiModelPicker({
   onSettingChange,
   triggerLabel,
   triggerLevel,
+  advisor,
+  onSelectAdvisor,
+  onClearAdvisor,
+  onUpdateAdvisor,
 }: ModelPickerProps): ReactElement {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<PickerView>("panel");
@@ -142,7 +167,7 @@ export function WebuiModelPicker({
     // the list would step back to the panel instead of closing.
     const wasEscape = escapeRef.current;
     escapeRef.current = false;
-    if (wasEscape && view === "list") {
+    if (wasEscape && view !== "panel") {
       setView("panel");
       setIsViewTransitioning(true);
       return;
@@ -229,6 +254,106 @@ export function WebuiModelPicker({
     [close, onSelect],
   );
 
+  /**
+   * The catalogue row that IS this Session's advisor, so the list can tick it.
+   *
+   * Resolved from the catalogue rather than synthesised from the advisor view:
+   * the list's rows are catalogue entries, and a synthesised one would carry no
+   * display name and tick against a key no row has.
+   */
+  const advisorSelected = useMemo(() => {
+    if (!advisor?.enabled || !advisor.modelId) return undefined;
+    return models.find(
+      (model) =>
+        model.providerId === advisor.providerId &&
+        model.modelId === advisor.modelId,
+    );
+  }, [advisor, models]);
+
+  /** The advisor's settings being edited, on top of what the view reports. */
+  const [advisorDraft, setAdvisorDraft] = useState<WebuiModelPickerDraft>({});
+  // A new advisor answer describes a different advisor than the draft was
+  // written against, so the draft goes with it.
+  useEffect(() => {
+    setAdvisorDraft({});
+  }, [advisor]);
+
+  /**
+   * What the advisor panel renders: the edited draft where the user has moved
+   * something, the bound advisor's own values elsewhere.
+   */
+  const advisorDraftView = useMemo<WebuiModelPickerDraft>(
+    () => ({
+      ...advisorDraft,
+      contextLimit: advisorDraft.contextLimit ?? advisor?.contextLimit,
+      thinkingEffort:
+        advisorDraft.thinkingEffort !== undefined
+          ? advisorDraft.thinkingEffort
+          : (advisor?.thinking?.effort ?? null),
+    }),
+    [advisor, advisorDraft],
+  );
+
+  const handleAdvisorEffortChange = useCallback(
+    (option: string) => {
+      if (!advisorSelected) return;
+      const resolution = resolveModelDraftSelection({
+        model: advisorSelected,
+        draft: advisorDraftView,
+        change: { kind: "thinking", option },
+      });
+      setAdvisorDraft(resolution.draft);
+      onUpdateAdvisor?.(advisorSelected, resolution.draft);
+    },
+    [advisorDraftView, advisorSelected, onUpdateAdvisor],
+  );
+
+  const handleAdvisorResetEffort = useCallback(() => {
+    if (!advisorSelected) return;
+    const resolution = resolveModelDraftSelection({
+      model: advisorSelected,
+      draft: advisorDraftView,
+      change: { kind: "thinking", option: effortResetOption(advisorSelected) },
+    });
+    setAdvisorDraft(resolution.draft);
+    onUpdateAdvisor?.(advisorSelected, resolution.draft);
+  }, [advisorDraftView, advisorSelected, onUpdateAdvisor]);
+
+  const handleAdvisorContextLimitChange = useCallback(
+    (contextLimit: number) => {
+      if (!advisorSelected) return;
+      const resolution = resolveModelDraftSelection({
+        model: advisorSelected,
+        draft: advisorDraftView,
+        change: { kind: "context", value: contextLimit },
+      });
+      setAdvisorDraft(resolution.draft);
+      onUpdateAdvisor?.(advisorSelected, resolution.draft);
+      // The advisor's block is a section of the panel rather than a state of
+      // its own, so a window commits without ending the visit — the main
+      // model's list and this one are one popup.
+    },
+    [advisorDraftView, advisorSelected, onUpdateAdvisor],
+  );
+
+  const handleSelectAdvisor = useCallback(
+    (model: WebuiModelPickerEntry) => {
+      onSelectAdvisor?.(model);
+      // Back to the panel, whose 顾问模式 section now shows this model with its
+      // own level and window. Closing here would hide the settings the user
+      // picked the model in order to reach.
+      setAdvisorDraft({});
+      setView("panel");
+      setIsViewTransitioning(true);
+    },
+    [onSelectAdvisor],
+  );
+
+  const handleClearAdvisor = useCallback(() => {
+    onClearAdvisor?.();
+    close();
+  }, [close, onClearAdvisor]);
+
   const triggerText =
     selected?.displayName ??
     (selected ? `${selected.providerId}/${selected.modelId}` : undefined) ??
@@ -246,11 +371,40 @@ export function WebuiModelPicker({
         />
       );
     }
+    if (view === "advisor") {
+      // The same catalogue, asked a different question: which model advises.
+      // The default row turns the advisor off while keeping the stored model,
+      // which is the runtime's own rule for `enabled: false`.
+      return (
+        <WebuiModelListPanel
+          groups={groups}
+          selected={advisorSelected}
+          animate={isViewTransitioning}
+          onSelect={handleSelectAdvisor}
+          defaultOption={{
+            label: "不使用顾问",
+            active: !advisor?.enabled,
+            onSelect: handleClearAdvisor,
+          }}
+        />
+      );
+    }
     return (
       <WebuiModelPanel
         model={selected}
         draft={draft}
-          animate={isViewTransitioning}
+        animate={isViewTransitioning}
+        advisor={advisor}
+        advisorModel={advisorSelected}
+        advisorDraft={advisorDraftView}
+        onOpenAdvisorList={() => {
+          setView("advisor");
+          setIsViewTransitioning(true);
+        }}
+        onAdvisorEffortChange={handleAdvisorEffortChange}
+        onAdvisorResetEffort={handleAdvisorResetEffort}
+        onAdvisorContextLimitChange={handleAdvisorContextLimitChange}
+        onAdvisorOff={onClearAdvisor}
         onOpenList={() => {
           setView("list");
           setIsViewTransitioning(true);
@@ -261,12 +415,20 @@ export function WebuiModelPicker({
       />
     );
   }, [
+    advisor,
+    advisorDraftView,
+    advisorSelected,
     draft,
     groups,
+    handleAdvisorContextLimitChange,
+    handleAdvisorEffortChange,
+    handleAdvisorResetEffort,
     handleContextLimitChange,
     handleEffortChange,
     handleResetEffort,
+    handleSelectAdvisor,
     handleSelectModel,
+    onClearAdvisor,
     selected,
     view,
   ]);
@@ -286,7 +448,7 @@ export function WebuiModelPicker({
         managedLayerId="model-picker"
         onManagedRoute={(route, event) => {
           if (route !== "request-close") return;
-          if (event?.kind === "escape" && view === "list") {
+          if (event?.kind === "escape" && view !== "panel") {
             // One step back: the list returns to the panel without closing.
             setView("panel");
             setIsViewTransitioning(true);

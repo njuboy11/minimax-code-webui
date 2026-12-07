@@ -166,6 +166,7 @@ import type {
 import type { WebuiCanvasDocument } from "../shared/contracts/canvas.js";
 import type { GetDesignStateRequest, ApplyDesignActionRequest, DesignState, DesignAssetRequest, DesignAsset } from "../shared/contracts/design.js";
 import type {
+  WebuiAdvisorView,
   WebuiCreateUserModelProviderRequest,
   WebuiDiscoverUserModelsCandidateRequest,
   WebuiModelEntry,
@@ -462,6 +463,27 @@ export interface WebuiHarnessPort {
     readonly thinking?: { readonly effort?: string } | null;
     readonly sessionId?: string;
   }): Promise<{ readonly success?: boolean }>;
+  /**
+   * The advisor this Session would consult (顾问模型). Optional on purpose: a
+   * host whose kernel has no advisor answers `undefined` here, and the client
+   * then hides the advisor control instead of drawing one that selects
+   * nothing. Omitting `sessionId` reads the new-conversation default.
+   */
+  getAdvisor?(request?: {
+    readonly sessionId?: string;
+  }): Promise<WebuiAdvisorView>;
+  /**
+   * Bind (or clear) this Session's advisor. `enabled: false` keeps the stored
+   * model, so the choice survives turning the advisor off and on again.
+   */
+  selectAdvisor?(request: {
+    readonly enabled: boolean;
+    readonly providerId?: string;
+    readonly modelId?: string;
+    readonly thinking?: { readonly effort: string };
+    readonly contextLimit?: number;
+    readonly sessionId?: string;
+  }): Promise<WebuiAdvisorView>;
   getSessionUsage(request: {
     readonly id: string;
   }): Promise<Record<string, unknown>>;

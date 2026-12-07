@@ -464,4 +464,59 @@
     line-height: var(--line_height_20);
     text-align: center;
   }
+
+  /* ── 顾问模式（advisor）────────────────────────────────────────────────
+     A section UNDER the model's own rows: a switch, and — once on — the same
+     three controls asked about the advisor. The rows above are the main
+     model's and stay exactly as they were; this only adds a separated block
+     beneath them. */
+  .webui-model-panel-advisor-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing_8);
+    margin-top: var(--spacing_4);
+    padding-top: var(--spacing_12);
+    border-top: 1px solid var(--border_tertiary_default);
+  }
+  /* Title and switch share one row's height, so the switch sits ON the title's
+     line instead of drifting above or below it. The switch follows the title
+     rather than being pushed to the far edge: this panel is narrow, and a
+     control an inch from its own label reads as belonging to something else. */
+  .webui-model-panel-advisor-head {
+    display: flex;
+    min-height: var(--spacing_24);
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--spacing_8);
+  }
+  .webui-model-panel-advisor-title {
+    color: var(--text_default_secondary);
+    font-size: var(--size_14);
+    line-height: var(--line_height_20);
+    font-weight: 500;
+  }
+  /* The shared switch is sized for a settings row — 40×20 with a flat 18×10
+     thumb. Inside this compact panel it gets a round thumb on a track one row
+     tall, so it reads as a switch rather than a pill. Doubled class names keep
+     this ahead of field.css's `.webui-toggle-switch` regardless of which file
+     the bundler orders first. */
+  .webui-model-panel-advisor-toggle.webui-toggle-switch {
+    width: 32px;
+    height: 18px;
+    flex: 0 0 32px;
+    transition: background-color 160ms ease;
+  }
+  .webui-model-panel-advisor-toggle.webui-toggle-switch > span {
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: var(--radius_full);
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+    transition: transform 160ms ease;
+  }
+  .webui-model-panel-advisor-toggle.webui-toggle-switch.is-checked > span {
+    transform: translateX(14px);
+  }
 }

@@ -76,6 +76,8 @@ import {
   listModelsOperation,
   listSkillsOperation,
   selectModelOperation,
+  getAdvisorOperation,
+  selectAdvisorOperation,
   getSessionUsageOperation,
 } from "./queue.js";
 import {
@@ -479,6 +481,16 @@ export const WEBUI_OPERATION_BINDINGS = {
   }),
   selectModel: bind("models")("selectModel")("selectModel")({
     operation: selectModelOperation,
+    args: (body) => [body],
+    result: identity,
+  }),
+  getAdvisor: bind("models")("getAdvisor")("getAdvisor")({
+    operation: getAdvisorOperation,
+    args: (body) => [body],
+    result: identity,
+  }),
+  selectAdvisor: bind("models")("selectAdvisor")("selectAdvisor")({
+    operation: selectAdvisorOperation,
     args: (body) => [body],
     result: identity,
   }),
