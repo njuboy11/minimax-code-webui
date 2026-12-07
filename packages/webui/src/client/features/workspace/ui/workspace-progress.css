@@ -14,7 +14,12 @@
   .webui-progress-section-body { width: 100%; min-height: 0; flex: 1 1 auto; }
   .webui-progress-section-body > .webui-disclosure-content { display: flex; height: auto; flex-direction: column; }
   .webui-progress-scroll { height: auto; max-height: 171px; min-height: 0; overflow-y: auto; overflow-x: hidden; }
-  .webui-progress-empty { margin: 0; padding: 0 6px 6px; color: var(--text_default_tertiary); font-size: var(--size_14); line-height: 20px; }
+  /* One step quieter than the section's own title: the title names the section
+   * (`--text_default_secondary`), this line only says there is nothing in it
+   * yet. `--text_default_tertiary` is #6b6b6b against the title's #666 — the
+   * same grey to the eye — so the hint sat at the title's weight and read as a
+   * second heading. */
+  .webui-progress-empty { margin: 0; padding: 0 6px 6px; color: var(--text_label_tertiary_default); font-size: var(--size_14); line-height: 20px; }
   .webui-subagents-scroll { height: auto; max-height: 171px; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; -ms-overflow-style: none; scrollbar-gutter: auto; }
   .webui-artifacts-scroll { height: auto; max-height: 171px; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; -ms-overflow-style: none; scrollbar-gutter: auto; }
   .webui-environment-panel + .webui-progress-panel { border-top: 1px solid var(--border_light); }
@@ -55,7 +60,6 @@
   .webui-artifact-group-title .webui-progress-section-chevron { width: 14px; height: 14px; flex: 0 0 14px; }
   .webui-artifact-row { display: flex; min-height: 30px; width: 100%; align-items: center; gap: var(--spacing_8); padding: 0 var(--spacing_4); color: var(--text_default_primary); font-size: var(--size_12); font-weight: var(--weight_regular); }
   .webui-artifact-icon { width: 16px; height: 16px; flex: 0 0 16px; color: var(--icon_default_tertiary); }
-  .webui-artifacts-empty { margin: 0; padding: 0 6px 6px; color: var(--text_default_tertiary); font-size: var(--size_12); line-height: 18px; }
   /* These are list rows, not actions: the `rail` size states 36px for a row
    * that is pressed, and a 36px pitch reads as a list with air in it. The
    * section states its own height, with two classes so it wins over the size

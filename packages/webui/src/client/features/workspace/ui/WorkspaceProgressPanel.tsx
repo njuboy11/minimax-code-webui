@@ -25,8 +25,6 @@ const PROGRESS_COPY = {
   progress: "进度",
   progressEmpty: "跟踪较长任务的进度",
   artifacts: "交付物",
-  artifactsEmpty: "还没有交付物",
-  artifactsLoading: "正在读取交付物…",
   artifactsUntitled: "未命名会话",
   changes: "变更",
   commit: "提交或推送",
@@ -149,15 +147,22 @@ function sameArtifactPage(left: WebuiArtifactPage, right: WebuiArtifactPage): bo
 }
 
 /**
- * The deliverables the sessions produced (交付物), grouped by the Session that
- * delivered them.
+ * The deliverables of one Session (交付物), grouped by that Session.
  *
  * The catalog is the runtime's: this panel reads it rather than projecting a
  * stream, so it asks while it is open. A host whose kernel exposes no catalog
  * leaves the port member `undefined` and the section is not drawn at all — an
  * empty list is a different fact from "this build cannot answer".
+ *
+ * It reads **one** Session, the one on screen: the panel sits beside that
+ * conversation, and a list carrying another conversation's files into it would
+ * be answering a question nobody asked. The runtime filters the catalog
+ * server-side (`ArtifactQuery.sessionId`), so this is a narrower read, not a
+ * client-side trim of a global page. Without a Session there is nothing to
+ * scope to, and the section is not drawn.
  */
-export function WebuiArtifactsPanel({ open = false, collapsed = false, onToggle, onArtifactClick }: {
+export function WebuiArtifactsPanel({ sessionId, open = false, collapsed = false, onToggle, onArtifactClick }: {
+  readonly sessionId?: string;
   readonly open?: boolean;
   readonly collapsed?: boolean;
   readonly onToggle?: () => void;
@@ -170,10 +175,10 @@ export function WebuiArtifactsPanel({ open = false, collapsed = false, onToggle,
   // The failure is said once, as a toast, and is not drawn in the panel's layout.
   useWebuiToastError(error);
   useEffect(() => {
-    if (!open || !listArtifacts) return;
+    if (!open || !listArtifacts || !sessionId) return;
     let cancelled = false;
     const load = () => {
-      void listArtifacts({ limit: ARTIFACTS_PAGE_LIMIT })
+      void listArtifacts({ sessionId, limit: ARTIFACTS_PAGE_LIMIT })
         .then((next) => {
           if (cancelled) return;
           setError(undefined);
@@ -192,7 +197,7 @@ export function WebuiArtifactsPanel({ open = false, collapsed = false, onToggle,
       cancelled = true;
       clearInterval(timer);
     };
-  }, [open, listArtifacts]);
+  }, [open, listArtifacts, sessionId]);
   // One row per delivered file, newest delivery first, under the Session that
   // delivered it. The catalog lists deliveries, so a file delivered three times
   // arrives three times; the panel shows the file once and keeps the newest
@@ -215,23 +220,19 @@ export function WebuiArtifactsPanel({ open = false, collapsed = false, onToggle,
     }
     return [...bySession.values()];
   }, [page]);
-  if (!listArtifacts) return null;
+  if (!listArtifacts || !sessionId) return null;
   // A host that cannot answer (a kernel with no catalog) leaves the first read
   // failing: the section is then not drawn at all, and the toast says why.
   if (!page && error) return null;
-  if (!page) {
-    // Nothing has been read yet: a closed panel draws nothing, an open one says
-    // it is reading rather than showing an empty list it cannot vouch for.
-    if (!open) return null;
-    return <WorkspaceProgressSection kind="artifacts" className="webui-artifacts-panel" title={PROGRESS_COPY.artifacts} collapsed={collapsed} onToggle={onToggle} busy>
-      <div className="webui-artifacts-scroll">
-        <p className="webui-artifacts-empty">{PROGRESS_COPY.artifactsLoading}</p>
-      </div>
-    </WorkspaceProgressSection>;
-  }
+  // Not read yet, or nothing delivered. The section is drawn only while it has
+  // something to say, exactly as Subagents is: the card keeps 进度 as its one
+  // permanent piece, and a deliverables heading over an empty list would be a
+  // second permanent piece the reader has to skip. The read that follows
+  // brings the section in when a delivery lands.
+  if (!page || groups.length === 0) return null;
   return <WorkspaceProgressSection kind="artifacts" className="webui-artifacts-panel" title={PROGRESS_COPY.artifacts} collapsed={collapsed} onToggle={onToggle} busy={page.indexing}>
     <div className="webui-artifacts-scroll">
-      {groups.length === 0 ? <p className="webui-artifacts-empty">{PROGRESS_COPY.artifactsEmpty}</p> : groups.map((group) => {
+      {groups.map((group) => {
         const groupCollapsed = collapsedGroups.includes(group.sessionId);
         return <div className="webui-artifact-group" key={group.sessionId}>
           <WebuiButton variant="quiet-secondary" size="compact" className="webui-artifact-group-title" onClick={() => setCollapsedGroups((current) => current.includes(group.sessionId) ? current.filter((id) => id !== group.sessionId) : [...current, group.sessionId])} aria-expanded={!groupCollapsed}>
@@ -365,6 +366,8 @@ export function WebuiEnvironmentPanel({ workspaceDir, isDefaultWorkspace = false
 
 interface WebuiProgressOverviewPanelProps {
   readonly open?: boolean;
+  /** The conversation on screen; the deliverables section reads this Session's deliveries. */
+  readonly sessionId?: string;
   readonly workspaceDir?: string;
   readonly isDefaultWorkspace?: boolean;
   readonly workspaceEnvironment?: WebuiWorkspaceEnvironment;
@@ -386,7 +389,7 @@ interface WebuiProgressOverviewPanelProps {
   readonly onOpenTerminal?: () => void;
 }
 
-export function WebuiProgressOverviewPanel({ open = false, workspaceDir, isDefaultWorkspace = false, workspaceEnvironment, environmentLoading = false, todos, subagents = [], showProgress = true, environmentCollapsed = false, progressCollapsed = false, subagentsCollapsed = false, artifactsCollapsed = false, onToggleEnvironment, onToggleProgress, onToggleSubagents, onToggleArtifacts, onMemberClick, onArtifactClick, onOpenChanges, onOpenTerminal }: WebuiProgressOverviewPanelProps): ReactElement | null {
+export function WebuiProgressOverviewPanel({ open = false, sessionId, workspaceDir, isDefaultWorkspace = false, workspaceEnvironment, environmentLoading = false, todos, subagents = [], showProgress = true, environmentCollapsed = false, progressCollapsed = false, subagentsCollapsed = false, artifactsCollapsed = false, onToggleEnvironment, onToggleProgress, onToggleSubagents, onToggleArtifacts, onMemberClick, onArtifactClick, onOpenChanges, onOpenTerminal }: WebuiProgressOverviewPanelProps): ReactElement | null {
   return <WebuiPage as="div" kind="panel" present={open} motion={{ kind: "panel", state: "enter", direction: "right" }} className="webui-progress-panel-motion">
     <aside className="webui-progress-overview-panel" data-testid="progress-overview-panel" aria-label="环境信息与进度">
       <div className="webui-progress-overview-card" data-testid="progress-overview-card">
@@ -394,7 +397,10 @@ export function WebuiProgressOverviewPanel({ open = false, workspaceDir, isDefau
           <WebuiEnvironmentPanel workspaceDir={workspaceDir} isDefaultWorkspace={isDefaultWorkspace} workspaceEnvironment={workspaceEnvironment} loading={environmentLoading} collapsed={environmentCollapsed} onToggle={onToggleEnvironment} onOpenChanges={onOpenChanges} onOpenTerminal={onOpenTerminal} />
           <WebuiProgressPanel todos={todos} showProgress={showProgress} collapsed={progressCollapsed} onToggle={onToggleProgress} />
           <WebuiSubagentsPanel subagents={subagents} collapsed={subagentsCollapsed} onToggle={onToggleSubagents} onMemberClick={onMemberClick} />
-          <WebuiArtifactsPanel open={open} collapsed={artifactsCollapsed} onToggle={onToggleArtifacts} onArtifactClick={onArtifactClick} />
+          {/* Keyed by the Session: switching conversations must not leave the
+           * previous one's page, folds or error on screen while the new read
+           * is in flight. */}
+          <WebuiArtifactsPanel key={sessionId ?? "no-session"} sessionId={sessionId} open={open} collapsed={artifactsCollapsed} onToggle={onToggleArtifacts} onArtifactClick={onArtifactClick} />
         </div>
       </div>
     </aside>
