@@ -7,7 +7,7 @@ updates:
     groups:
       actions:
         patterns: ["*"]
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0
   - package-ecosystem: npm
     directory: /
     schedule:
@@ -16,4 +16,4 @@ updates:
       tooling-minor-patch:
         dependency-type: development
         update-types: [minor, patch]
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0
