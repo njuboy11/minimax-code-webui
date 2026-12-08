@@ -48,16 +48,17 @@ describe("MessageAttachments", () => {
     expect(html).toContain("2 KB");
   });
 
-  it("renders a single image with no wrapping flex container", () => {
+  it("renders a single image at its own size, not as a tile", () => {
     const html = renderToStaticMarkup(
       createElement(MessageAttachments, {
         attachments: [baseAttachments[0]!],
       }),
     );
     expect(html).toContain('alt="diagram.png"');
-    // When only one image is present, it does NOT wrap in
-    // `flex flex-wrap gap-2`.
-    expect(html).not.toContain("flex flex-wrap gap-2");
+    // A lone image keeps its own shape — the 240px long edge — and never the
+    // 64px square tile the gallery variant gives every image.
+    expect(html).toContain("max-h-[240px]");
+    expect(html).not.toContain("h-16 w-16");
   });
 
   it("wraps multiple images in a flex container", () => {
@@ -66,7 +67,7 @@ describe("MessageAttachments", () => {
         attachments: [baseAttachments[0]!, baseAttachments[1]!],
       }),
     );
-    expect(html).toContain("flex flex-wrap gap-2");
+    expect(html).toContain("flex max-w-full flex-wrap gap-2.5");
     expect(html).toContain('src="https://example.test/diagram.png"');
     expect(html).toContain('src="https://example.test/second.png"');
   });

@@ -696,9 +696,12 @@ describe("W0 · structural declarations W5 must preserve", () => {
     expect(declaration(emptyState.body, "text-align")).toBe("center");
 
     const messageList = winning(".webui-session-layout .message-list");
-    // Narrowed 768 → 736 together with the rail so the measure still clears
-    // the collapsed rail plus the floating progress panel.
-    expect(declaration(messageList.body, "max-width")).toBe("736px");
+    // The measure is the shared width axis (64% of the conversation column,
+    // 736–920px, or the dragged width), with the old fixed 736px as its
+    // fallback — the skeletons read the same expression.
+    expect(declaration(messageList.body, "max-width")).toBe(
+      `var(--webui-chat-content-width, ${SKELETON_CONTENT_MAX_WIDTH_PX}px)`,
+    );
     expect(declaration(messageList.body, "margin-left")).toBe("auto");
     expect(declaration(messageList.body, "margin-right")).toBe("auto");
     expect(declaration(messageList.body, "min-width")).toBe("0");
@@ -708,12 +711,15 @@ describe("W0 · structural declarations W5 must preserve", () => {
     // The skeletons are the stand-in for the message list while history loads.
     // When `.message-list` was narrowed to 736px the skeletons were left at
     // 768px, so the transcript visibly jumped sideways as content landed — and
-    // nothing failed, because the two numbers lived in different files.
+    // nothing failed, because the two numbers lived in different files. Both
+    // now read the same width axis, fallback included.
     const messageListWidth = declaration(
       winning(".webui-session-layout .message-list").body,
       "max-width",
     );
-    expect(messageListWidth).toBe(`${SKELETON_CONTENT_MAX_WIDTH_PX}px`);
+    expect(messageListWidth).toBe(
+      `var(--webui-chat-content-width, ${SKELETON_CONTENT_MAX_WIDTH_PX}px)`,
+    );
 
     // And the skeletons must actually use that constant, not a literal that
     // can drift again.
@@ -751,7 +757,9 @@ describe("W0 · structural declarations W5 must preserve", () => {
     const composerContent = winning(
       ".webui-session-layout .webui-session-composer-overlay > *",
     );
-    expect(declaration(composerContent.body, "max-width")).toBe("768px");
+    expect(declaration(composerContent.body, "max-width")).toBe(
+      "var(--webui-composer-card-max-width, 768px)",
+    );
     expect(declaration(composerContent.body, "margin-left")).toBe("auto");
     expect(declaration(composerContent.body, "margin-right")).toBe("auto");
   });

@@ -6,9 +6,16 @@
     container-type: inline-size;
     container-name: webui-goal-composer;
     width: 100%;
-    max-width: 768px;
+    max-width: var(--webui-composer-card-max-width, 768px);
     border-radius: 24px 24px 20px 20px;
     background: var(--bg_grouped_primary);
+  }
+  /*
+   * dsh: 吉祥物隐藏后，把它右侧预留的宽度一并收掉（与 VM106 线上 npm WebUI
+   * 的补丁同款）。紧跟在上面那条声明之后：同层、同特异性，靠后者胜。
+   */
+  .webui-session-layout .webui-goal-composer-panel {
+    --webui-composer-mascot-width: 0px;
   }
   .webui-session-layout .webui-goal-composer-panel > .webui-goal-banner {
     position: relative;

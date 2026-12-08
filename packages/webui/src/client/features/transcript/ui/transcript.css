@@ -156,7 +156,7 @@
   .webui-session-layout .message-list {
     width: 100%;
     min-width: 0;
-    max-width: 736px;
+    max-width: var(--webui-chat-content-width, 736px);
     margin-right: auto;
     margin-left: auto;
     align-items: stretch;
@@ -187,9 +187,11 @@
     text-align: center;
   }
   /* The user's turn: a 16px-radius pale blue bubble, right-aligned and capped
-   * at 80% of the reading column; the user body reads 15px/24px. */
+   * at 70.2% of the reading column (DSH's measure) or 82% of the row, whichever
+   * is smaller — so a wider column does not stretch the bubble into a banner.
+   * The user body reads 15px/24px. */
   .webui-user-bubble {
-    max-width: 80%;
+    max-width: min(calc(var(--webui-chat-content-width, 736px) * 0.702), 82%);
     padding: var(--spacing_8) var(--spacing_12);
     border-radius: var(--radius_16);
     background-color: #e8f3fe;
@@ -229,11 +231,11 @@
     overflow: hidden;
   }
 
-  /* The inline editor stretches across the whole reading column (736px),
-   * not the user bubble's 80%. */
+  /* The inline editor stretches across the whole reading column, not the user
+   * bubble's 70.2%. */
   .webui-user-inline-editor {
     width: 100%;
-    max-width: 736px;
+    max-width: var(--webui-chat-content-width, 736px);
     margin-left: auto;
   }
 
@@ -970,6 +972,64 @@
     margin: 4px 0 0;
     color: var(--text_status_error);
     font-size: var(--size_12);
+  }
+
+  /*
+   * The image lightbox (DSH's `ImageLightbox`): the picture alone on a dimmed
+   * mask, with a close button in the corner. No title bar, no file name.
+   *
+   * 130 is the existing portalled-overlay band: above the dropdown (120) and
+   * its submenu (121), below the notice host (160), which is the ceiling for
+   * everything portalled to the document root.
+   */
+  .webui-image-lightbox-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 130;
+  }
+  .webui-image-lightbox-stage {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 40px;
+  }
+  .webui-image-lightbox-mask {
+    position: absolute;
+    inset: 0;
+    background: rgb(10 10 10 / 45%);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+  .webui-image-lightbox-image {
+    position: relative;
+    max-width: min(100%, 1600px);
+    max-height: 100%;
+    border: 0;
+    border-radius: var(--radius_16);
+    background: var(--bg_grouped_secondary_elevated);
+    box-shadow: var(--elevation_lg);
+    object-fit: contain;
+  }
+  .webui-image-lightbox-close {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 0.5px solid var(--border_default);
+    border-radius: 999px;
+    background: var(--bg_grouped_secondary_elevated);
+    color: var(--text_default_primary);
+    cursor: pointer;
+  }
+  .webui-image-lightbox-close:focus-visible {
+    outline: 2px solid var(--border_accent);
+    outline-offset: 3px;
   }
 
 }

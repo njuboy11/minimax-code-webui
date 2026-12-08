@@ -22,10 +22,10 @@
 // renderer URL. When `src` is missing the component falls back to the
 // "broken-image placeholder" so callers never see a half-rendered tile.
 
-import { useEffect, useState, type MouseEvent, type SyntheticEvent } from "react";
-import { IconEye, IconFileText, IconPhoto } from "@tabler/icons-react";
+import { useEffect, useRef, useState, type MouseEvent, type SyntheticEvent } from "react";
+import { createPortal } from "react-dom";
+import { IconEye, IconFileText, IconPhoto, IconX } from "@tabler/icons-react";
 import { WebuiButton, WebuiIconButton } from "../../../ui/button.js";
-import { WebuiDialog } from "../../../ui/dialog.js";
 import { WebuiInline, WebuiStack } from "../../../ui/layout-primitives.js";
 import { WebuiMotionSlot } from "../../../ui/page.js";
 import { useWebuiBrowserCapabilities } from "../../../bindings/browser-capabilities.js";
@@ -215,6 +215,85 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`;
 }
 
+/**
+ * The full-size view of an image, following DSH's `ImageLightbox`: the picture
+ * alone on a dimmed mask, with a close button in the corner. There is no title
+ * bar and no file name — the name is only the image's `alt`.
+ *
+ * Pressing the mask dismisses it, Escape dismisses it from anywhere, and the
+ * close button takes focus while it is open and gives focus back on close.
+ */
+function AttachmentLightbox(props: {
+  src: string;
+  alt: string;
+  onClose: () => void;
+  portalTarget: HTMLElement | null;
+}): React.JSX.Element | null {
+  const closeRef = useRef<HTMLButtonElement | null>(null);
+  const restoreRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(props.onClose);
+  onCloseRef.current = props.onClose;
+
+  useEffect(() => {
+    restoreRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      // A menu that is already handling the key keeps it.
+      if (event.defaultPrevented || document.activeElement?.closest('[role="menu"]')) return;
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        onCloseRef.current();
+      }
+      if (event.key === "Tab") {
+        event.preventDefault();
+        closeRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      restoreRef.current?.focus();
+    };
+  }, []);
+
+  if (props.portalTarget === null) return null;
+  return createPortal(
+    <div
+      className="webui-image-lightbox-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="图片预览"
+      data-testid="message-attachment-viewer"
+    >
+      <div className="webui-image-lightbox-stage">
+        <div
+          className="webui-image-lightbox-mask"
+          aria-hidden="true"
+          onMouseDown={props.onClose}
+        />
+        <img
+          className="webui-image-lightbox-image"
+          src={props.src}
+          alt={props.alt}
+          data-testid="message-attachment-viewer-image"
+        />
+        <button
+          ref={closeRef}
+          type="button"
+          className="webui-image-lightbox-close"
+          aria-label="关闭"
+          onClick={props.onClose}
+          data-testid="message-attachment-viewer-close"
+        >
+          <IconX width={16} height={16} aria-hidden="true" focusable="false" stroke={1.6} />
+        </button>
+      </div>
+    </div>,
+    props.portalTarget,
+  );
+}
+
 export function MessageAttachments(props: MessageAttachmentsProps): React.JSX.Element | null {
   const { attachments, onPreview, workspaceDir } = props;
   const [preview, setPreview] = useState<MessageAttachment | null>(null);
@@ -264,25 +343,12 @@ export function MessageAttachments(props: MessageAttachmentsProps): React.JSX.El
         </WebuiInline>
       ) : null}
       {preview && previewSrc ? (
-        <WebuiDialog
-          open
-          title={preview.file_name}
+        <AttachmentLightbox
+          src={previewSrc}
+          alt={preview.file_name}
           onClose={() => setPreview(null)}
           portalTarget={portalTarget}
-          width="wide"
-          dismissOnEscape
-          closeLabel="关闭"
-          closeTestId="message-attachment-viewer-close"
-          testId="message-attachment-viewer"
-          bodyClassName="flex items-center justify-center"
-        >
-          <img
-            src={previewSrc}
-            alt={preview.file_name}
-            className="max-h-[70vh] max-w-full object-contain"
-            data-testid="message-attachment-viewer-image"
-          />
-        </WebuiDialog>
+        />
       ) : null}
     </div>
   );

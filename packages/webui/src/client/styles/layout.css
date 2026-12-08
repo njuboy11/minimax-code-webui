@@ -242,6 +242,97 @@
     min-height: 0;
     min-width: 0;
     width: 100%;
+
+    /*
+     * The reading column's width axis. The text column is 70% of the
+     * conversation column — DSH's default is 64%, which read too narrow here,
+     * and filling the column read too wide — floored at the 736px this surface
+     * used to hard-code, so a narrow window is no narrower than it was. The
+     * composer card is 32px wider than the text, so the input is the wider of
+     * the two. A reader who wants more or less drags the handles beside the
+     * column, and that width is remembered.
+     *
+     * `--webui-conversation-column-width` is published in px by
+     * `WebuiConversationWidthControls` — a percentage written here would
+     * resolve against a different box for the column than for the handles
+     * beside it. `--webui-chat-user-width` is the dragged width, published by
+     * the same component and remembered in localStorage. With neither
+     * published (before it mounts) the column is the old fixed 736px.
+     */
+    --webui-chat-content-width: var(--webui-chat-user-width, max(736px, calc(var(--webui-conversation-column-width, 0px) * 0.7)));
+    --webui-composer-card-max-width: calc(var(--webui-chat-content-width) + 32px);
+  }
+  /*
+   * The transcript's width handles: 10px col-resize strips beside the reading
+   * column, absolute in the session layout — NOT in the scroll viewport, where
+   * an absolute strip would extend the scrollable range. The inner edge sits
+   * 24px outside the content column and the strip runs 10px outward; the outer
+   * edge keeps a 24px safe zone against the column's own edges. When the margin
+   * cannot fit both, the computed width goes negative and the strip resolves
+   * to zero, so a narrow column has no handle rather than a misplaced hit
+   * area.
+   *
+   * z-index 2, not 0: the transcript's own scroll element is `position:
+   * relative` and comes later in the tree, so at 0 the strips sat UNDER it and
+   * never received a pointer — invisible in an empty session, dead in a real
+   * one. They stay under the composer overlay (60) and the panels (40/70),
+   * which own the bands above them.
+   */
+  .webui-session-layout .webui-conversation-width-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 2;
+    width: min(10px, calc((100% - var(--webui-chat-content-width)) / 2 - 24px - 24px));
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .webui-session-layout .webui-conversation-width-handle[data-side="left"] {
+    right: calc(50% + var(--webui-chat-content-width) / 2 + 24px);
+  }
+  .webui-session-layout .webui-conversation-width-handle[data-side="right"] {
+    left: calc(50% + var(--webui-chat-content-width) / 2 + 24px);
+  }
+  /* The affordance: a short 2px bar that follows the captured pointer's Y,
+   * not a full-height rule — a 16px solid core centred on the pointer fading
+   * over 28px each side. Hidden at rest, shown while dragging or hovering. */
+  .webui-session-layout .webui-conversation-width-handle::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    border-radius: 2px;
+    background: linear-gradient(
+      to bottom,
+      transparent calc(var(--webui-width-handle-pointer-y, 50%) - 36px),
+      var(--border_default) calc(var(--webui-width-handle-pointer-y, 50%) - 8px),
+      var(--border_default) calc(var(--webui-width-handle-pointer-y, 50%) + 8px),
+      transparent calc(var(--webui-width-handle-pointer-y, 50%) + 36px)
+    );
+    opacity: 0;
+    pointer-events: none;
+  }
+  .webui-session-layout .webui-conversation-width-handle[data-side="left"]::after {
+    right: 4px;
+  }
+  .webui-session-layout .webui-conversation-width-handle[data-side="right"]::after {
+    left: 4px;
+  }
+  .webui-session-layout .webui-conversation-width-handle[data-dragging]::after {
+    opacity: 1;
+  }
+  @media (hover: hover) {
+    .webui-session-layout .webui-conversation-width-handle:hover::after {
+      opacity: 1;
+    }
+  }
+  /* A finger cannot drag a 10px strip without stealing the scroll, and a
+   * phone's column has no margin for one anyway. */
+  @media (pointer: coarse) {
+    .webui-session-layout .webui-conversation-width-handle {
+      display: none;
+    }
   }
   .webui-session-layout .webui-session-scroll-viewport {
     min-width: 0;

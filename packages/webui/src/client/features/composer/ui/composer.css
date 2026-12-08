@@ -51,6 +51,17 @@
   }
 
   /*
+   * dsh: 隐藏 composer 右上角吉祥物（与 VM106 线上 npm WebUI 的补丁同款）。
+   *
+   * 紧跟在上面那条本体规则之后：同层、同特异性，靠后者胜。本体没有声明
+   * display，也没有任何更高特异性的规则命中这个 <picture>，所以这里不需要
+   * `!important` —— 无层的 `!important` 会让本文件在 W0 的结构守卫里出局。
+   */
+  .webui-composer-mascot {
+    display: none;
+  }
+
+  /*
    * The composer's toolbar.
    *
    * One row, always.
@@ -717,7 +728,7 @@
   .webui-session-layout .webui-session-composer-overlay > * {
     pointer-events: auto;
     width: 100%;
-    max-width: 768px;
+    max-width: var(--webui-composer-card-max-width, 768px);
     margin-right: auto;
     margin-left: auto;
   }
@@ -750,7 +761,3 @@
   }
 
 }
-
-/* dsh: hide composer mascot（与 VM106 线上 npm WebUI 的补丁同款） */
-.webui-composer-mascot { display: none !important; }
-.webui-session-layout .webui-goal-composer-panel { --webui-composer-mascot-width: 0px !important; }

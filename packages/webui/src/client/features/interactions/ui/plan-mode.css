@@ -173,7 +173,7 @@
 
 .webui-plan-review-decision {
   width: 100%;
-  max-width: 768px;
+  max-width: var(--webui-composer-card-max-width, 768px);
   overflow: hidden;
   border: 0.5px solid var(--border_default);
   border-radius: var(--radius_20);
@@ -359,7 +359,7 @@
 .webui-session-layout [data-webui-interactions] > * {
   pointer-events: auto;
   width: 100%;
-  max-width: 768px;
+  max-width: var(--webui-composer-card-max-width, 768px);
   margin-right: auto;
   margin-left: auto;
   flex-shrink: 0;

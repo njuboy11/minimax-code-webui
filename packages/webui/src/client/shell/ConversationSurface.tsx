@@ -1,4 +1,5 @@
 import { useRef, type ReactElement, type ReactNode } from "react";
+import { WebuiConversationWidthControls } from "./ConversationWidthControls.js";
 import { HomeOctoCameo } from "./HomeOctoCameo.js";
 import { WebuiIconHomeBrand } from "./icons.js";
 import { WebuiWorkspacePanelControls } from "../features/workspace/ui/WorkspacePanelControls.js";
@@ -98,6 +99,7 @@ export function ConversationSurface(props: {
                     : "webui-session-layout flex-1"
                 }
               >
+                {props.home ? null : <WebuiConversationWidthControls />}
                 {props.home ? (
                   <div
                     ref={heroRef}
