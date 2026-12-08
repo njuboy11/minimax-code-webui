@@ -9,7 +9,7 @@ export { getMessagesOperation, getSessionDiffOperation, getTurnDiffOperation, re
 export { isGoalEnabledOperation, getGoalOperation, createGoalOperation, patchGoalOperation, clearGoalOperation } from "./goal.js";
 export { sendMessageOperation, enqueueMessageOperation, resumeSessionOperation } from "./interaction.js";
 export { watchEventsOperation, listPendingPermissionsOperation, getPendingQuestionnaireOperation, replyPermissionOperation, replyQuestionnaireOperation, dismissQuestionnaireOperation } from "./questionnaire.js";
-export { abortSessionOperation, listQueueMessagesOperation, deleteQueueItemOperation, steerQueueItemOperation, listModelsOperation, listSkillsOperation, selectModelOperation, getAdvisorOperation, selectAdvisorOperation, getSessionUsageOperation, listArtifactsOperation } from "./queue.js";
+export { abortSessionOperation, listQueueMessagesOperation, deleteQueueItemOperation, steerQueueItemOperation, listModelsOperation, listSkillsOperation, selectModelOperation, getAdvisorOperation, selectAdvisorOperation, getSessionUsageOperation, getSessionUsageSummaryOperation, listArtifactsOperation } from "./queue.js";
 export {
   createCronTaskOperation,
   deleteCronTaskOperation,
@@ -300,6 +300,7 @@ export function createOperationRegistry(
   registerOperation(registry, entry("getMemorySettings"));
   registerOperation(registry, entry("setMemorySettings"));
   registerOperation(registry, entry("getSessionUsage"));
+  registerOperation(registry, entry("getSessionUsageSummary"));
   registerOperation(registry, entry("getUsageQuota"));
   registerOperation(registry, entry("getCreditFallback"));
   registerOperation(registry, entry("setCreditFallback"));

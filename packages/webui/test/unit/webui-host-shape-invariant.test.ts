@@ -454,6 +454,9 @@ class FullPort implements WebuiHarnessPort {
   async getSessionUsage() {
     return {};
   }
+  async getSessionUsageSummary() {
+    return {};
+  }
   async getUsageQuota() {
     return { signedIn: false as const };
   }
@@ -786,7 +789,7 @@ describe("WebUI host-shape invariant (batch C seam)", () => {
     // The bindings materialise from the operation descriptors; we only need
     // to verify the port is accepted and every binding is registered.
     const entries = createBindingEntries(port);
-    expect(entries.size).toBe(134);
+    expect(entries.size).toBe(138);
   });
 
   // --------------------------------------------------------------------

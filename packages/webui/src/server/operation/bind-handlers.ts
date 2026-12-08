@@ -79,6 +79,7 @@ import {
   getAdvisorOperation,
   selectAdvisorOperation,
   getSessionUsageOperation,
+  getSessionUsageSummaryOperation,
   listArtifactsOperation,
 } from "./queue.js";
 import {
@@ -826,6 +827,13 @@ export const WEBUI_OPERATION_BINDINGS = {
   // account
   getSessionUsage: bind("account")("getSessionUsage")("getSessionUsage")({
     operation: getSessionUsageOperation,
+    args: (body) => [body],
+    result: identity,
+  }),
+  getSessionUsageSummary: bind("account")("getSessionUsageSummary")(
+    "getSessionUsageSummary",
+  )({
+    operation: getSessionUsageSummaryOperation,
     args: (body) => [body],
     result: identity,
   }),

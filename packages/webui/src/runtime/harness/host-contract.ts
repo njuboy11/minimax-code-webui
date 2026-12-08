@@ -627,6 +627,10 @@ export interface WebuiRuntimeCliService {
   getSessionUsage(request: {
     readonly id: string;
   }): Promise<HostResult<"getSessionUsage">>;
+  /** The same summary without the per-turn rows. */
+  getSessionUsageSummary(request: {
+    readonly id: string;
+  }): Promise<HostResult<"getSessionUsageSummary">>;
   getAccountStatus(request?: {
     readonly sessionId?: string;
   }): Promise<Record<string, unknown>>;

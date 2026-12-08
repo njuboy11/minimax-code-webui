@@ -715,6 +715,7 @@ export function installFixtureTransport() {
     }
     if (operation === "getSigninPanel") return clone(signinPanel);
     if (operation === "getSessionUsage") return {};
+    if (operation === "getSessionUsageSummary") return {};
     if (operation === "listUserModelProviders") return clone(modelProviders);
     if (operation === "listProviderPresets") return clone(providerPresets);
     // Synthetic on purpose: the real server's answer is a credential, and the

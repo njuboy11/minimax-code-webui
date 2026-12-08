@@ -641,6 +641,10 @@ class ScriptedHarnessPort implements WebuiHarnessPort {
     return {};
   }
 
+  async getSessionUsageSummary() {
+    return {};
+  }
+
   async getUsageQuota() {
     return { signedIn: false as const };
   }
@@ -4465,6 +4469,9 @@ describe("WebUI shutdown order (criterion 7)", () => {
       async getSessionUsage() {
         return {};
       },
+      async getSessionUsageSummary() {
+        return {};
+      },
       async getAccountStatus() {
         return { available: true };
       },
@@ -4883,6 +4890,9 @@ describe("WebUI shutdown order (criterion 7)", () => {
         return { success: true };
       },
       async getSessionUsage() {
+        return {};
+      },
+      async getSessionUsageSummary() {
         return {};
       },
       async getAccountStatus() {

@@ -29,6 +29,7 @@ export function createAccountAdapter(
   | "signOutAccount"
   | "getAccountStatus"
   | "getSessionUsage"
+  | "getSessionUsageSummary"
 > {
   return {
     async getUsageQuota(request) {
@@ -144,6 +145,12 @@ export function createAccountAdapter(
 
     async getSessionUsage(request) {
       return toWebuiRecord(await requireCliService(host).getSessionUsage(request));
+    },
+
+    async getSessionUsageSummary(request) {
+      return toWebuiRecord(
+        await requireCliService(host).getSessionUsageSummary(request),
+      );
     },
   };
 }

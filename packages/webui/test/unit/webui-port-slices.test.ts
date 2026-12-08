@@ -37,6 +37,7 @@ const EXPECTED: Record<
     "getSession",
     "createSession", "archiveSession", "deleteSession", "updateSession",
     "getSessionForkOptions", "forkSession", "getSessionUsage",
+    "getSessionUsageSummary",
   ],
   transcript: [
     "loadMessages", "getSessionDiff", "getTurnDiff", "revertTurnDiff",

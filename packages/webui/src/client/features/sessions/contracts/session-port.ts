@@ -36,6 +36,10 @@ export interface SessionPort {
   readonly getSessionUsage?: (request: {
     readonly id: string;
   }) => Promise<Record<string, unknown>>;
+  /** The same summary without the per-turn rows; the composer footer reads this. */
+  readonly getSessionUsageSummary?: (request: {
+    readonly id: string;
+  }) => Promise<Record<string, unknown>>;
 }
 
 export type WebuiClientSessionTreeLoader = (

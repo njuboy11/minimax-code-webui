@@ -501,6 +501,10 @@ export interface WebuiHarnessPort {
   getSessionUsage(request: {
     readonly id: string;
   }): Promise<Record<string, unknown>>;
+  /** The session's usage summary alone; see `getSessionUsage` for the rows. */
+  getSessionUsageSummary(request: {
+    readonly id: string;
+  }): Promise<Record<string, unknown>>;
   getAccountStatus(request?: {
     readonly sessionId?: string;
   }): Promise<Record<string, unknown>>;

@@ -119,6 +119,14 @@ export const PLUGIN_MANAGEMENT_OPERATION_NAME = "pluginManagement" as const;
 export const GET_PERMISSION_MODE_OPERATION_NAME = "getPermissionMode" as const;
 export const SET_PERMISSION_MODE_OPERATION_NAME = "setPermissionMode" as const;
 export const GET_SESSION_USAGE_OPERATION_NAME = "getSessionUsage" as const;
+/**
+ * The same session usage, summary only.
+ *
+ * `getSessionUsage` answers with the summary *and* every usage row the session
+ * recorded; the composer footer reads the summary alone, and a long session's
+ * rows are megabytes per read. This operation is the summary without the rows.
+ */
+export const GET_SESSION_USAGE_SUMMARY_OPERATION_NAME = "getSessionUsageSummary" as const;
 export const GET_USAGE_QUOTA_OPERATION_NAME = "getUsageQuota" as const;
 // The account-billing surface the usage-and-model page shows: the credit
 // fallback switch and the reset cards (list, redeem, history).
@@ -873,6 +881,10 @@ export interface OperationSpec {
     response: unknown;
   };
   getSessionUsage: { request: { readonly id: string }; response: Record<string, unknown> };
+  getSessionUsageSummary: {
+    request: { readonly id: string };
+    response: Record<string, unknown>;
+  };
   getUsageQuota: {
     request: { readonly forceRefresh?: boolean };
     response: WebuiUsageQuotaResult;

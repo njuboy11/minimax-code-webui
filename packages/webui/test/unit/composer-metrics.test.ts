@@ -11,6 +11,7 @@ import {
   formatTokenCount,
   formatTokenRate,
   formatTtft,
+  hasTurnMetrics,
   readLatestTurnSamples,
   readTurnMetrics,
   readTurnUsageSample,
@@ -209,7 +210,7 @@ describe("formatting", () => {
 });
 
 describe("readSessionUsageSummary", () => {
-  it("reads the reported total and the cached share of the prompt", () => {
+  it("sums every billed bucket and reads the cached share of the prompt", () => {
     expect(
       readSessionUsageSummary({
         summary: {
@@ -231,6 +232,38 @@ describe("readSessionUsageSummary", () => {
     ).toEqual({ totalTokens: 250, cacheHitRate: 0.5 });
   });
 
+  it("counts the cache-read bucket the runtime's own total leaves out", () => {
+    // The runtime's `totalTokens` adds input + output + reasoning only, so a
+    // session whose prompt is almost entirely cached would look frozen.
+    expect(
+      readSessionUsageSummary({
+        summary: {
+          inputTokens: 1_000,
+          outputTokens: 2_000,
+          reasoningTokens: 0,
+          cacheReadTokens: 574_000_000,
+          cacheWriteTokens: 0,
+          totalTokens: 3_000,
+        },
+      }),
+    ).toEqual({
+      totalTokens: 574_003_000,
+      cacheHitRate: 574_000_000 / 574_001_000,
+    });
+  });
+
+  it("falls back to the reported total when no bucket is present", () => {
+    expect(readSessionUsageSummary({ summary: { totalTokens: 123 } })).toEqual({
+      totalTokens: 123,
+    });
+  });
+
+  it("reads a summary-only reply that carries the buckets at the top level", () => {
+    expect(
+      readSessionUsageSummary({ inputTokens: 10, outputTokens: 5, cacheReadTokens: 90 }),
+    ).toEqual({ totalTokens: 105, cacheHitRate: 0.9 });
+  });
+
   it("has no rate for a session that spent no prompt tokens", () => {
     expect(readSessionUsageSummary({ summary: { outputTokens: 40, totalTokens: 40 } })).toEqual({
       totalTokens: 40,
@@ -241,5 +274,13 @@ describe("readSessionUsageSummary", () => {
     expect(readSessionUsageSummary(undefined)).toEqual({});
     expect(readSessionUsageSummary({})).toEqual({});
     expect(readSessionUsageSummary({ summary: null })).toEqual({});
+  });
+});
+
+describe("hasTurnMetrics", () => {
+  it("is false only for a pair that carries neither number", () => {
+    expect(hasTurnMetrics({})).toBe(false);
+    expect(hasTurnMetrics({ ttftMs: 1_200 })).toBe(true);
+    expect(hasTurnMetrics({ tokensPerSecond: 42 })).toBe(true);
   });
 });

@@ -103,6 +103,7 @@ export type WebuiOperationPort = Pick<
   | "getPermissionMode"
   | "setPermissionMode"
   | "getSessionUsage"
+  | "getSessionUsageSummary"
   | "getUsageQuota"
   | "getCreditFallback"
   | "setCreditFallback"
@@ -373,6 +374,7 @@ export interface RuntimeGroups {
   readonly account: Pick<
     WebuiHarnessPort,
     | "getSessionUsage"
+    | "getSessionUsageSummary"
     | "getUsageQuota"
     | "getCreditFallback"
     | "setCreditFallback"

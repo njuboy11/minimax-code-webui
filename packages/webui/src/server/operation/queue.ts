@@ -1,7 +1,7 @@
 import { WebuiErrorCode } from "../../shared/envelope.js";
 import type { WebuiOperation } from "./operation-contract.js";
 import { validateSessionIdBody, validateOptionalObjectBody } from "./common.js";
-import { ABORT_SESSION_OPERATION_NAME, LIST_QUEUE_MESSAGES_OPERATION_NAME, DELETE_QUEUE_ITEM_OPERATION_NAME, STEER_QUEUE_ITEM_OPERATION_NAME, LIST_MODELS_OPERATION_NAME, SELECT_MODEL_OPERATION_NAME, GET_ADVISOR_OPERATION_NAME, SELECT_ADVISOR_OPERATION_NAME, LIST_SKILLS_OPERATION_NAME, GET_SESSION_USAGE_OPERATION_NAME, LIST_ARTIFACTS_OPERATION_NAME } from "../../shared/operation-names.js";
+import { ABORT_SESSION_OPERATION_NAME, LIST_QUEUE_MESSAGES_OPERATION_NAME, DELETE_QUEUE_ITEM_OPERATION_NAME, STEER_QUEUE_ITEM_OPERATION_NAME, LIST_MODELS_OPERATION_NAME, SELECT_MODEL_OPERATION_NAME, GET_ADVISOR_OPERATION_NAME, SELECT_ADVISOR_OPERATION_NAME, LIST_SKILLS_OPERATION_NAME, GET_SESSION_USAGE_OPERATION_NAME, GET_SESSION_USAGE_SUMMARY_OPERATION_NAME, LIST_ARTIFACTS_OPERATION_NAME } from "../../shared/operation-names.js";
 export const abortSessionOperation: WebuiOperation<
   {
     readonly id: string;
@@ -357,6 +357,22 @@ export const getSessionUsageOperation: WebuiOperation<
   name: GET_SESSION_USAGE_OPERATION_NAME,
   validate: (body) =>
     validateSessionIdBody(GET_SESSION_USAGE_OPERATION_NAME, body),
+};
+
+/**
+ * The session's usage summary alone — no rows.
+ *
+ * The runtime answers `getSessionUsageSummary` with the same summary
+ * `getSessionUsage` carries, minus the per-turn rows: a long session's rows
+ * are megabytes, and the composer footer reads the summary only.
+ */
+export const getSessionUsageSummaryOperation: WebuiOperation<
+  { readonly id: string },
+  Record<string, unknown>
+> = {
+  name: GET_SESSION_USAGE_SUMMARY_OPERATION_NAME,
+  validate: (body) =>
+    validateSessionIdBody(GET_SESSION_USAGE_SUMMARY_OPERATION_NAME, body),
 };
 
 /**

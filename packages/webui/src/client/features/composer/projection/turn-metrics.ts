@@ -29,6 +29,11 @@ export interface TurnMetrics {
   readonly tokensPerSecond?: number;
 }
 
+/** Whether a computed pair carries anything the footer can show. */
+export function hasTurnMetrics(metrics: TurnMetrics): boolean {
+  return metrics.ttftMs !== undefined || metrics.tokensPerSecond !== undefined;
+}
+
 /** A duration or a token count is never negative; a negative one is not a sample. */
 function nonNegative(value: number | undefined): number | undefined {
   return value !== undefined && value >= 0 ? value : undefined;

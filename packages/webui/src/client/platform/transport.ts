@@ -101,6 +101,7 @@ import {
   GET_SESSION_TREE_OPERATION_NAME,
   GET_SESSION_OPERATION_NAME,
   GET_SESSION_USAGE_OPERATION_NAME,
+  GET_SESSION_USAGE_SUMMARY_OPERATION_NAME,
   GET_SIGNIN_PANEL_OPERATION_NAME,
   GET_TURN_DIFF_OPERATION_NAME,
   GET_USAGE_QUOTA_OPERATION_NAME,
@@ -486,6 +487,8 @@ export function createWebuiTransport(options: WebuiTransportOptions): Required<W
     getAdvisor: (body) => request(GET_ADVISOR_OPERATION_NAME, body ?? {}),
     selectAdvisor: (body) => request(SELECT_ADVISOR_OPERATION_NAME, body),
     getSessionUsage: (body) => request(GET_SESSION_USAGE_OPERATION_NAME, body),
+    getSessionUsageSummary: (body) =>
+      request(GET_SESSION_USAGE_SUMMARY_OPERATION_NAME, body),
     getUsageQuota: (body) => request(GET_USAGE_QUOTA_OPERATION_NAME, body ?? {}),
     getCreditFallback: () => request(GET_CREDIT_FALLBACK_OPERATION_NAME, {}),
     setCreditFallback: (body) => request(SET_CREDIT_FALLBACK_OPERATION_NAME, body),
