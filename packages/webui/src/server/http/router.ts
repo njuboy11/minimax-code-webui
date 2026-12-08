@@ -21,6 +21,7 @@ import { serveBrowserExtensionPackage } from "./browser-extension.js";
 import { handleSessionTransfer, handleSessionImport } from "./session-transfer.js";
 import { handleWebuiShutdown } from "./shutdown.js";
 import { serveWorkspaceFile } from "./workspace-file.js";
+import { serveMessageAttachment } from "./message-attachment.js";
 import { applyDesignMediaAction, serveDesignAsset } from "./design-assets.js";
 import type { WebuiHarnessPort } from "../../runtime/port.js";
 import type { WebuiBrowserExtensionPackage } from "../browser-bridge/extension-package.js";
@@ -138,6 +139,20 @@ export async function serveHttpRequest(
   // inherits them rather than re-implementing them.
   if (url.pathname === "/workspace-file") {
     await serveWorkspaceFile(request, response, url);
+    return;
+  }
+  // An attachment is not a workspace file: the kernel stores it under the data
+  // directory's own asset roots, so it has a route of its own. It sits after
+  // the loopback, origin and credential checks, so it inherits them.
+  if (url.pathname === "/message-attachment") {
+    const dataDir = context.port.version().dataDir;
+    // No data directory means no asset roots to contain the path to, so there
+    // is nothing this route could legitimately serve.
+    if (!dataDir) {
+      rejectHttp(response, 404, "Not Found");
+      return;
+    }
+    await serveMessageAttachment(request, response, url, dataDir);
     return;
   }
   // The extension package is a download the person takes away: the browser

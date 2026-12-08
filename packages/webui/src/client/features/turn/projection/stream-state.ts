@@ -263,6 +263,9 @@ function upsertMessage(
     : undefined;
   const usage = usageRecord(value);
   const contextUsage = contextUsageRecord(value);
+  const attachments = Array.isArray(value.attachments)
+    ? value.attachments.filter((item): item is Record<string, unknown> => !!recordValue(item))
+    : undefined;
   const sourceMessageId = text(value, ["source_message_id", "sourceMessageId"]) || undefined;
   const index = messages.findIndex((message) => message.id === id);
   if (index < 0)
@@ -277,6 +280,7 @@ function upsertMessage(
         ...(parts ? { parts } : {}),
         ...(usage ? { usage } : {}),
         ...(contextUsage ? { contextUsage } : {}),
+        ...(attachments ? { attachments } : {}),
         ...(id.startsWith("msg-user-") ? ({ role: "user" } as const) : {}),
       },
     ];
@@ -286,6 +290,7 @@ function upsertMessage(
     !usage &&
     !parts &&
     !contextUsage &&
+    !attachments &&
     (!sourceMessageId || sourceMessageId === messages[index]!.sourceMessageId) &&
     messages[index]!.answer === answer &&
     messages[index]!.thinking === thinking
@@ -309,6 +314,9 @@ function upsertMessage(
     ...(parts || messages[index]!.parts ? { parts: parts ?? messages[index]!.parts } : {}),
     ...(usage || messages[index]!.usage ? { usage: usage ?? messages[index]!.usage } : {}),
     ...(contextUsage || messages[index]!.contextUsage ? { contextUsage: contextUsage ?? messages[index]!.contextUsage } : {}),
+    ...(attachments || messages[index]!.attachments
+      ? { attachments: attachments ?? messages[index]!.attachments }
+      : {}),
     ...(messages[index]!.role ? { role: messages[index]!.role } : {}),
     ...(messages[index]!.timestamp !== undefined
       ? { timestamp: messages[index]!.timestamp }

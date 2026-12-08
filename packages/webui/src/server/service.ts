@@ -47,7 +47,21 @@ import type { WebuiBrowserExtensionPackage } from "./browser-bridge/extension-pa
 import type { MiniAppProxyRegistry } from "./miniapp/proxy-registry.js";
 import { serveHttpRequest, type WebuiHttpRouterContext } from "./http/router.js";
 
-export const WEBUI_MAX_MESSAGE_BYTES = 256 * 1024;
+/**
+ * The largest frame the browser socket accepts.
+ *
+ * Composer attachments travel inline: a staged file is read into a base64
+ * `dataUrl` and sent inside the `sendMessage` frame, so the frame is ~1.33x
+ * the attachment bytes. The composer itself allows 70 MB of attachments
+ * (`WEBUI_MAX_ATTACHMENT_TOTAL_BYTES`), which is ~93 MB on the wire — a cap
+ * below that silently refuses ordinary photos: `ws` closes the socket with
+ * 1009 before the frame handler ever sees the frame, and the client reports
+ * "WebUI connection closed before [DONE]" while the turn never starts.
+ *
+ * 100 MB covers the composer's own limit with room for the JSON envelope.
+ * `WEBUI_MAX_MESSAGE_BYTES` in the environment overrides it.
+ */
+export const WEBUI_MAX_MESSAGE_BYTES = 100 * 1024 * 1024;
 
 /**
  * Serve the handshake's availability answer from what this service actually bound.
@@ -110,6 +124,17 @@ function readEnvFlag(name: string): boolean {
     trimmed === "yes" ||
     trimmed === "on"
   );
+}
+
+/**
+ * A positive integer from the environment, or undefined. Anything that is not
+ * a finite positive number is ignored, so a typo cannot silently remove a cap.
+ */
+function readEnvPositiveInt(name: string): number | undefined {
+  const raw = process.env[name];
+  if (!raw) return undefined;
+  const value = Number(raw.trim());
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : undefined;
 }
 
 export interface WebuiServiceOptions {
@@ -253,7 +278,10 @@ export class WebuiService {
     this.port = options.port;
     this.host = options.host ?? "127.0.0.1";
     this.tcpPort = options.tcpPort ?? 0;
-    this.maxMessageBytes = options.maxMessageBytes ?? WEBUI_MAX_MESSAGE_BYTES;
+    this.maxMessageBytes =
+      options.maxMessageBytes ??
+      readEnvPositiveInt("WEBUI_MAX_MESSAGE_BYTES") ??
+      WEBUI_MAX_MESSAGE_BYTES;
     this.webSocketHeartbeatIntervalMs =
       options.webSocketHeartbeatIntervalMs ?? WEBUI_WEBSOCKET_HEARTBEAT_INTERVAL_MS;
     this.credential = options.credential ?? createWebuiCredential();

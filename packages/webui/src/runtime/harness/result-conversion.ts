@@ -474,17 +474,114 @@ export function toWebuiSessionTreePage(
   };
 }
 
+/**
+ * The transcript's attachment route. Relative on purpose: the page that renders
+ * the attachment is served by this same host, so no origin has to be guessed.
+ */
+const MESSAGE_ATTACHMENT_ROUTE = "/message-attachment";
+
+/** A record or nothing. Attachments are optional all the way down, so unlike
+ * `record()` this never throws on a missing part. */
+const optionalRecord = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+
+/**
+ * One attachment as the transcript renders it.
+ *
+ * The runtime keeps an attachment in the shape a send request carries —
+ * `{meta, local, cloud}` — and strips inline `dataUrl`s from the view, so the
+ * browser has no URL to put in an `<img>`. The transcript's projector reads
+ * flat fields, so the two shapes meet here: `src` is this host's own
+ * attachment route, which serves `local.filePath` and nothing else.
+ */
+export function toWebuiMessageAttachment(
+  value: unknown,
+  index: number,
+): Record<string, unknown> {
+  const attachment = optionalRecord(value);
+  const meta = optionalRecord(attachment.meta);
+  const local = optionalRecord(attachment.local);
+  const cloud = optionalRecord(attachment.cloud);
+  // Two shapes reach here. A stored message keeps the request's nested
+  // `{meta, local, cloud}`; the stream's replay frame carries the runtime's
+  // own flat record (`file_path` / `file_name` / `mime_type` / `asset_id`).
+  // Both are read, nested first.
+  const filePath =
+    text(local.filePath, "") ||
+    text(local.file_path, "") ||
+    text(attachment.filePath, "") ||
+    text(attachment.file_path, "");
+  const previewUrl =
+    text(attachment.previewUrl, "") ||
+    text(attachment.preview_url, "") ||
+    text(cloud.url, "");
+  const fileName =
+    text(meta.fileName, "") ||
+    text(meta.file_name, "") ||
+    text(attachment.fileName, "") ||
+    text(attachment.file_name, "");
+  const mimeType =
+    text(meta.mimeType, "") ||
+    text(meta.mime_type, "") ||
+    text(attachment.mimeType, "") ||
+    text(attachment.mime_type, "");
+  const attachmentType =
+    text(meta.attachmentType, "") ||
+    text(meta.attachment_type, "") ||
+    text(attachment.type, "");
+  const assetId =
+    text(local.assetId, "") ||
+    text(local.asset_id, "") ||
+    text(attachment.assetId, "") ||
+    text(attachment.asset_id, "");
+  // A send request carries the bytes the browser read (`local.dataUrl`); a
+  // stored message does not, because the runtime strips them once the asset is
+  // written. So the route is preferred when there is a path, and the inline
+  // bytes are the fallback that makes a just-sent attachment visible at once.
+  const dataUrl =
+    text(local.dataUrl, "") ||
+    text(local.data_url, "") ||
+    text(attachment.dataUrl, "") ||
+    text(attachment.data_url, "");
+  const src = filePath
+    ? `${MESSAGE_ATTACHMENT_ROUTE}?path=${encodeURIComponent(filePath)}`
+    : previewUrl || dataUrl;
+  const fileSize =
+    typeof meta.sizeBytes === "number"
+      ? meta.sizeBytes
+      : typeof attachment.file_size === "number"
+        ? attachment.file_size
+        : undefined;
+  return {
+    id: assetId || `attachment-${index}`,
+    // The projector reads anything that is not exactly `file` as an image, so
+    // an absent type has to be decided here rather than left to the default.
+    type: attachmentType === "file" ? "file" : "image",
+    ...(fileName ? { file_name: fileName } : {}),
+    ...(filePath ? { file_path: filePath } : {}),
+    ...(previewUrl ? { preview_url: previewUrl } : {}),
+    ...(mimeType ? { mime_type: mimeType } : {}),
+    ...(fileSize === undefined ? {} : { file_size: fileSize }),
+    ...(src ? { src } : {}),
+  };
+}
+
 /** One stored message. `msgId` is the only field the wire cannot do without. */
 export function toWebuiMessage(
   value: NonNullable<RuntimeResult<"getMessages">["messages"]>[number],
 ): WebuiMessage {
-  const { toolCalls, ...fields } = value;
+  const { toolCalls, attachments, ...fields } = value;
   return {
     ...fields,
     msgId: requiredText(value.msgId, "a message id"),
     ...(toolCalls === undefined
       ? {}
       : { toolCalls: toolCalls.map((call) => ({ ...call })) }),
+    ...(attachments === undefined
+      ? {}
+      : { attachments: attachments.map(toWebuiMessageAttachment) }),
   };
 }
 
@@ -625,6 +722,166 @@ export function toWebuiCompactionResult(
 }
 
 /**
+ * How many characters of inline attachment bytes an echo frame may carry back.
+ *
+ * The echo repeats bytes the request already sent, so the budget is a guard
+ * against doubling a large send rather than a limit on what may be sent: past
+ * it the attachment keeps its identity fields and loses only `src`, which
+ * renders as the placeholder tile instead of a broken image.
+ */
+const ECHO_ATTACHMENT_SRC_BUDGET_CHARS = 24 * 1024 * 1024;
+
+/** Options `toWebuiStreamResult` reads from the caller that opened the stream. */
+export interface WebuiStreamEchoOptions {
+  /**
+   * The attachments the send request carried. The runtime replays the user's
+   * own line as a frame without them, so the host puts them back — see
+   * `toWebuiStreamResult`.
+   */
+  readonly echoAttachments?: readonly unknown[];
+  /**
+   * The text the send request carried. A session stream also carries other
+   * turns' frames — a drained queue item, another client's message — so the
+   * echo is written only onto a user frame whose text is this one.
+   */
+  readonly echoContent?: string;
+}
+
+/** The request's attachments, flattened for the replay frame. */
+function toEchoAttachments(
+  attachments: readonly unknown[],
+): Record<string, unknown>[] {
+  return attachments.map((value, index) =>
+    toWebuiMessageAttachment(value, index),
+  );
+}
+
+/**
+ * The attachments the replay frame should carry.
+ *
+ * The runtime may already have written the asset and put its own record on the
+ * frame — flat, naming the stored path but no URL a browser can load. That
+ * record is the better identity, so it wins field by field, and the request's
+ * record only fills what it leaves out: above all the inline bytes, which are
+ * the only `src` there is when nothing has been written yet.
+ */
+function toEchoAttachmentList(
+  existing: readonly unknown[] | undefined,
+  request: readonly Record<string, unknown>[],
+): Record<string, unknown>[] {
+  const merged = existing
+    ? existing.map((value, index) => ({
+        ...(request[index] ?? {}),
+        ...toWebuiMessageAttachment(value, index),
+      }))
+    : [...request];
+  let budget = ECHO_ATTACHMENT_SRC_BUDGET_CHARS;
+  return merged.map((attachment) => {
+    const src = attachment.src;
+    if (typeof src !== "string") return attachment;
+    if (src.length > budget) {
+      const { src: _omitted, ...rest } = attachment;
+      return rest;
+    }
+    budget -= src.length;
+    return attachment;
+  });
+}
+
+/** Is this the frame's replay of the user's own line? */
+function isUserEchoMessage(message: Record<string, unknown>): boolean {
+  if (message.role === "user") return true;
+  const id = message.msg_id ?? message.msgId ?? message.id;
+  return typeof id === "string" && id.startsWith("msg-user-");
+}
+
+/** Does this user frame carry the text the request sent? */
+function carriesSentText(
+  message: Record<string, unknown>,
+  expected: string | undefined,
+): boolean {
+  // An attachment-only send has no text to tell its own line from another
+  // turn's, so an empty request says nothing rather than excluding everything.
+  if (expected === undefined || expected === "") return true;
+  const content =
+    message.msg_content ?? message.msgContent ?? message.content;
+  return content === expected;
+}
+
+/**
+ * Put the request's attachments on the frame that replays the user's own line.
+ *
+ * The runtime commits the sent message and replays it as an `agent_message`
+ * frame. That frame either carries no attachments at all, or carries the
+ * runtime's own flat record for an asset it has already written — a path, and
+ * no URL a browser can load. Either way the image a user just sent reached the
+ * browser as a text bubble and only appeared once the persisted page was
+ * re-read. The request still holds what this host needs to fix that, so the
+ * frame's attachments are rebuilt here, on the one frame that is that message.
+ *
+ * A session stream is not this turn's stream: a drained queue item or another
+ * client's message replays in it as a user frame too, and writing the bytes onto
+ * that one would put the image under somebody else's line. So the frame must
+ * also carry the text this request sent.
+ *
+ * Returns undefined when no message in this body is that replay, so the caller
+ * passes the frame through untouched.
+ */
+function withEchoAttachments(
+  dataJson: string,
+  request: readonly Record<string, unknown>[],
+  expectedText: string | undefined,
+): string | undefined {
+  // Every frame of a turn is parsed here while an echo is pending, so the
+  // expensive path is entered only for a body that can be the user's line.
+  if (!dataJson.includes('"user"') && !dataJson.includes("msg-user-"))
+    return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(dataJson);
+  } catch {
+    return undefined;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+    return undefined;
+  const root = parsed as Record<string, unknown>;
+  const isTarget = (value: unknown): value is Record<string, unknown> => {
+    if (!value || typeof value !== "object" || Array.isArray(value))
+      return false;
+    const message = value as Record<string, unknown>;
+    return isUserEchoMessage(message) && carriesSentText(message, expectedText);
+  };
+  const withAttachments = (
+    message: Record<string, unknown>,
+  ): Record<string, unknown> => ({
+    ...message,
+    attachments: toEchoAttachmentList(
+      Array.isArray(message.attachments) ? message.attachments : undefined,
+      request,
+    ),
+  });
+  for (const key of ["agent_message", "agentMessage"] as const) {
+    const outer = root[key];
+    if (!outer || typeof outer !== "object" || Array.isArray(outer))
+      continue;
+    const message = outer as Record<string, unknown>;
+    const nested = Array.isArray(message.messages)
+      ? (message.messages as unknown[])
+      : undefined;
+    if (!nested) {
+      if (!isTarget(message)) return undefined;
+      return JSON.stringify({ ...root, [key]: withAttachments(message) });
+    }
+    const index = nested.findIndex(isTarget);
+    if (index < 0) return undefined;
+    const messages = [...nested];
+    messages[index] = withAttachments(nested[index] as Record<string, unknown>);
+    return JSON.stringify({ ...root, [key]: { ...message, messages } });
+  }
+  return undefined;
+}
+
+/**
  * A session-stream answer: an iterable source of frames, or a structured failure.
  *
  * Both `sendMessage` and `resumeSession` answer with this envelope, and the
@@ -640,9 +897,15 @@ export function toWebuiCompactionResult(
  * the whole turn", which is the failure mode this conversion exists to avoid.
  * Each frame is converted as it is pulled, so a shape drift surfaces at the
  * frame that caused it instead of after the stream has already ended.
+ *
+ * `echoAttachments` rebuilds the attachments of the frame that replays the
+ * user's own line, which carries either none or a record with no loadable URL.
+ * It is written once, on that frame, and then dropped — so a turn that replays
+ * the same message again never repeats it.
  */
 export function toWebuiStreamResult(
   envelope: RuntimeStream,
+  options: WebuiStreamEchoOptions = {},
 ): WebuiStreamResult {
   if (envelope.ok !== true) {
     const body = envelope.body;
@@ -660,9 +923,14 @@ export function toWebuiStreamResult(
     };
   }
   const source = envelope.source;
+  const echo =
+    options.echoAttachments && options.echoAttachments.length > 0
+      ? toEchoAttachments(options.echoAttachments)
+      : undefined;
+  let echoPending = echo;
   const toFrame = (frame: RuntimeFrame): WebuiStreamFrame => {
     const { messageActionDeltas, ...fields } = frame;
-    return {
+    const converted: WebuiStreamFrame = {
       ...fields,
       ...(Array.isArray(messageActionDeltas)
         ? {
@@ -672,6 +940,19 @@ export function toWebuiStreamResult(
           }
         : {}),
     };
+    if (echoPending === undefined) return converted;
+    const dataJson = fields.dataJson;
+    if (typeof dataJson !== "string") return converted;
+    const injected = withEchoAttachments(
+      dataJson,
+      echoPending,
+      options.echoContent,
+    );
+    // One frame is that message; the echo is spent on it so no later replay of
+    // the same identity can attach the same bytes a second time.
+    if (injected === undefined) return converted;
+    echoPending = undefined;
+    return { ...converted, dataJson: injected };
   };
   if (isAsyncSource(source)) {
     return {

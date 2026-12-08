@@ -49,6 +49,15 @@ export function createExecutionAdapter(
           toRuntimeAttachmentRequest(request),
           signal ? { signal } : {},
         ),
+        // The runtime replays the sent message without its attachments, so the
+        // image a user just sent would stay invisible until the persisted page
+        // was re-read. The request still holds the bytes; hand them to the
+        // replay frame — along with the text, so the bytes land on this
+        // request's own line rather than on another turn's.
+        {
+          echoAttachments: request.attachments,
+          echoContent: request.content,
+        },
       );
     },
 

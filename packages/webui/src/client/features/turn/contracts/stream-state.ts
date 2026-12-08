@@ -54,6 +54,10 @@ export interface WebuiStreamMessage {
   /** The server replays the user's own line as a `msg-user-*` frame; it
    * renders as the right-aligned bubble instead of an assistant body. */
   readonly role?: "user";
+  /** Flattened attachments the host echoed onto the user's own replay frame,
+   *  so a just-sent image is visible while the turn is still streaming.
+   *  Open records: the wire attachment shape is projected downstream. */
+  readonly attachments?: readonly Record<string, unknown>[];
 }
 /**
  * Which live stream this client currently holds for a session.

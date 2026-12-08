@@ -164,7 +164,8 @@ never on the message. `protocolVersion` is `1`, is bumped when the envelope chan
 returned by `version` so a browser can refuse a service it does not match.
 
 **The frame path** (`server/frame-handler.ts` → `operation-dispatch.ts`): binary frames are rejected,
-the message is capped at `WEBUI_MAX_MESSAGE_BYTES` (256 KiB), JSON is parsed, the envelope is checked,
+the message is capped at `WEBUI_MAX_MESSAGE_BYTES` (100 MiB by default, because composer attachments
+travel inline as base64 `dataUrl`s; `WEBUI_MAX_MESSAGE_BYTES` in the environment overrides it), JSON is parsed, the envelope is checked,
 non-request frames from a client are rejected, a shutting-down service answers `shutting_down`, an
 unknown operation answers `unknown_operation`, and `OperationSpec.validate` produces either the body
 the handler receives or the error frame the client sees. A thrown `WebuiErrorCode` is preserved and

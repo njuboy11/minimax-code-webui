@@ -28,6 +28,7 @@ import type {
 } from "../projection/transcript-shape.js";
 
 import { WebuiAssistantBody } from "./AssistantBody.js";
+import { MessageAttachments } from "./MessageAttachments.js";
 import { WebuiIconCommandGoal } from "../../../shell/icons.js";
 import {
   WebuiMessageActions,
@@ -249,12 +250,17 @@ function MessageItemView({
       >
         <WebuiInline align="stretch" justify="end" className="w-full">
           <WebuiStack gap="small" align="end" className="w-full">
+            {!editing && attachments?.length ? (
+              <div className="max-w-[80%]" data-testid="user-message-attachments">
+                <MessageAttachments attachments={attachments} />
+              </div>
+            ) : null}
             {editing ? (
               <WebuiStack gap="medium" className="webui-user-inline-editor" data-testid="user-message-inline-editor">
                 <WebuiField label="消息内容" required error={editErrors.text} control={(props) => <WebuiTextarea {...props} className="webui-user-inline-editor-control" value={editText} placeholder="编辑消息内容" onChange={(event) => { setEditText(event.target.value); clearFieldError("text"); }} autoFocus />} />
                 <div className="webui-inline-editor-actions"><WebuiButton variant="secondary" onClick={() => { validateRequired([]); setEditing(false); }} disabled={mutationBusy}>取消</WebuiButton><WebuiButton variant="primary" onClick={submitEdit} disabled={mutationBusy || !(actions?.edit ?? actions?.rewind)}>发送</WebuiButton></div>
               </WebuiStack>
-            ) : <div
+            ) : (userText ?? "").trim() ? <div
               className="webui-user-bubble rounded-[16px] px-3 py-2 max-w-[80%]"
               data-webui-user-bubble="true"
             >
@@ -273,7 +279,7 @@ function MessageItemView({
                   <span>{userText ?? ""}</span>
                 </p>
               </div>
-            </div>}
+            </div> : null}
             {view.queueSend ? (
               <WebuiStack gap="small" align="end">
                 <FeedbackLiveRegion className="text-text_default_secondary text-size_12">

@@ -5,6 +5,7 @@ import type { WebuiClientMessage, WebuiClientMessagePage, WebuiQueryCollapseView
 import type { WebuiTranscriptItem, WebuiTranscriptActivityPart, WebuiTranscriptProcessSegment } from "../contracts/transcript-view.js";
 import type { WebuiStreamMessage } from "../../turn/contracts/stream-state.js";
 import { readUsageNumber } from "../contracts/message-stream.js";
+import { projectMessageAttachments } from "./message-projection.js";
 import { describeRuntimeWarning } from "./message-parts.js";
 
 const streamMessageCache = new WeakMap<WebuiStreamMessage, {
@@ -85,6 +86,11 @@ export function projectWebuiTranscriptMessages(
     const previous = index === undefined ? undefined : messages[index];
     if (previous && !preferThisStreamUpdate) continue;
     const cached = streamMessageCache.get(stream);
+    // The host echoes a just-sent attachment onto the user's replay frame, so
+    // the bubble can show it while the turn is still streaming. Projected here
+    // rather than cast: the wire entries are open records, and this is the
+    // reader that decides what an attachment is.
+    const streamAttachments = projectMessageAttachments(stream.attachments);
     const next: WebuiClientMessage = cached && cached.previous === previous ? cached.merged : {
       ...(previous ?? { msgId: stream.id }),
       msgId: stream.id,
@@ -107,6 +113,9 @@ export function projectWebuiTranscriptMessages(
         : {}),
       ...(stream.usage || previous?.usage
         ? { usage: stream.usage ?? previous?.usage }
+        : {}),
+      ...(streamAttachments || previous?.attachments
+        ? { attachments: streamAttachments ?? previous?.attachments }
         : {}),
       ...(stream.isGoal || previous?.kind === "goal" || previous?.source === "thread-goal"
         ? { kind: "goal" }

@@ -309,6 +309,25 @@ export function projectWebuiMessage(
     }
     if (item) orderedItems.push(item);
   }
+  // An image sent without any text has no text part, and the user bubble is
+  // opened by the user item — so an attachment-only message projected to no
+  // items at all and its attachments had nowhere to render. Give it the bubble
+  // they belong to; the renderer draws an empty bubble as nothing.
+  if (
+    attachments &&
+    normalized.role === "user" &&
+    !orderedItems.some((item) => item.kind === "user")
+  ) {
+    orderedItems.push({
+      kind: "user",
+      text: "",
+      messageId: normalized.msgId,
+      ...(normalized.turnId ? { turnId: normalized.turnId } : {}),
+      ...(normalized.actions ? { actions: normalized.actions } : {}),
+      ...(normalized.timestamp !== undefined ? { timestamp: normalized.timestamp } : {}),
+      attachments,
+    });
+  }
   const output = orderedItems;
   const diff = readMessageDiff(message);
   if (diff && output.length > 0) {

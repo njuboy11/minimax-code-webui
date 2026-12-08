@@ -1,13 +1,19 @@
-// MessageAttachments — the attachments rendered under an assistant message:
-// image tiles plus a file-card row, which uses the inline
+// MessageAttachments — the attachments rendered under a message: image tiles
+// plus a file-card row, which uses the inline
 // `rounded-xl border-[0.5px] bg-bg_default_secondary p-2 w-60` block.
 //
-// The transcript wires this under each assistant message. Attachments are
-// bucketed into images and files, and each bucket renders separately. The
-// single-image case is intentionally full-width and lacks the wrapping
-// `flex flex-wrap gap-2` container.
+// Sizing follows one rule, so an image reads as a thumbnail of something
+// larger rather than as a full-size picture dropped into the column:
 //
-// `onPreview` fires on click and on Enter / Space key. The file-card preview
+// - A lone image keeps its own shape. Its long edge is 240px and it is never
+//   scaled past its natural size, so a small screenshot stays small and a
+//   photo shrinks to fit. Only a ratio too extreme to show whole (below 1:4 or
+//   above 4:1) is clamped and cropped, anchored where the content usually
+//   starts — the top of a very tall image, the left of a very wide one.
+// - Several images are 64px square tiles, cropped to fill.
+//
+// Either way a click opens the full image in the viewer; `onPreview` fires for
+// a caller that wants to observe the same click, and the file-card preview
 // click is wired too.
 //
 // Image bytes arrive as `src`: the component passes the URL through, leaving
@@ -16,11 +22,13 @@
 // renderer URL. When `src` is missing the component falls back to the
 // "broken-image placeholder" so callers never see a half-rendered tile.
 
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useState, type MouseEvent, type SyntheticEvent } from "react";
 import { IconEye, IconFileText, IconPhoto } from "@tabler/icons-react";
 import { WebuiButton, WebuiIconButton } from "../../../ui/button.js";
+import { WebuiDialog } from "../../../ui/dialog.js";
 import { WebuiInline, WebuiStack } from "../../../ui/layout-primitives.js";
 import { WebuiMotionSlot } from "../../../ui/page.js";
+import { useWebuiBrowserCapabilities } from "../../../bindings/browser-capabilities.js";
 
 // The attachment shape lives in contracts.ts (so projection/message-projection.ts
 // can return it without importing the React component). Re-export it under the
@@ -34,6 +42,37 @@ export interface MessageAttachmentsProps {
   workspaceDir?: string | null;
 }
 
+/** Long edge of a lone image, in CSS pixels. */
+const SINGLE_LONG_EDGE = 240;
+/** The shape a lone image is allowed to keep; outside it the overflow is cropped. */
+const RATIO_MIN = 0.25;
+const RATIO_MAX = 4;
+
+/**
+ * Display box for a lone image whose ratio is too extreme to show whole: the
+ * long edge is `SINGLE_LONG_EDGE` with the ratio clamped to
+ * `[RATIO_MIN, RATIO_MAX]`, the overflow is cropped by `object-fit: cover`,
+ * and the box is never larger than the image itself.
+ */
+function singleFit(
+  width: number,
+  height: number,
+): { width: number; height: number; objectPosition: string } {
+  const natural = width / height;
+  const ratio = Math.min(RATIO_MAX, Math.max(RATIO_MIN, natural));
+  const box =
+    ratio >= 1
+      ? { width: SINGLE_LONG_EDGE, height: SINGLE_LONG_EDGE / ratio }
+      : { width: SINGLE_LONG_EDGE * ratio, height: SINGLE_LONG_EDGE };
+  const scale = Math.min(1, width / box.width, height / box.height);
+  return {
+    width: Math.max(1, Math.round(box.width * scale)),
+    height: Math.max(1, Math.round(box.height * scale)),
+    objectPosition:
+      natural < RATIO_MIN ? "center top" : natural > RATIO_MAX ? "left center" : "center",
+  };
+}
+
 function activate(
   attachment: MessageAttachment,
   onPreview?: (attachment: MessageAttachment) => void,
@@ -43,16 +82,31 @@ function activate(
 
 function AttachmentImage(props: {
   attachment: MessageAttachment;
-  isSingle: boolean;
+  variant: "single" | "tile";
   onPreview?: (attachment: MessageAttachment) => void;
 }): React.JSX.Element {
-  const { attachment, isSingle, onPreview } = props;
+  const { attachment, variant, onPreview } = props;
   const [errored, setErrored] = useState(false);
+  const [fit, setFit] = useState<ReturnType<typeof singleFit> | null>(null);
   const src = attachment.src ?? attachment.preview_url ?? attachment.file_path;
+  const single = variant === "single";
 
   useEffect(() => {
     setErrored(false);
+    setFit(null);
   }, [src]);
+
+  // A lone image needs no measurement for the common case: capping both edges
+  // already keeps its shape and never upscales it. The measured box is for the
+  // extreme ratio, where the frame has to crop instead of letterbox.
+  const measure = (event: SyntheticEvent<HTMLImageElement>) => {
+    const { naturalWidth: width, naturalHeight: height } = event.currentTarget;
+    if (!width || !height) return;
+    const natural = width / height;
+    setFit(
+      natural < RATIO_MIN || natural > RATIO_MAX ? singleFit(width, height) : null,
+    );
+  };
 
   if (errored || !src) {
     return (
@@ -60,7 +114,7 @@ function AttachmentImage(props: {
         align="center"
         justify="center"
         className={`rounded-xl bg-bg_default_tertiary border-[0.5px] border-border_default ${
-          isSingle ? "w-[120px] h-[80px]" : "w-20 h-20"
+          single ? "w-[120px] h-[80px]" : "w-16 h-16"
         }`}
         data-testid="message-attachment-image-placeholder"
       >
@@ -81,23 +135,28 @@ function AttachmentImage(props: {
     <WebuiButton
       variant="selectable-row"
       size="inline"
-      className={`cursor-pointer overflow-hidden rounded-xl p-0 ${
-        isSingle ? "h-full w-full" : "h-20 w-20"
+      className={`cursor-zoom-in overflow-hidden rounded-xl border-[0.5px] border-border_default bg-bg_default_tertiary p-0 ${
+        single ? "" : "h-16 w-16"
       }`}
+      style={fit ? { width: fit.width, height: fit.height } : undefined}
       onClick={() => activate(attachment, onPreview)}
       data-testid="message-attachment-image"
     >
-      <div
-        className="relative h-full w-full overflow-hidden rounded-xl"
-      >
-        <img
-          src={src}
-          alt={attachment.file_name}
-          onError={() => setErrored(true)}
-          className={isSingle ? "w-full h-full object-cover" : "h-full w-full object-cover"}
-          data-testid="message-attachment-image-img"
-        />
-      </div>
+      <img
+        src={src}
+        alt={attachment.file_name}
+        onLoad={single ? measure : undefined}
+        onError={() => setErrored(true)}
+        className={
+          single
+            ? fit
+              ? "block h-full w-full object-cover"
+              : "block h-auto max-h-[240px] w-auto max-w-[240px]"
+            : "block h-full w-full object-cover"
+        }
+        style={fit ? { objectPosition: fit.objectPosition } : undefined}
+        data-testid="message-attachment-image-img"
+      />
     </WebuiButton>
   );
 }
@@ -158,11 +217,24 @@ function formatFileSize(bytes: number): string {
 
 export function MessageAttachments(props: MessageAttachmentsProps): React.JSX.Element | null {
   const { attachments, onPreview, workspaceDir } = props;
+  const [preview, setPreview] = useState<MessageAttachment | null>(null);
+  const portalTarget = useWebuiBrowserCapabilities().dom.portalTarget();
 
   if (attachments.length === 0) return null;
 
   const images = attachments.filter((entry) => entry.type === "image");
   const files = attachments.filter((entry) => entry.type === "file");
+  // A tile is a thumbnail of something larger, so the full image opens on
+  // click. A file card has nothing to enlarge here; its own preview button
+  // keeps whatever the caller wired.
+  const openPreview = (attachment: MessageAttachment) => {
+    onPreview?.(attachment);
+    if (attachment.type === "image") setPreview(attachment);
+  };
+  const variant = images.length === 1 ? "single" : "tile";
+  const previewSrc = preview
+    ? preview.src ?? preview.preview_url ?? preview.file_path
+    : undefined;
 
   return (
     <div
@@ -172,16 +244,13 @@ export function MessageAttachments(props: MessageAttachmentsProps): React.JSX.El
     >
       {images.length > 0 ? (
         <div className="mb-2">
-          <div
-            className={images.length === 1 ? "" : "flex flex-wrap gap-2"}
-            style={images.length === 1 ? undefined : { maxWidth: "432px" }}
-          >
+          <div className="flex max-w-full flex-wrap gap-2.5">
             {images.map((image) => (
               <AttachmentImage
                 key={image.id}
                 attachment={image}
-                isSingle={images.length === 1}
-                onPreview={onPreview}
+                variant={variant}
+                onPreview={openPreview}
               />
             ))}
           </div>
@@ -193,6 +262,27 @@ export function MessageAttachments(props: MessageAttachmentsProps): React.JSX.El
             <AttachmentFile key={file.id} attachment={file} onPreview={onPreview} />
           ))}
         </WebuiInline>
+      ) : null}
+      {preview && previewSrc ? (
+        <WebuiDialog
+          open
+          title={preview.file_name}
+          onClose={() => setPreview(null)}
+          portalTarget={portalTarget}
+          width="wide"
+          dismissOnEscape
+          closeLabel="关闭"
+          closeTestId="message-attachment-viewer-close"
+          testId="message-attachment-viewer"
+          bodyClassName="flex items-center justify-center"
+        >
+          <img
+            src={previewSrc}
+            alt={preview.file_name}
+            className="max-h-[70vh] max-w-full object-contain"
+            data-testid="message-attachment-viewer-image"
+          />
+        </WebuiDialog>
       ) : null}
     </div>
   );

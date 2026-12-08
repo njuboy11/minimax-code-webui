@@ -141,6 +141,10 @@ function buildRenderGroup(
   if (user) return { group, questionnaire, view: {
     source: "historical", role: "user", sessionId, messageId: user.messageId,
     userText: user.text, actions: mutationsBlocked && user.actions ? { ...user.actions, rewind: false, edit: false } : user.actions, timestamp: user.timestamp, isGoal: user.isGoal,
+    // A sent attachment belongs to the user's own bubble: the projector already
+    // put it on the item, and dropping it here is what made a sent image
+    // invisible while the reply below it rendered.
+    ...(user.attachments ? { attachments: user.attachments } : {}),
   } };
   if (questionnaire) return { group, questionnaire };
   const thoughts = group.items.filter(
