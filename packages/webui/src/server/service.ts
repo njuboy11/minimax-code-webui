@@ -46,6 +46,7 @@ import type { BrowserBridgeServer } from "./browser-bridge/server.js";
 import type { WebuiBrowserExtensionPackage } from "./browser-bridge/extension-package.js";
 import type { MiniAppProxyRegistry } from "./miniapp/proxy-registry.js";
 import { serveHttpRequest, type WebuiHttpRouterContext } from "./http/router.js";
+import { parsePublicOrigins, type WebuiPublicOrigin } from "./access-policy.js";
 
 /**
  * The largest frame the browser socket accepts.
@@ -172,6 +173,22 @@ export interface WebuiServiceOptions {
   /** Explicitly allow all WebUI HTTP and WebSocket requests without a token. */
   readonly fullAccess?: boolean;
   /**
+   * The origins a proxy in front of the service publishes it under, as
+   * `scheme://host[:port]` entries — a comma-separated string or a list.
+   *
+   * A proxy that terminates TLS (Tailscale Serve, nginx) keeps the browser's
+   * `Host` and speaks plain HTTP to us, so the websocket address the page is
+   * given and the origin an upgrade is admitted for both have to answer for
+   * the published origin rather than for the bound port. Configured rather
+   * than read from `X-Forwarded-*`, because the service binds beyond loopback
+   * and anyone who can reach the port could send those headers themselves.
+   *
+   * Falls back to `WEBUI_PUBLIC_ORIGIN`. An entry that is not an absolute
+   * http(s) origin fails the start rather than being ignored: publishing with
+   * a half-read configuration is harder to diagnose than a refusal to boot.
+   */
+  readonly publicOrigins?: string | readonly string[];
+  /**
    * The host's answer to a request to stop the service.
    *
    * The service owns its listener, not the process: the host that assembled
@@ -251,6 +268,7 @@ export class WebuiService {
   private readonly webSocketHeartbeatIntervalMs: number;
   private readonly credential: WebuiCredential;
   private readonly dev: boolean;
+  private readonly publicOrigins: readonly WebuiPublicOrigin[];
   private readonly clientDirOverride: string | undefined;
   private readonly browserExtensionPackage: WebuiBrowserExtensionPackage | undefined;
   private readonly operations: ReadonlyMap<string, WebuiOperationRegistryEntry>;
@@ -290,6 +308,7 @@ export class WebuiService {
     // when both are set so a test that pins `dev: false` cannot be
     // widened by a stray `WEBUI_DEV=1` in the environment.
     this.dev = options.dev ?? readEnvFlag("WEBUI_DEV");
+    this.publicOrigins = parsePublicOrigins(options.publicOrigins ?? process.env.WEBUI_PUBLIC_ORIGIN);
     this.clientDirOverride = options.clientDir;
     this.browserExtensionPackage = options.browserExtensionPackage;
     this.operations = withRegistryDerivedAvailability(options.operations, options.port);
@@ -305,6 +324,7 @@ export class WebuiService {
       credential: this.credential,
       dev: this.dev,
       fullAccess: options.fullAccess ?? false,
+      publicOrigins: this.publicOrigins,
       operations: this.operations,
       isAccepting: () => this.accepting,
       ...(this.browserBridge ? { browserBridge: this.browserBridge } : {}),
@@ -318,6 +338,7 @@ export class WebuiService {
       dev: this.dev,
       fullAccess: options.fullAccess ?? false,
       clientDir: this.clientDirOverride,
+      publicOrigins: this.publicOrigins,
       ...(this.browserExtensionPackage
         ? { browserExtensionPackage: this.browserExtensionPackage }
         : {}),

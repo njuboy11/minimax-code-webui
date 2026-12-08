@@ -8,7 +8,7 @@ import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
 
-import { admitWebSocketUpgrade, parseWebSocketUrl, rejectUpgrade } from "./access-policy.js";
+import { admitWebSocketUpgrade, parseWebSocketUrl, rejectUpgrade, type WebuiPublicOrigin } from "./access-policy.js";
 import type { BrowserBridgeServer } from "./browser-bridge/server.js";
 import { WEBUI_BROWSER_BRIDGE_PATH } from "../shared/contracts/browser-bridge.js";
 import { handleInboundFrame } from "./frame-handler.js";
@@ -24,6 +24,8 @@ export interface WebuiWebSocketServerContext {
   readonly credential: WebuiCredential;
   readonly dev: boolean;
   readonly fullAccess?: boolean;
+  /** The origins a proxy in front of the service publishes it under. */
+  readonly publicOrigins?: readonly WebuiPublicOrigin[];
   readonly operations: ReadonlyMap<string, WebuiOperationRegistryEntry>;
   readonly isAccepting: () => boolean;
   /**
@@ -90,6 +92,7 @@ export class WebuiWebSocketServer {
       credential: this.context.credential,
       dev: this.context.dev,
       fullAccess: this.context.fullAccess,
+      ...(this.context.publicOrigins ? { publicOrigins: this.context.publicOrigins } : {}),
     });
     if (!admission.admitted) {
       // A refusal that leaves no trace on the server, and says only "closed

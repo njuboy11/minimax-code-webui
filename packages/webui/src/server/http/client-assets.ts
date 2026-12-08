@@ -12,6 +12,8 @@ import type { ServerResponse } from "node:http";
 import {
   hostnameFromHostHeader,
   portFromHostHeader,
+  publishedOriginFor,
+  type WebuiPublicOrigin,
 } from "../access-policy.js";
 import { credentialCookie } from "../credentials.js";
 import { rejectHttp } from "./responses.js";
@@ -28,6 +30,13 @@ export interface WebuiClientAssetContext {
    * the page the address the person used rather than `0.0.0.0`.
    */
   readonly requestHost?: string;
+  /**
+   * The origins a proxy in front of the service publishes it under.
+   *
+   * Absent or empty when the page is reached on the address the service
+   * bound, which is the case the address below is written for.
+   */
+  readonly publicOrigins?: readonly WebuiPublicOrigin[];
 }
 
 export async function serveClientAsset(
@@ -81,6 +90,17 @@ export function websocketUrl(context: WebuiClientAssetContext): string {
   const requestHost = context.requestHost;
   const hostname = requestHost ? hostnameFromHostHeader(requestHost) : "";
   if (!hostname) return `ws://${context.host}:${context.tcpPort}`;
+  // A page a TLS-terminating proxy published is served over the proxy's
+  // scheme and port, which this process never sees: the proxy keeps the
+  // browser's `Host` and speaks plain HTTP to us. The address has to be the
+  // published origin's, or the browser refuses the mixed-content socket and
+  // then dials a port nothing answers on.
+  const published = publishedOriginFor(hostname, context.publicOrigins);
+  if (published) {
+    const scheme = published.protocol === "https" ? "wss" : "ws";
+    const literal = published.hostname.includes(":") ? `[${published.hostname}]` : published.hostname;
+    return `${scheme}://${literal}${published.port === undefined ? "" : `:${published.port}`}`;
+  }
   const port = (requestHost ? portFromHostHeader(requestHost) : undefined) ?? context.tcpPort;
   const literal = hostname.includes(":") ? `[${hostname}]` : hostname;
   return `ws://${literal}:${port}`;

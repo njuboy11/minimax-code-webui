@@ -30,6 +30,118 @@ export interface WebuiAdmissionContext {
   readonly credential: WebuiCredential;
   readonly dev: boolean;
   readonly fullAccess?: boolean;
+  /**
+   * The origins a reverse proxy in front of the service publishes it under.
+   *
+   * Absent or empty when the service is reached on the address it bound: the
+   * `Host` header, the origin and the bound port are then the whole truth.
+   */
+  readonly publicOrigins?: readonly WebuiPublicOrigin[];
+}
+
+/**
+ * One origin the service is published under by a proxy that terminates TLS in
+ * front of it (Tailscale Serve, nginx, Caddy).
+ *
+ * The proxy keeps the `Host` header the browser sent and speaks plain HTTP to
+ * the service, so the scheme and the port the page uses are not the ones the
+ * service can see: a page on `https://host.example` asks for a websocket the
+ * service would otherwise describe as `ws://host.example:2233`, and its
+ * `Origin` names a port the service never bound. Both have to answer for the
+ * published origin instead.
+ *
+ * The published origins are **configured**, not read from `X-Forwarded-*`: the
+ * service binds beyond loopback, so anyone who can reach the port could claim
+ * to be any origin by sending the header themselves.
+ */
+export interface WebuiPublicOrigin {
+  /** The origin as configured, normalised to `scheme://host[:port]`. */
+  readonly origin: string;
+  readonly protocol: "http" | "https";
+  readonly hostname: string;
+  /** Absent when the origin names the protocol's default port. */
+  readonly port: number | undefined;
+}
+
+/**
+ * Parse the published origins from their configuration form.
+ *
+ * A comma-separated string or a list; each entry has to be an absolute
+ * `http(s)` origin with no path, query, fragment or credentials. An entry that
+ * is not is a mistake in the configuration rather than something to ignore:
+ * silently dropping it would publish the service with the wrong websocket
+ * address, which is harder to diagnose than a refusal to start.
+ */
+export function parsePublicOrigins(
+  raw: string | readonly string[] | undefined,
+): readonly WebuiPublicOrigin[] {
+  const entries = typeof raw === "string" ? raw.split(",") : (raw ?? []);
+  const origins: WebuiPublicOrigin[] = [];
+  for (const entry of entries) {
+    const trimmed = entry.trim();
+    if (!trimmed) continue;
+    let url: URL;
+    try {
+      url = new URL(trimmed);
+    } catch {
+      throw new Error(`WEBUI_PUBLIC_ORIGIN: "${trimmed}" is not an absolute http(s) origin`);
+    }
+    const scheme = url.protocol.toLowerCase();
+    if (scheme !== "http:" && scheme !== "https:") {
+      throw new Error(`WEBUI_PUBLIC_ORIGIN: "${trimmed}" is not an http(s) origin`);
+    }
+    if (url.username || url.password || url.search || url.hash || (url.pathname && url.pathname !== "/")) {
+      throw new Error(
+        `WEBUI_PUBLIC_ORIGIN: "${trimmed}" must be an origin with no path, query or credentials`,
+      );
+    }
+    const hostname = normalizeHostname(url.hostname);
+    if (!hostname) throw new Error(`WEBUI_PUBLIC_ORIGIN: "${trimmed}" names no host`);
+    const port = url.port ? Number(url.port) : undefined;
+    const literal = hostname.includes(":") ? `[${hostname}]` : hostname;
+    origins.push({
+      origin: `${scheme}//${literal}${port === undefined ? "" : `:${port}`}`,
+      protocol: scheme === "https:" ? "https" : "http",
+      hostname,
+      port,
+    });
+  }
+  return origins;
+}
+
+/** The published origin that names this host, when one does. */
+export function publishedOriginFor(
+  hostname: string,
+  publicOrigins: readonly WebuiPublicOrigin[] | undefined,
+): WebuiPublicOrigin | undefined {
+  if (!publicOrigins?.length) return undefined;
+  const normalized = normalizeHostname(hostname);
+  if (!normalized) return undefined;
+  return publicOrigins.find((published) => published.hostname === normalized);
+}
+
+/** Whether this `Origin` header is one of the published origins, exactly. */
+export function isPublishedOrigin(
+  origin: string,
+  publicOrigins: readonly WebuiPublicOrigin[] | undefined,
+): boolean {
+  if (!publicOrigins?.length) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return false;
+  }
+  const scheme = parsed.protocol.toLowerCase();
+  if (scheme !== "http:" && scheme !== "https:") return false;
+  const hostname = normalizeHostname(parsed.hostname);
+  const port = parsed.port ? Number(parsed.port) : defaultPortForProtocol(scheme);
+  return publicOrigins.some(
+    (published) =>
+      published.protocol === (scheme === "https:" ? "https" : "http") &&
+      published.hostname === hostname &&
+      (published.port ?? defaultPortForProtocol(scheme)) === port,
+  );
 }
 
 /**
@@ -45,14 +157,14 @@ export function admitHttpRequest(
 ): boolean {
   const requestHost = (request.headers.host ?? "").toLowerCase();
   const requestHostname = hostnameFromHostHeader(requestHost);
-  if (!requestHostname || !isAdmittedHost(requestHostname, context.host)) {
+  if (!requestHostname || !isAdmittedHost(requestHostname, context.host, context.publicOrigins)) {
     rejectHttp(response, 403, "Forbidden Host");
     return false;
   }
   const requestOrigin = (request.headers.origin ?? "").toLowerCase();
   if (
     requestOrigin &&
-    !isAllowedOrigin(requestOrigin, requestHostname, context.tcpPort())
+    !isAllowedOrigin(requestOrigin, requestHostname, context.tcpPort(), context.publicOrigins)
   ) {
     rejectHttp(response, 403, "Forbidden Origin");
     return false;
@@ -74,17 +186,17 @@ export function admitWebSocketUpgrade(
   const requestHost = (request.headers.host ?? "").toLowerCase();
   const requestHostname = hostnameFromHostHeader(requestHost);
   const requestOrigin = (request.headers.origin ?? "").toLowerCase();
-  if (!requestHostname || !isAdmittedHost(requestHostname, context.host)) {
+  if (!requestHostname || !isAdmittedHost(requestHostname, context.host, context.publicOrigins)) {
     rejectUpgrade(socket, 403, "Forbidden Host");
     return { admitted: false, status: 403, reason: "Forbidden Host" };
   }
-  if (!isAdmittedUrlHost(urlHost, requestHostname)) {
+  if (!isAdmittedUrlHost(urlHost, requestHostname, context.publicOrigins)) {
     rejectUpgrade(socket, 403, "Forbidden Host");
     return { admitted: false, status: 403, reason: "Forbidden Host" };
   }
   if (
     requestOrigin &&
-    !isAllowedOrigin(requestOrigin, requestHostname, context.tcpPort())
+    !isAllowedOrigin(requestOrigin, requestHostname, context.tcpPort(), context.publicOrigins)
   ) {
     rejectUpgrade(socket, 403, "Forbidden Origin");
     return { admitted: false, status: 403, reason: "Forbidden Origin" };
@@ -166,11 +278,19 @@ export function isWildcardBindAddress(host: string): boolean {
  * Loopback is always admitted. A service bound to one address admits that
  * address, so a `Host` header naming anything else is refused — that is the
  * DNS-rebinding guard. A wildcard bind has no address to compare against, so
- * it admits every host name and leans on the credential rule instead.
+ * it admits every host name and leans on the credential rule instead. A
+ * published origin is admitted on any bind: a proxy that terminates TLS in
+ * front of a loopback-bound service sends the browser's host name, which the
+ * service never bound and would otherwise refuse outright.
  */
-export function isAdmittedHost(hostname: string, boundHost: string): boolean {
+export function isAdmittedHost(
+  hostname: string,
+  boundHost: string,
+  publicOrigins?: readonly WebuiPublicOrigin[],
+): boolean {
   const normalized = normalizeHostname(hostname);
   if (isLoopbackHost(normalized)) return true;
+  if (publishedOriginFor(normalized, publicOrigins)) return true;
   const bound = normalizeHostname(boundHost);
   if (isWildcardBindAddress(bound)) return true;
   return normalized === bound;
@@ -178,11 +298,17 @@ export function isAdmittedHost(hostname: string, boundHost: string): boolean {
 
 /**
  * The URL host of a WebSocket upgrade must be the address the page itself
- * was served from: loopback, or the host name the request carried.
+ * was served from: loopback, or the host name the request carried — or a
+ * published origin, which is the address a proxied page was served from.
  */
-export function isAdmittedUrlHost(urlHost: string, requestHostname: string): boolean {
+export function isAdmittedUrlHost(
+  urlHost: string,
+  requestHostname: string,
+  publicOrigins?: readonly WebuiPublicOrigin[],
+): boolean {
   const normalized = normalizeHostname(urlHost);
   if (isLoopbackHost(normalized)) return true;
+  if (publishedOriginFor(normalized, publicOrigins)) return true;
   return normalized === normalizeHostname(requestHostname);
 }
 
@@ -207,7 +333,11 @@ export function isAllowedOrigin(
   origin: string,
   requestHostname: string,
   port?: number,
+  publicOrigins?: readonly WebuiPublicOrigin[],
 ): boolean {
+  // A published origin is the page's own origin by configuration, whatever
+  // port the service bound: the proxy is what the browser talks to.
+  if (isPublishedOrigin(origin, publicOrigins)) return true;
   let parsed: URL;
   try {
     parsed = new URL(origin);

@@ -14,6 +14,7 @@ import {
   admitHttpRequest,
   credentialRequired,
   hostnameFromHostHeader,
+  type WebuiPublicOrigin,
 } from "../access-policy.js";
 import { rejectHttp, parseHttpUrl } from "./responses.js";
 import { serveClientAsset } from "./client-assets.js";
@@ -54,6 +55,11 @@ export interface WebuiHttpRouterContext {
    * rather than stopping something nobody offered to stop.
    */
   readonly requestShutdown?: () => void;
+  /**
+   * The origins a proxy in front of the service publishes it under; the
+   * admission and the injected websocket address both answer for them.
+   */
+  readonly publicOrigins?: readonly WebuiPublicOrigin[];
 }
 
 export async function serveHttpRequest(
@@ -67,6 +73,7 @@ export async function serveHttpRequest(
       tcpPort: context.boundTcpPort,
       credential: context.credential,
       dev: context.dev,
+      ...(context.publicOrigins ? { publicOrigins: context.publicOrigins } : {}),
     })
   ) {
     return;
@@ -202,5 +209,6 @@ export async function serveHttpRequest(
     // The address the person reached the page on, not the bound address: a
     // wildcard bind has no address of its own to hand the browser.
     requestHost: request.headers.host,
+    ...(context.publicOrigins ? { publicOrigins: context.publicOrigins } : {}),
   });
 }
