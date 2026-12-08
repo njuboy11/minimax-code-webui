@@ -103,6 +103,31 @@ describe("readTurnMetrics", () => {
     });
   });
 
+  it("clamps a decode window that runs past its own request", () => {
+    // The bridge's window can span tool waits and retries: 1,880 tokens inside
+    // a 66s window of a 24s request is not the model writing at 28 token/s.
+    expect(
+      readTurnMetrics([
+        { outputTokens: 1_880, decodeDurationMs: 66_166, requestDurationMs: 24_068 },
+      ]),
+    ).toEqual({ tokensPerSecond: 1_880 / 24.068 });
+  });
+
+  it("has no TTFT when no request's window fits inside it", () => {
+    expect(
+      readTurnMetrics([{ outputTokens: 100, decodeDurationMs: 5_000, requestDurationMs: 2_000 }]),
+    ).toEqual({ tokensPerSecond: 50 });
+  });
+
+  it("takes the wait from the first request that has a measurable one", () => {
+    expect(
+      readTurnMetrics([
+        { outputTokens: 100, decodeDurationMs: 5_000, requestDurationMs: 2_000 },
+        { outputTokens: 100, decodeDurationMs: 1_000, requestDurationMs: 3_300 },
+      ]),
+    ).toEqual({ ttftMs: 2_300, tokensPerSecond: 200 / 3 });
+  });
+
   it("says nothing about an empty turn", () => {
     expect(readTurnMetrics([])).toEqual({});
     expect(readTurnMetrics([{ requestDurationMs: 1_000 }])).toEqual({});

@@ -70,15 +70,35 @@ function bufferedBurst(sample: TurnUsageSample): boolean {
 }
 
 /**
+ * A generation window can never be longer than the request that produced it.
+ *
+ * The two numbers come from different anchors in the runtime — the request
+ * duration from the LLM call's own clock, the decode window from the event
+ * bridge's first-token observation — and the bridge's window regularly runs
+ * past its request: a message re-opened around its tool calls, a retried
+ * call, a message end observed after the call settled. Such a window measures
+ * the gap between two observations, not the model writing, so it is clamped to
+ * the request. Without the clamp a long turn's summed window is inflated two to
+ * three times and its rate collapses (a turn that wrote at ~80 token/s reads
+ * as 26).
+ */
+function withinRequest(sample: TurnUsageSample): TurnUsageSample {
+  const { decodeDurationMs, requestDurationMs } = sample;
+  if (decodeDurationMs === undefined || requestDurationMs === undefined) return sample;
+  if (decodeDurationMs <= requestDurationMs) return sample;
+  return { ...sample, decodeDurationMs: requestDurationMs };
+}
+
+/**
  * The turn's headline numbers.
  *
  * `samples` are one turn's assistant messages, oldest first.
  *
  * - TTFT is the first request's wait before its first token: the runtime
  *   reports the whole request (`request_duration_ms`) and the window after the
- *   first token (`decode_duration_ms`), so the wait is the difference. A turn
- *   whose first sample has only one of the two has no TTFT — it is not
- *   guessed from the other.
+ *   first token (`decode_duration_ms`), so the wait is the difference. A
+ *   clamped sample has no measurable wait and is passed over, and a turn with
+ *   no measurable wait at all has no TTFT — it is not guessed from the others.
  * - The rate is the turn's output tokens over the turn's summed decode time,
  *   which is what the TUI reports (`TuiTurnOutputRate`). A sample with no
  *   timing contributes nothing rather than a zero-duration one.
@@ -88,14 +108,15 @@ export function readTurnMetrics(samples: readonly TurnUsageSample[]): TurnMetric
   let tokens = 0;
   let decodeMs = 0;
   let counted = false;
-  for (const sample of samples) {
+  for (const reported of samples) {
+    const sample = withinRequest(reported);
     if (
       ttftMs === undefined &&
       sample.requestDurationMs !== undefined &&
       sample.decodeDurationMs !== undefined
     ) {
       const wait = sample.requestDurationMs - sample.decodeDurationMs;
-      if (wait >= 0) ttftMs = wait;
+      if (wait > 0) ttftMs = wait;
     }
     if (sample.outputTokens === undefined || sample.decodeDurationMs === undefined) continue;
     if (bufferedBurst(sample)) continue;

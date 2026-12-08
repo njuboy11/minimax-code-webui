@@ -23,6 +23,7 @@ import {
   hasTurnMetrics,
   readLatestTurnSamples,
   readTurnMetrics,
+  readTurnUsageSample,
   withPersistedTimings,
   type TurnMetrics,
 } from "../projection/turn-metrics.js";
@@ -136,12 +137,46 @@ function useHeldTurnMetrics(
 }
 
 /**
+ * A live frame carrying the timings the stored record already has.
+ *
+ * The stream's copy of a message is the fresher one, but the runtime attaches
+ * `request_duration_ms` only when it can match the message to its own call
+ * record, so a live frame can arrive without it while the stored record has
+ * both durations. Timing therefore never regresses to "unknown": when the frame
+ * cannot be checked against a request, the stored pair is used as a whole —
+ * mixing one anchor's window with the other's request is what makes a rate
+ * meaningless. Everything else stays the frame's.
+ */
+function withKnownTimings(
+  fresh: WebuiStreamMessage,
+  known: WebuiStreamMessage,
+): WebuiStreamMessage {
+  const freshSample = readTurnUsageSample(fresh.usage);
+  const knownSample = readTurnUsageSample(known.usage);
+  const patch: Record<string, unknown> = {};
+  if (
+    freshSample.requestDurationMs === undefined &&
+    knownSample.requestDurationMs !== undefined &&
+    knownSample.decodeDurationMs !== undefined
+  ) {
+    patch.decode_duration_ms = knownSample.decodeDurationMs;
+    patch.request_duration_ms = knownSample.requestDurationMs;
+  }
+  if (freshSample.outputTokens === undefined && knownSample.outputTokens !== undefined) {
+    patch.output_tokens = knownSample.outputTokens;
+  }
+  if (Object.keys(patch).length === 0) return fresh;
+  return { ...fresh, usage: { ...(fresh.usage ?? {}), ...patch } };
+}
+
+/**
  * The footer wired to one session.
  *
  * The turn's samples come from the transcript page and the live stream
  * together: a reloaded session has only the page, a running turn has only the
  * stream, and a session that has just settled has both. The live message wins
- * when both carry the same id, because it is the fresher record.
+ * when both carry the same id, because it is the fresher record — except for
+ * the timings it could not report, which the stored record still supplies.
  */
 export function SessionComposerMetrics({
   sessionId,
@@ -153,10 +188,18 @@ export function SessionComposerMetrics({
   const summary = useWebuiSessionUsageSummary(sessionId);
   const computed = useMemo(() => {
     const byId = new Map<string, WebuiStreamMessage>();
-    for (const message of (page?.messages ?? []).map(withPersistedTimings)) {
-      byId.set(message.id, message);
+    for (const message of page?.messages ?? []) {
+      // A record that carries a `kind` (a compaction, a steered line) is not a
+      // model step the speed pair is about; the TUI's rate projection skips it
+      // for the same reason.
+      if (message.kind) continue;
+      const projected = withPersistedTimings(message);
+      byId.set(projected.id, projected);
     }
-    for (const message of stream.messages) byId.set(message.id, message);
+    for (const message of stream.messages) {
+      const known = byId.get(message.id);
+      byId.set(message.id, known ? withKnownTimings(message, known) : message);
+    }
     return readTurnMetrics(readLatestTurnSamples([...byId.values()]));
   }, [page, stream.messages]);
   const metrics = useHeldTurnMetrics(sessionId, computed);
