@@ -365,16 +365,26 @@ describe("WebUI shell", () => {
     expect(overview).not.toContain('data-webui-placeholder-chrome="environment-变更"');
 
     const controls = renderToStaticMarkup(createElement(WebuiWorkspacePanelControls, { browserPanelOpen: false, progressPanelOpen: true, onOpenBrowser: () => undefined, onToggleProgressPanel: () => undefined }));
-    expect(controls).toContain('aria-label="浏览器"');
+    // The workspace panel leads and the side panel follows, the order the
+    // desktop client uses.
+    expect(controls.indexOf('aria-label="工作区面板"')).toBeGreaterThan(-1);
+    expect(controls.indexOf('aria-label="工作区面板"')).toBeLessThan(controls.indexOf('aria-label="侧边面板"'));
     // The control is an icon button now, so the label is the accessible name
     // rather than a tooltip: `aria-label` is what a screen reader reads, and a
     // `title` would only add a hover affordance the glyph already carries.
-    expect(controls).not.toContain('title="浏览器"');
-    // The control's glyph is the tabler browser icon. It used to be a globe
+    expect(controls).not.toContain('title="侧边面板"');
+    // The side panel's glyph is the tabler browser icon. It used to be a globe
     // drawn by hand, so the assertion names the icon rather than the shape it
     // happens to be made of.
     expect(controls).toContain("tabler-icon-browser");
-    expect(controls).toContain('aria-label="环境信息与进度"');
+    // The workspace control's glyph is its own — a card with two lines — and
+    // not a sidebar that reads as "collapse to the right".
+    expect(controls).not.toContain("tabler-icon-layout-sidebar-right-collapse");
+    // With the side panel open the row keeps only the workspace control: the
+    // panel has its own close affordance, so its control leaves the row.
+    const withPanelOpen = renderToStaticMarkup(createElement(WebuiWorkspacePanelControls, { browserPanelOpen: true, progressPanelOpen: false, onOpenBrowser: () => undefined, onToggleProgressPanel: () => undefined }));
+    expect(withPanelOpen).toContain('aria-label="工作区面板"');
+    expect(withPanelOpen).not.toContain('aria-label="侧边面板"');
   });
 
   it("renders progress and subagents beside a reserved environment loading slot", () => {

@@ -154,6 +154,35 @@ export function WebuiIconContextChevron({ className }: WebuiIconProps): ReactEle
 }
 export function WebuiIconRunLocation({ className }: WebuiIconProps): ReactElement { return glyph(IconMapPin, className); }
 export function WebuiIconSidebarToggle({ className }: WebuiIconProps): ReactElement { return glyph(IconLayoutSidebar, className); }
+/**
+ * The workspace panel's glyph: a card with two lines of text.
+ *
+ * Hand-drawn rather than borrowed. The panel holds a Session's progress, its
+ * Subagents and its deliverables, and the desktop client draws it as a note;
+ * Tabler's sidebar family is what this used to be, and its right-hand variants
+ * read as "collapse to the right" — the wrong thing for a control that opens a
+ * panel beside the conversation.
+ */
+export function WebuiIconWorkspacePanel({ className }: WebuiIconProps): ReactElement {
+  return (
+    <svg
+      aria-hidden="true"
+      className={className}
+      width={20}
+      height={20}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="4.5" y="2.75" width="15" height="18.5" rx="3" />
+      <path d="M8.75 9.25h6.5" />
+      <path d="M8.75 15.25h4.75" />
+    </svg>
+  );
+}
 export function WebuiIconSearch({ className }: WebuiIconProps): ReactElement { return glyph(IconSearch, className); }
 export function WebuiIconWorkspaceReview({ className }: WebuiIconProps): ReactElement { return glyph(IconGitBranch, className); }
 export function WebuiIconWorkspaceTerminal({ className }: WebuiIconProps): ReactElement { return glyph(IconTerminal2, className); }
