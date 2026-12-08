@@ -244,13 +244,13 @@
     width: 100%;
 
     /*
-     * The reading column's width axis. The text column is 70% of the
+     * The reading column's width axis. The text column is 65% of the
      * conversation column — DSH's default is 64%, which read too narrow here,
-     * and filling the column read too wide — floored at the 736px this surface
-     * used to hard-code, so a narrow window is no narrower than it was. The
-     * composer card is 32px wider than the text, so the input is the wider of
-     * the two. A reader who wants more or less drags the handles beside the
-     * column, and that width is remembered.
+     * 70% read too wide, and filling the column far too wide — floored at the
+     * 736px this surface used to hard-code, so a narrow window is no narrower
+     * than it was. The composer card is 32px wider than the text, so the input
+     * is the wider of the two. A reader who wants more or less drags the
+     * handles beside the column, and that width is remembered.
      *
      * `--webui-conversation-column-width` is published in px by
      * `WebuiConversationWidthControls` — a percentage written here would
@@ -259,7 +259,7 @@
      * the same component and remembered in localStorage. With neither
      * published (before it mounts) the column is the old fixed 736px.
      */
-    --webui-chat-content-width: var(--webui-chat-user-width, max(736px, calc(var(--webui-conversation-column-width, 0px) * 0.7)));
+    --webui-chat-content-width: var(--webui-chat-user-width, max(736px, calc(var(--webui-conversation-column-width, 0px) * 0.65)));
     --webui-composer-card-max-width: calc(var(--webui-chat-content-width) + 32px);
   }
   /*

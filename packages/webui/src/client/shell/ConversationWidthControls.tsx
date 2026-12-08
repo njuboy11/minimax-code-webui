@@ -11,7 +11,7 @@ import {
 /*
  * The reading column's width axis.
  *
- * `styles/layout.css` declares the column as 70% of the conversation column,
+ * `styles/layout.css` declares the column as 65% of the conversation column,
  * floored at 736px. Two of the numbers that declaration reads are not the
  * stylesheet's to know, and this component supplies them: the conversation
  * column's own width in px — a percentage written in CSS would resolve against
@@ -20,6 +20,8 @@ import {
  *
  * The drag is symmetric because the column is centred: pulling one handle
  * outward by N widens the column by 2N, and the opposite handle follows.
+ * A double-click on either handle forgets the dragged width, so the column
+ * returns to the adaptive default.
  */
 
 /** localStorage key for the dragged reading-column width (px). */
@@ -29,7 +31,7 @@ const CONTENT_MIN = 640;
 /** Horizontal room reserved for both handles and their safe edge zones. */
 const CONTENT_EDGE_BUDGET = 176;
 /** The undragged column: this share of the conversation column (DSH defaults to 64%). */
-const CONTENT_DEFAULT_RATIO = 0.7;
+const CONTENT_DEFAULT_RATIO = 0.65;
 /** The undragged column never goes below the width this surface used to hard-code. */
 const CONTENT_DEFAULT_MIN = 736;
 const WHEEL_DELTA_LINE = 1;
@@ -54,7 +56,7 @@ function readWidthPreference(): number | null {
 function resolveContentWidth(columnWidth: number, preference: number | null): number {
   const max = Math.max(CONTENT_MIN, columnWidth - CONTENT_EDGE_BUDGET);
   if (preference !== null) return Math.min(Math.max(preference, CONTENT_MIN), max);
-  // The undragged column: 70% of the conversation column, never below the
+  // The undragged column: 65% of the conversation column, never below the
   // width this surface used to hard-code.
   return Math.max(CONTENT_DEFAULT_MIN, columnWidth * CONTENT_DEFAULT_RATIO);
 }
@@ -77,6 +79,7 @@ function WidthHandle(props: {
   onDrag: (width: number) => void;
   onCommit: (width: number) => void;
   onEnd: () => void;
+  onReset: () => void;
 }): ReactElement {
   const dragging = useRef(false);
   const base = useRef(0);
@@ -152,6 +155,12 @@ function WidthHandle(props: {
     if (event.ctrlKey || event.deltaY === 0) return;
     scrollport.scrollBy({ top: wheelDeltaY(event, scrollport) });
   }, []);
+  // A double-click is two press-only gestures, and a press that never moved
+  // commits nothing — so the reset runs after the second pointerup, and wins
+  // even when a slightly restless hand made that second press a real drag.
+  const onDoubleClick = useCallback(() => {
+    callbacks.current.onReset();
+  }, []);
 
   return (
     <div
@@ -159,11 +168,13 @@ function WidthHandle(props: {
       className="webui-conversation-width-handle"
       data-side={props.side}
       data-width-handle={props.side}
+      title="拖动调整宽度，双击恢复默认"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
       onLostPointerCapture={onPointerCancel}
+      onDoubleClick={onDoubleClick}
       onWheel={onWheel}
     />
   );
@@ -243,6 +254,17 @@ export function WebuiConversationWidthControls(): ReactElement {
     if (container !== null) publishWidths(container);
   }, [publishWidths]);
 
+  /** Forget the dragged width: drop the stored preference and the inline width. */
+  const onReset = useCallback((): void => {
+    try {
+      window.localStorage.removeItem(WIDTH_PREF_KEY);
+    } catch {
+      // Unwritable storage: the inline width is dropped below either way.
+    }
+    const container = containerRef.current;
+    if (container !== null) publishWidths(container);
+  }, [publishWidths]);
+
   return (
     <>
       <WidthHandle
@@ -252,6 +274,7 @@ export function WebuiConversationWidthControls(): ReactElement {
         onDrag={onDrag}
         onCommit={onCommit}
         onEnd={onEnd}
+        onReset={onReset}
       />
       <WidthHandle
         side="right"
@@ -259,6 +282,7 @@ export function WebuiConversationWidthControls(): ReactElement {
         onDrag={onDrag}
         onCommit={onCommit}
         onEnd={onEnd}
+        onReset={onReset}
       />
     </>
   );
