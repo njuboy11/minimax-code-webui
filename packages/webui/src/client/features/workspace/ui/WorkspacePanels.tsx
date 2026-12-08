@@ -40,6 +40,7 @@ import {
   webuiWorkspaceReviewContent,
   webuiWorkspaceTabContentKey,
 } from "../projection/workspace-panel-state.js";
+import type { WebuiWorkspaceSubagent } from "../projection/workspace-progress.js";
 import { focusWebuiFileLine, webuiFileLineTargetId } from "../../../bindings/browser-effects.js";
 import type { WebuiTerminalOwner } from "../../terminal/contracts/terminal-owner.js";
 import { WebuiIconChevronRight, WebuiIconClose, WebuiIconFolder, WebuiIconSearch, WebuiIconSidebarToggle, WebuiIconWorkspaceExpand } from "../../../shell/icons.js";
@@ -48,6 +49,7 @@ import { DesignSurface } from "../../design/ui/DesignSurface.public.js";
 import { WebuiWorkspaceLauncher, WebuiWorkspaceTabStrip, webuiWorkspaceLauncherOpenPage, webuiWorkspaceLauncherUrl } from "./WebuiWorkspaceTabStrip.public.js";
 import { WebuiDiffFileSection } from "./WorkspaceDiffFileSection.js";
 import { WebuiFilePreview } from "./WorkspaceFilePreview.js";
+import { WebuiSubagentView } from "./WorkspaceSubagentView.js";
 import {
   WEBUI_WORKSPACE_REVIEW_DIFF_BATCH_SIZE,
   chunkWebuiWorkspaceReviewFileIds,
@@ -94,7 +96,7 @@ function isMiniAppPickerTab(
   return tab?.content.kind === "miniapp-picker";
 }
 
-function WebuiWorkspacePanelView({ state, dispatch, sessionId, workspaceDir, workspaceFileUrl, terminal: terminalOwner, onClose, onManageMiniApps, onMiniAppMountTarget, onMiniAppToolbarTarget, onOpenDesignSession }: {
+function WebuiWorkspacePanelView({ state, dispatch, sessionId, workspaceDir, workspaceFileUrl, terminal: terminalOwner, onClose, onManageMiniApps, onMiniAppMountTarget, onMiniAppToolbarTarget, onOpenDesignSession, subagents, onOpenSubagentSession }: {
   readonly state: WorkspacePanelState;
   readonly dispatch: (command: WorkspacePanelCommand) => void;
   readonly sessionId?: string; readonly workspaceDir?: string;
@@ -109,6 +111,13 @@ function WebuiWorkspacePanelView({ state, dispatch, sessionId, workspaceDir, wor
   readonly onClose?: () => void;
   readonly onManageMiniApps?: () => void;
   readonly onOpenDesignSession?: (sessionId: string) => void;
+  /**
+   * The progress projection's Subagents, so a Subagent tab says what the
+   * sidebar says about the same child instead of re-deriving a second answer.
+   */
+  readonly subagents?: readonly WebuiWorkspaceSubagent[];
+  /** Leaves the panel and reads a Subagent as the conversation — the explicit way out. */
+  readonly onOpenSubagentSession?: (sessionId: string) => void;
   readonly onMiniAppMountTarget?: (target: HTMLDivElement | null) => void;
   readonly onMiniAppToolbarTarget?: (target: HTMLDivElement | null) => void;
 }): ReactElement {
@@ -153,6 +162,12 @@ function WebuiWorkspacePanelView({ state, dispatch, sessionId, workspaceDir, wor
   const activeTurnReviewSessionId = activeTab?.content.kind === "review" && activeTab.content.source === "turn"
     ? activeTab.content.sessionId
     : undefined;
+  // A Subagent tab says what the sidebar says about the same child, so the row
+  // the progress projection holds is read here rather than re-derived.
+  const activeSubagentSessionId = activeTab?.content.kind === "subagent" ? activeTab.content.sessionId : undefined;
+  const activeSubagentRecord = activeSubagentSessionId === undefined
+    ? undefined
+    : subagents?.find((candidate) => candidate.sessionId === activeSubagentSessionId);
   const activeWebTab = activeTab && activeTab.content.kind === "web"
     ? { id: activeTab.id, content: activeTab.content }
     : undefined;
@@ -589,6 +604,23 @@ function WebuiWorkspacePanelView({ state, dispatch, sessionId, workspaceDir, wor
       }} />)}</div> : <FeedbackEmpty className="webui-turn-review-empty" title={"本轮没有可审查的文件差异。"} />}
     </div> : null}
     {tab === "canvas" ? <DesignSurface sessionId={activeSessionId} openSession={onOpenDesignSession} /> : null}
+    {tab === "subagent" && activeTab?.content.kind === "subagent" ? (
+      <div
+        className="webui-workspace-subagent-tab"
+        data-testid="workspace-subagent-tab"
+        data-tab-id={activeTab.id}
+        data-session-id={activeTab.content.sessionId}
+      >
+        <WebuiSubagentView
+          sessionId={activeTab.content.sessionId}
+          {...(activeTab.content.agentName ? { agentName: activeTab.content.agentName } : {})}
+          {...(activeTab.content.title ? { title: activeTab.content.title } : {})}
+          {...(activeSubagentRecord ? { record: activeSubagentRecord } : {})}
+          {...(workspaceDir ? { workspaceDir } : {})}
+          {...(onOpenSubagentSession ? { onOpenSession: onOpenSubagentSession } : {})}
+        />
+      </div>
+    ) : null}
     {browserTab ? <div className="webui-workspace-web-tab" data-testid="workspace-web-tab" data-tab-id={browserTab.id} data-inactive={!activeWebTab ? "true" : undefined} aria-hidden={!activeWebTab}>
       <BrowserPanelHost
         target={browserTab.content.target}

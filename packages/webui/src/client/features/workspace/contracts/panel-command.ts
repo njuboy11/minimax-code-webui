@@ -28,6 +28,20 @@ export type WorkspacePanelCommand =
   | { readonly type: "open-turn-review"; readonly sessionId: string; readonly workspaceDir: string; readonly messageId: string; readonly assistantMessageId?: string; readonly turnId?: string; readonly changeSetId?: string; readonly files: WebuiTurnDiffView["fileChanges"]; readonly selectedPath?: string }
   | { readonly type: "open-primary-view"; readonly kind: "files"; readonly sessionId?: string; readonly workspaceDir?: string }
   /**
+   * Opens a Subagent's own conversation in the panel.
+   *
+   * The Subagents section of the progress panel lists the children a Session
+   * spawned, and opening one has to show what that child did **beside** the
+   * conversation — the way a deliverable does. Selecting the child's session
+   * instead replaced the conversation the person was reading, which is the one
+   * thing this surface may not do: the panel is a second view of a Session, not
+   * a navigation.
+   *
+   * The command carries what the row already knows (the agent and the title),
+   * so the tab can be labelled before its own read answers.
+   */
+  | { readonly type: "open-subagent"; readonly sessionId: string; readonly agentName?: string; readonly title?: string }
+  /**
    * Opens a web tab, or updates the one already bound to that target.
    *
    * The command carries the target the tab is bound to. The tab's own id is

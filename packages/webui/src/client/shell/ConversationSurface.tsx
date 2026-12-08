@@ -15,6 +15,15 @@ export function ConversationSurface(props: {
   /** Whether the window is wide enough for the progress panel to be open at all. */
   readonly progressPanelAvailable: boolean;
   readonly workspacePanelOpen: boolean;
+  /**
+   * Whether the progress card floats as a dropdown instead of docking.
+   *
+   * The card is anchored to the conversation column's right edge either way, so
+   * docking is simply "the column owns the window's right edge". With the side
+   * panel open it is not, and the card drops from the header control instead:
+   * it covers neither the panel nor the conversation's text gutter.
+   */
+  readonly progressFloating?: boolean;
   /** The rail's toggle and the search button. The shell owns them; the header row places them. */
   readonly headerTools?: ReactNode;
   readonly onOpenBrowser: () => void;
@@ -26,6 +35,9 @@ export function ConversationSurface(props: {
   readonly workspacePanel?: ReactElement;
 }): ReactElement {
   const heroRef = useRef<HTMLDivElement | null>(null);
+  // The docked card is the one the conversation keeps a gutter for; a floating
+  // card takes no space from the conversation at all.
+  const progressDocked = props.progressOpen && !props.progressFloating;
   return (
     <WebuiSkeletonProjection>
       <>
@@ -78,7 +90,7 @@ export function ConversationSurface(props: {
               className={
                 props.home
                   ? "flex min-h-0 w-full flex-1 flex-col items-center relative isolate overflow-hidden"
-                  : `flex min-h-0 w-full flex-1 flex-col items-center relative overflow-hidden pt-spacing_24 ${props.progressOpen ? "webui-session-has-progress-panel" : ""}`
+                  : `flex min-h-0 w-full flex-1 flex-col items-center relative overflow-hidden pt-spacing_24 ${progressDocked ? "webui-session-has-progress-panel" : ""}`
               }
               data-webui-home-content={props.home ? "true" : "false"}
               data-webui-session-layout={!props.home ? "true" : undefined}
@@ -153,8 +165,15 @@ export function ConversationSurface(props: {
               ) : null}
             </div>
           </WebuiMotionSlot>
+          {/*
+           * The progress card lives inside the conversation column, which is
+           * its anchor: the column's right edge is the window's right edge
+           * while the side panel is closed, and the panel's own left edge when
+           * it is open. One element, both forms — nothing to re-parent when the
+           * panel opens.
+           */}
+          {!props.home ? props.progressPanel : null}
         </WebuiStack>
-        {!props.home ? props.progressPanel : null}
         {!props.home ? props.workspacePanel : null}
       </>
     </WebuiSkeletonProjection>

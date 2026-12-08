@@ -1,5 +1,14 @@
 @layer components {
-  .webui-progress-panel-motion { position: fixed; top: 72px; right: 12px; z-index: 45; display: block; width: min(288px, calc(100vw - 24px)); min-width: 0; max-width: min(288px, calc(100vw - 24px)); overflow: hidden; }
+  /* The card is anchored to the conversation column, not to the window: the
+     column's right edge is the window's right edge while the side panel is
+     closed, and the panel's own left edge once it is open. That is what lets
+     the two panels be open at once without the card landing on the panel. */
+  .webui-progress-panel-motion { position: absolute; top: 72px; right: 0; z-index: 45; display: block; width: min(288px, calc(100vw - 24px)); min-width: 0; max-width: min(288px, calc(100vw - 24px)); overflow: hidden; }
+  /* A dropdown over the conversation: it takes no gutter, so it says so by
+     casting a shadow — the docked card sits in reserved space and needs none —
+     and it stands off the panel's edge instead of touching it. */
+  .webui-progress-panel-motion.is-floating { right: 12px; }
+  .webui-progress-panel-motion.is-floating .webui-progress-overview-card { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16); }
   .webui-progress-overview-panel { position: static; display: flex; width: min(288px, calc(100vw - 24px)); min-width: min(288px, calc(100vw - 24px)); min-height: 0; flex: 0 0 auto; flex-direction: column; overflow: hidden; border: 0; background: transparent; padding: 0; }
   .webui-progress-overview-card { position: relative; display: flex; width: 100%; height: auto; max-height: max(0px, min(560px, calc(100vh - 88px))); max-height: max(0px, min(560px, calc(100dvh - 88px))); min-height: 0; box-sizing: border-box; flex-direction: column; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; border: .5px solid var(--border_default); border-radius: 16px; background: var(--bg_grouped_secondary_elevated); padding: 6px; box-shadow: none; color: var(--text_default_primary); }
   .webui-progress-overview-card, .webui-progress-scroll, .webui-subagents-scroll, .webui-artifacts-scroll { scrollbar-width: none; -ms-overflow-style: none; scrollbar-gutter: auto; }

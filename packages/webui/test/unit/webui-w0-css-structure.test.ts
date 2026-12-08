@@ -609,10 +609,13 @@ describe("W0 · structural declarations W5 must preserve", () => {
     expect(declaration(sessionViewport.body, "min-width")).toBe("0");
     expect(declaration(sessionViewport.body, "align-items")).toBe("stretch");
 
-    // The card is anchored to the window, so the window is what decides how
-    // much room it has, and the card keeps the shape it has always had.
+    // The card is anchored to the conversation column, so the window is what
+    // decides how much room it has, and the card keeps the shape it has always
+    // had. The column's right edge is the window's while the side panel is
+    // closed and the panel's own left edge once it is open, which is what lets
+    // the two be open at once.
     const progressMotion = winning(".webui-progress-panel-motion");
-    expect(declaration(progressMotion.body, "position")).toBe("fixed");
+    expect(declaration(progressMotion.body, "position")).toBe("absolute");
     expect(declaration(progressMotion.body, "overflow")).toBe("hidden");
     expect(declaration(progressMotion.body, "max-width")).toBe(
       "min(288px, calc(100vw - 24px))",

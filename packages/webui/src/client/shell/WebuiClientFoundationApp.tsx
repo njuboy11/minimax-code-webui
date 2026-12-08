@@ -628,12 +628,6 @@ export function WebuiClientFoundationApp(
     setDraft(decision.prompt);
   }, [memoryHandoff, selectedSessionId, setDraft]);
 
-  const handleWorkspaceSubagentClick = useCallback(
-    (subagent: WebuiWorkspaceSubagent) => {
-      selectSession(subagent.sessionId);
-    },
-    [selectSession],
-  );
   const childSessions = selectedSessionId
     ? page.sessions.filter(
         (session) => session.parentSessionId === selectedSessionId,
@@ -1038,8 +1032,32 @@ export function WebuiClientFoundationApp(
     setWorkspaceArtifactsCollapsed(false);
   }, [selectedSessionId]);
 
+  /**
+   * A Subagent row opens the child's own conversation **in the panel**, beside
+   * the conversation the person is reading.
+   *
+   * It used to select the child's session, which replaced the main surface with
+   * the Subagents workspace and threw away the place they were at. A deliverable
+   * has always opened in the panel; this makes a Subagent do the same. The
+   * progress card closes, because the row chose something to look at — the card
+   * would otherwise come back as a dropdown over the conversation it just left.
+   */
+  const handleWorkspaceSubagentClick = useCallback(
+    (subagent: WebuiWorkspaceSubagent) => {
+      setProgressPanelOpen(false);
+      dispatchWorkspacePanel({
+        type: "open-subagent",
+        sessionId: subagent.sessionId,
+        ...(subagent.agentName ? { agentName: subagent.agentName } : {}),
+        ...(subagent.title ? { title: subagent.title } : {}),
+      });
+    },
+    [dispatchWorkspacePanel, setProgressPanelOpen],
+  );
+
   const handleArtifactClick = useCallback(
     (artifact: WebuiArtifact) => {
+      setProgressPanelOpen(false);
       dispatchWorkspacePanel({
         type: "open-file",
         sessionId: artifact.sessionId,
@@ -1047,10 +1065,10 @@ export function WebuiClientFoundationApp(
         path: artifact.path,
       });
     },
-    [dispatchWorkspacePanel],
+    [dispatchWorkspacePanel, setProgressPanelOpen],
   );
 
-  const progressPanelContent = <WebuiProgressOverviewPanel open={progressPanelOpen} sessionId={selectedSessionId} workspaceDir={selectedSession?.workspaceDir} isDefaultWorkspace={selectedSession?.isDefaultWorkspace} environmentLoading={loading} todos={progressTodos} subagents={progressSubagents} showProgress={!homeMode} environmentCollapsed={workspaceEnvironmentCollapsed} progressCollapsed={workspaceProgressCollapsed} subagentsCollapsed={workspaceSubagentsCollapsed} artifactsCollapsed={workspaceArtifactsCollapsed} onToggleEnvironment={() => setWorkspaceEnvironmentCollapsed((value) => !value)} onToggleProgress={() => setWorkspaceProgressCollapsed((value) => !value)} onToggleSubagents={() => setWorkspaceSubagentsCollapsed((value) => !value)} onToggleArtifacts={() => setWorkspaceArtifactsCollapsed((value) => !value)} onMemberClick={handleWorkspaceSubagentClick} onArtifactClick={handleArtifactClick} onOpenChanges={() => selectedSession?.workspaceDir && selectedSessionId ? dispatchWorkspacePanel({ type: "open-workspace-review", sessionId: selectedSessionId, workspaceDir: selectedSession.workspaceDir }) : undefined} onOpenTerminal={() => dispatchWorkspacePanel({ type: "open-tab", kind: "terminal", workspaceDir: selectedSession?.workspaceDir })} />;
+  const progressPanelContent = <WebuiProgressOverviewPanel open={progressPanelOpen} floating={workspacePanel.open} sessionId={selectedSessionId} workspaceDir={selectedSession?.workspaceDir} isDefaultWorkspace={selectedSession?.isDefaultWorkspace} environmentLoading={loading} todos={progressTodos} subagents={progressSubagents} showProgress={!homeMode} environmentCollapsed={workspaceEnvironmentCollapsed} progressCollapsed={workspaceProgressCollapsed} subagentsCollapsed={workspaceSubagentsCollapsed} artifactsCollapsed={workspaceArtifactsCollapsed} onToggleEnvironment={() => setWorkspaceEnvironmentCollapsed((value) => !value)} onToggleProgress={() => setWorkspaceProgressCollapsed((value) => !value)} onToggleSubagents={() => setWorkspaceSubagentsCollapsed((value) => !value)} onToggleArtifacts={() => setWorkspaceArtifactsCollapsed((value) => !value)} onMemberClick={handleWorkspaceSubagentClick} onArtifactClick={handleArtifactClick} onOpenChanges={() => { if (!selectedSession?.workspaceDir || !selectedSessionId) return; setProgressPanelOpen(false); dispatchWorkspacePanel({ type: "open-workspace-review", sessionId: selectedSessionId, workspaceDir: selectedSession.workspaceDir }); }} onOpenTerminal={() => { setProgressPanelOpen(false); dispatchWorkspacePanel({ type: "open-tab", kind: "terminal", workspaceDir: selectedSession?.workspaceDir }); }} />;
 
   const openTranscriptFile = useCallback<NonNullable<ComponentProps<typeof WebuiSessionTranscript>["onOpenFile"]>>(
     ({ sessionId, workspaceDir, reference }) => dispatchWorkspacePanel({
@@ -1252,6 +1270,7 @@ export function WebuiClientFoundationApp(
               progressOpen={progressPanelVisible}
               progressPanelAvailable={progressPanelFits}
               workspacePanelOpen={workspacePanel.open}
+              progressFloating={workspacePanel.open}
               headerTools={<>
                 <WebuiIconButton
                   tone="bare"
@@ -1278,7 +1297,9 @@ export function WebuiClientFoundationApp(
                 </WebuiIconButton>
               </>}
               onOpenBrowser={() => {
-                setProgressPanelOpen(false);
+                // The two panels are independent: opening the side panel puts
+                // the docked progress card away (the state transition does it),
+                // and the progress control keeps working as a dropdown.
                 dispatchWorkspacePanel({ type: "open-panel" });
               }}
               onToggleProgress={() => {
@@ -1374,6 +1395,8 @@ export function WebuiClientFoundationApp(
                 workspaceDir={selectedSession?.workspaceDir} workspaceFileUrl={workspacePort.workspaceFileUrl}
                 terminal={terminalOwner} onClose={closeWorkspacePanel}
                 onManageMiniApps={manageMiniApps}
+                subagents={progressSubagents}
+                onOpenSubagentSession={(id) => { selectSession(id); dispatchShellSurface({ type: "show-conversation" }); }}
                 onOpenDesignSession={(id) => { selectSession(id); dispatchShellSurface({ type: "show-conversation" }); }}
                 onMiniAppMountTarget={setMiniAppMountTarget}
                 onMiniAppToolbarTarget={setMiniAppToolbarTarget}

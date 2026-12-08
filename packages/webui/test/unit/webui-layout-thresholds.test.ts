@@ -179,10 +179,12 @@ describe("the rail's drawer threshold", () => {
 describe("the progress panel keeps the form it always had", () => {
   it("is still a card floating over the conversation's right edge", () => {
     // The progress panel is not part of the threshold contract. It is a card
-    // that floats over the conversation and is anchored to the window, so its
-    // width is the window's business — the same rule the viewport-anchored
-    // overlays follow.
-    expect(workspaceProgressCss).toContain("position: fixed");
+    // that floats over the conversation and is anchored to the conversation
+    // column, so its width is the window's business — the same rule the
+    // viewport-anchored overlays follow. Anchoring to the column rather than
+    // to the window is what lets the card sit beside an open side panel
+    // instead of on top of it.
+    expect(workspaceProgressCss).toContain("position: absolute");
     expect(workspaceProgressCss).toContain("top: 72px");
     expect(workspaceProgressCss).toContain("right: 12px");
     expect(workspaceProgressCss).toContain("border-radius: 16px");

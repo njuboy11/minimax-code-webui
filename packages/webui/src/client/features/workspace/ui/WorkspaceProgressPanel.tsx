@@ -366,6 +366,16 @@ export function WebuiEnvironmentPanel({ workspaceDir, isDefaultWorkspace = false
 
 interface WebuiProgressOverviewPanelProps {
   readonly open?: boolean;
+  /**
+   * Draw the card as a dropdown over the conversation rather than as the
+   * docked card the conversation keeps a gutter for.
+   *
+   * The side panel takes the right-hand space when it is open, so a card
+   * anchored to that edge would land on top of it. Floating is what lets the
+   * two panels be open at once: the card drops from the header's own control
+   * and covers neither the panel nor the conversation's own gutter.
+   */
+  readonly floating?: boolean;
   /** The conversation on screen; the deliverables section reads this Session's deliveries. */
   readonly sessionId?: string;
   readonly workspaceDir?: string;
@@ -389,8 +399,8 @@ interface WebuiProgressOverviewPanelProps {
   readonly onOpenTerminal?: () => void;
 }
 
-export function WebuiProgressOverviewPanel({ open = false, sessionId, workspaceDir, isDefaultWorkspace = false, workspaceEnvironment, environmentLoading = false, todos, subagents = [], showProgress = true, environmentCollapsed = false, progressCollapsed = false, subagentsCollapsed = false, artifactsCollapsed = false, onToggleEnvironment, onToggleProgress, onToggleSubagents, onToggleArtifacts, onMemberClick, onArtifactClick, onOpenChanges, onOpenTerminal }: WebuiProgressOverviewPanelProps): ReactElement | null {
-  return <WebuiPage as="div" kind="panel" present={open} motion={{ kind: "panel", state: "enter", direction: "right" }} className="webui-progress-panel-motion">
+export function WebuiProgressOverviewPanel({ open = false, floating = false, sessionId, workspaceDir, isDefaultWorkspace = false, workspaceEnvironment, environmentLoading = false, todos, subagents = [], showProgress = true, environmentCollapsed = false, progressCollapsed = false, subagentsCollapsed = false, artifactsCollapsed = false, onToggleEnvironment, onToggleProgress, onToggleSubagents, onToggleArtifacts, onMemberClick, onArtifactClick, onOpenChanges, onOpenTerminal }: WebuiProgressOverviewPanelProps): ReactElement | null {
+  return <WebuiPage as="div" kind="panel" present={open} motion={{ kind: "panel", state: "enter", direction: "right" }} className={floating ? "webui-progress-panel-motion is-floating" : "webui-progress-panel-motion"} data-webui-progress-floating={floating ? "true" : undefined}>
     <aside className="webui-progress-overview-panel" data-testid="progress-overview-panel" aria-label="环境信息与进度">
       <div className="webui-progress-overview-card" data-testid="progress-overview-card">
         <div className="webui-progress-overview-main">

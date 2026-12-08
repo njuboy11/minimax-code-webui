@@ -89,6 +89,20 @@ export type WebuiWorkspaceTabContent =
       readonly sessionId: string;
     }
   | {
+      readonly kind: "subagent";
+      /**
+       * The Subagent's own session — the conversation the panel reads beside
+       * the parent, rather than the session the shell navigates to.
+       *
+       * It carries the row's own words (the agent and the title) so the tab can
+       * be labelled before the child's session answers; what the child did is
+       * read by the view, which is the only place that knows how.
+       */
+      readonly sessionId: string;
+      readonly agentName?: string;
+      readonly title?: string;
+    }
+  | {
       readonly kind: "web";
       /**
        * The target the web tab is bound to.
@@ -191,6 +205,8 @@ export function webuiWorkspaceTabContentKey(content: WebuiWorkspaceTabContent): 
       return `miniapp:${content.sessionId}:${content.pluginId}`;
     case "miniapp-picker":
       return `miniapp-picker:${content.sessionId}`;
+    case "subagent":
+      return `subagent:${content.sessionId}`;
     case "launcher":
       return "launcher";
     default:
@@ -239,6 +255,13 @@ export const WEBUI_WORKSPACE_TAB_KINDS: Readonly<
    * choice opens this.
    */
   miniapp: { label: "应用", tile: null },
+  /**
+   * A Subagent's own conversation.
+   *
+   * It has no tile of its own: a Subagent is opened from the progress panel's
+   * Subagents section, which is the only place that knows one exists.
+   */
+  subagent: { label: "Subagent", tile: null },
   /**
    * The Mini App tool page.
    *
@@ -299,6 +322,10 @@ export function webuiWorkspaceTabLabel(tab: WorkspacePanelTab): string {
   // showing two plugins are still two tabs, and the plugin id is what tells them
   // apart without the panel learning any Mini App state.
   if (content.kind === "miniapp") return content.pluginId;
+  // A Subagent tab is named by the row that opened it: the title the Agent gave
+  // the child, or the agent's own name when it has none.
+  if (content.kind === "subagent")
+    return content.title?.trim() || content.agentName?.trim() || WEBUI_WORKSPACE_TAB_KINDS.subagent.label;
   return WEBUI_WORKSPACE_TAB_KINDS[content.kind].label;
 }
 
@@ -353,13 +380,24 @@ export function reduceWorkspacePanelSessionState(
 ): WorkspacePanelSessionStates {
   const current = getWorkspacePanelSessionState(states, sessionId);
   const workspacePanel = reduceWorkspacePanelState(current.workspacePanel, command);
-  const progressPanelOpen = workspacePanel.open ? false : current.progressPanelOpen;
+  /**
+   * Opening the panel puts the progress card away, and only that.
+   *
+   * The card is a docked column's worth of gutter, and the panel the person
+   * just asked for takes that space; a card that stayed would float over the
+   * panel they opened. It is not *closed*, though: while the panel is open the
+   * progress control still works, and the card comes back as a dropdown over
+   * the conversation (`setWorkspaceSessionProgressPanelOpen` no longer refuses
+   * it). A panel that is already open leaves the progress state alone.
+   */
+  const progressPanelOpen = workspacePanel.open && !current.workspacePanel.open
+    ? false
+    : current.progressPanelOpen;
   if (states.has(sessionId) && workspacePanel === current.workspacePanel && progressPanelOpen === current.progressPanelOpen) return states;
   const next: WorkspacePanelSessionState = {
     workspacePanel,
-    // The two right-side panels occupy the same surface. Keep this invariant
-    // in the state transition so session changes and batched React updates
-    // cannot briefly render both panels together.
+    // Both flags travel in one transition, so a session change or a batched
+    // React update cannot briefly draw the card in the panel's space.
     progressPanelOpen,
   };
   const updated = new Map(states);
@@ -373,7 +411,11 @@ export function setWorkspaceSessionProgressPanelOpen(
   open: boolean,
 ): WorkspacePanelSessionStates {
   const current = getWorkspacePanelSessionState(states, sessionId);
-  const progressPanelOpen = open && !current.workspacePanel.open;
+  // The two panels are independent surfaces: the panel being open no longer
+  // refuses the progress card. It is drawn as a dropdown over the conversation
+  // in that case (the shell decides the form), so it neither displaces the
+  // panel nor steals the conversation's gutter.
+  const progressPanelOpen = open;
   if (current.progressPanelOpen === progressPanelOpen && states.has(sessionId)) return states;
   const updated = new Map(states);
   updated.set(sessionId, { ...current, progressPanelOpen });
@@ -572,6 +614,24 @@ export function reduceWorkspacePanelState(state: WorkspacePanelState, command: W
       const existing = tabShowing(
         state,
         (candidate) => candidate.kind === "review" && candidate.source === "turn",
+      );
+      if (existing) return activate(state, { ...existing, content });
+      return openNewTab(state, content);
+    }
+    case "open-subagent": {
+      const content: WebuiWorkspaceTabContent = {
+        kind: "subagent",
+        sessionId: command.sessionId,
+        ...(command.agentName ? { agentName: command.agentName } : {}),
+        ...(command.title ? { title: command.title } : {}),
+      };
+      // One tab per Subagent: the same child opened twice is the same reading,
+      // and the tab the person already has keeps its place in the strip.
+      const existing = tabShowing(
+        state,
+        (candidate) =>
+          candidate.kind === "subagent" &&
+          candidate.sessionId === command.sessionId,
       );
       if (existing) return activate(state, { ...existing, content });
       return openNewTab(state, content);

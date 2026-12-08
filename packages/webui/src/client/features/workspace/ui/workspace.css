@@ -86,8 +86,10 @@
    *
    * The panel is a card that floats over the conversation's right edge, so the
    * conversation keeps a gutter for it and the card lands in that gutter
-   * instead of on top of the text. The card is anchored to the window rather
-   * than to the surface, so the gutter is measured against the window too.
+   * instead of on top of the text. The card is anchored to the conversation
+   * column, which owns the window's right edge while the side panel is closed —
+   * so the gutter is only reserved in that form. A floating card (the side
+   * panel is open) takes no gutter at all.
    */
   .webui-session-has-progress-panel { box-sizing: border-box; padding-right: 312px; }
 
@@ -201,6 +203,21 @@
   .webui-workspace-files-empty { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; align-items: center; justify-content: center; gap: var(--spacing_8); color: var(--text_default_tertiary); }
   .webui-workspace-files-empty strong { color: var(--text_default_secondary); font-size: var(--size_16); font-weight: var(--weight_medium); }
   .webui-workspace-files-empty p { margin: 0; font-size: var(--size_14); }
+  /* A Subagent's own conversation, read beside the Session that spawned it. It
+     is a reading surface, so it keeps the transcript's own message styles and
+     drops the message action rows: forking, rewinding and editing a child's
+     messages from a side panel is not something this view offers. */
+  .webui-workspace-subagent-tab { display: flex; min-width: 0; min-height: 0; flex: 1 1 auto; flex-direction: column; overflow: hidden; }
+  .webui-subagent-view { display: flex; min-width: 0; min-height: 0; flex: 1 1 auto; flex-direction: column; overflow: hidden; }
+  .webui-subagent-view-header { display: flex; flex: 0 0 auto; align-items: center; gap: var(--spacing_8); border-bottom: 1px solid var(--border_default); padding: var(--spacing_8) var(--spacing_12); }
+  .webui-subagent-view-heading { display: flex; min-width: 0; flex: 1 1 auto; flex-direction: column; gap: 2px; }
+  .webui-subagent-view-title { overflow: hidden; color: var(--text_default_primary); font-size: var(--size_14); font-weight: var(--weight_medium); text-overflow: ellipsis; white-space: nowrap; }
+  .webui-subagent-view-facts { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--spacing_8); color: var(--text_default_tertiary); font-size: var(--size_12); }
+  .webui-subagent-view-status--running { color: var(--text_default_secondary); }
+  .webui-subagent-view-status--error { color: var(--text_label_danger_secondary_default); }
+  .webui-subagent-view-body { display: flex; min-width: 0; min-height: 0; flex: 1 1 auto; flex-direction: column; overflow-y: auto; overflow-x: hidden; padding: var(--spacing_12); }
+  .webui-subagent-view-body .webui-message-actions { display: none; }
+  .webui-subagent-view-status, .webui-subagent-view-empty { padding: var(--spacing_8); color: var(--text_default_tertiary); font-size: var(--size_12); }
   .webui-workspace-file-document { min-width: 0; min-height: 0; flex: 1 1 auto; overflow: auto; }
   .webui-workspace-file-document > p { margin: var(--spacing_16); color: var(--text_default_tertiary); }
   .webui-workspace-file-document > .webui-markdown { max-width: 960px; margin: 0 auto; padding: 32px clamp(24px, 7vw, 64px); }

@@ -33,7 +33,7 @@ import {
   type FormEvent,
   type ReactElement,
 } from "react";
-import { IconPlus } from "@tabler/icons-react";
+import { IconPlus, IconRobot } from "@tabler/icons-react";
 
 import {
   type WebuiBrowserTargetId,
@@ -219,6 +219,9 @@ function workspaceTabGlyph(item: WorkspacePanelTab): ReactElement {
   }
   if (item.content.kind === "miniapp" || item.content.kind === "miniapp-picker") {
     return <WebuiIconSites className="webui-workspace-tab-file-icon" />;
+  }
+  if (item.content.kind === "subagent") {
+    return <IconRobot className="webui-workspace-tab-file-icon" stroke={1.6} aria-hidden="true" />;
   }
   if (item.content.kind !== "file-preview") {
     return <WebuiIconFile className="webui-workspace-tab-file-icon" />;

@@ -55,7 +55,7 @@ describe("right workspace panel navigation", () => {
     });
   });
 
-  it("never opens progress over an open workspace and forgets session state on reload", () => {
+  it("puts the docked progress card away when the panel opens, and still lets it come back", () => {
     let states: WorkspacePanelSessionStates = new Map();
     states = reduceWorkspacePanelSessionState(states, "session-a", {
       type: "open-primary-view",
@@ -63,15 +63,89 @@ describe("right workspace panel navigation", () => {
       sessionId: "session-a",
       workspaceDir: "/repo-a",
     });
-    states = setWorkspaceSessionProgressPanelOpen(states, "session-a", true);
+    // Opening the panel takes the right-hand space, so the docked card goes.
     expect(getWorkspacePanelSessionState(states, "session-a")).toMatchObject({
       workspacePanel: { open: true },
       progressPanelOpen: false,
+    });
+    // The two panels are independent: while the panel is open the progress
+    // control still answers, and the card comes back as a dropdown over the
+    // conversation rather than being refused.
+    states = setWorkspaceSessionProgressPanelOpen(states, "session-a", true);
+    expect(getWorkspacePanelSessionState(states, "session-a")).toMatchObject({
+      workspacePanel: { open: true },
+      progressPanelOpen: true,
+    });
+    // A command that leaves the panel open must not put the card away again.
+    states = reduceWorkspacePanelSessionState(states, "session-a", { type: "open-new-tab" });
+    expect(getWorkspacePanelSessionState(states, "session-a")).toMatchObject({
+      workspacePanel: { open: true },
+      progressPanelOpen: true,
+    });
+    // Closing the panel leaves the card as the person left it.
+    states = reduceWorkspacePanelSessionState(states, "session-a", { type: "close-panel" });
+    expect(getWorkspacePanelSessionState(states, "session-a")).toMatchObject({
+      workspacePanel: { open: false },
+      progressPanelOpen: true,
     });
 
     const afterReload = new Map();
     expect(getWorkspacePanelSessionState(afterReload, "session-a")).toBe(initialWorkspacePanelSessionState);
     expect(initialWorkspacePanelState.open).toBe(false);
+  });
+
+  it("opens a Subagent beside the conversation, one tab per child", () => {
+    let state = reduceWorkspacePanelState(initialWorkspacePanelState, {
+      type: "open-subagent",
+      sessionId: "child-1",
+      agentName: "explore",
+      title: "查链路",
+    });
+    expect(state.open).toBe(true);
+    const firstTabId = state.activeTabId;
+    const tab = state.tabs.find((candidate) => candidate.id === firstTabId);
+    expect(tab?.content).toEqual({
+      kind: "subagent",
+      sessionId: "child-1",
+      agentName: "explore",
+      title: "查链路",
+    });
+    expect(webuiWorkspaceTabLabel(tab!)).toBe("查链路");
+    expect(webuiWorkspaceTabContentKey(tab!.content)).toBe("subagent:child-1");
+
+    // The same child opened again is the same reading: one tab, activated.
+    state = reduceWorkspacePanelState(state, {
+      type: "open-subagent",
+      sessionId: "child-1",
+      agentName: "explore",
+      title: "查链路（改）",
+    });
+    expect(state.tabs).toHaveLength(1);
+    expect(state.activeTabId).toBe(firstTabId);
+    expect(state.tabs[0]?.content).toMatchObject({ title: "查链路（改）" });
+
+    // Another child is another tab.
+    state = reduceWorkspacePanelState(state, { type: "open-subagent", sessionId: "child-2" });
+    expect(state.tabs).toHaveLength(2);
+    expect(state.activeTabId).not.toBe(firstTabId);
+    const secondTab = state.tabs.find((candidate) => candidate.id === state.activeTabId);
+    // No title and no agent: the registry's own word is what the tab shows.
+    expect(webuiWorkspaceTabLabel(secondTab!)).toBe("Subagent");
+  });
+
+  it("keeps the conversation when a Subagent is opened", () => {
+    // The shell's own choice is the panel command; selecting the child's
+    // session instead would replace the surface the person is reading. What
+    // is asserted here is that the command carries nothing but the child.
+    const states = reduceWorkspacePanelSessionState(new Map(), "session-a", {
+      type: "open-subagent",
+      sessionId: "child-1",
+      agentName: "explore",
+    });
+    const state = getWorkspacePanelSessionState(states, "session-a");
+    expect(state.workspacePanel.open).toBe(true);
+    expect(state.workspacePanel.tabs).toHaveLength(1);
+    expect(state.progressPanelOpen).toBe(false);
   });
 
   it("does not create a new session state when the review snapshot is unchanged", () => {
@@ -434,13 +508,16 @@ describe("the panel owner holds the panel state per session", () => {
     expect(owner.stateFor("")).toEqual(initialWorkspacePanelSessionState);
   });
 
-  it("keeps the two right-side panels from being open together", () => {
+  it("keeps the two right-side panels independent", () => {
     const owner = createWebuiWorkspacePanelOwner();
     owner.dispatch("A", { type: "open-tab", kind: "files", workspaceDir: "/w" });
-    owner.setProgressPanelOpen("A", true);
-    // Opening the progress panel while the workspace panel is open is refused, the
-    // same invariant the reducer keeps.
+    // Opening the panel puts the docked card away…
     expect(owner.stateFor("A").progressPanelOpen).toBe(false);
+    // …and the progress control still answers while the panel is open: the
+    // card comes back as a dropdown over the conversation.
+    owner.setProgressPanelOpen("A", true);
+    expect(owner.stateFor("A").progressPanelOpen).toBe(true);
+    expect(owner.stateFor("A").workspacePanel.open).toBe(true);
     owner.dispatch("A", { type: "close-panel" });
     owner.setProgressPanelOpen("A", true);
     expect(owner.stateFor("A").progressPanelOpen).toBe(true);
