@@ -760,4 +760,42 @@
     background: #fff;
   }
 
+  /* The composer footer: the session's speed and spend, under the card.
+   *
+   * A direct child of the composer region, so the overlay's own width rule
+   * (`> *`) already gives it the card's width — this only lays the two groups
+   * out and puts them in the colour the toolbar's quiet text uses. */
+  .webui-composer-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 16px;
+    padding: 3px 12px 0;
+    font-size: 12px;
+    line-height: 14px;
+    color: var(--text_default_tertiary);
+  }
+
+  /* The overlay's own bottom padding (16px, above) was sized for a column the
+   * card ended. With the footer under the card that room is spent twice, which
+   * is what left the input box sitting 38px off the bottom of the window, so
+   * it drops to 6px while the footer is there. It stays 16px when it is not,
+   * because the footer renders nothing at all until the session has a turn —
+   * this is keyed on the footer's presence rather than on the overlay. */
+  .webui-session-layout
+    .webui-session-composer-overlay:has(> .webui-composer-metrics) {
+    padding-bottom: 6px;
+  }
+
+  .webui-composer-metrics-group {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .webui-composer-metrics-icon {
+    color: var(--text_default_tertiary);
+  }
+
 }

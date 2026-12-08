@@ -25,6 +25,7 @@ import {
   type WebuiComposerMentionChoice,
 } from "./ComposerEditorStaging.js";
 import { WebuiComposerMenus } from "./ComposerMenus.js";
+import { SessionComposerMetrics } from "./ComposerMetricsFooter.js";
 import {
   WebuiComposerModePills,
   WebuiComposerSubmitButton,
@@ -1299,6 +1300,9 @@ export function WebuiComposer({
         </form>
         ) : null}
         </WebuiComposerGoalPanel>
+        {/* The session's speed and spend, under the card — a direct child of the
+         * composer region, so it takes the same width the card does. */}
+        <SessionComposerMetrics sessionId={sessionId} />
       </div>
     </section>
   );

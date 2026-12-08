@@ -4,7 +4,7 @@ import type { ReactElement } from "react";
 import {
   IconAlertTriangle, IconApps, IconArchive, IconArrowUp, IconBell, IconBug, IconCirclePlus,
   IconCalendarEvent, IconCaretRightFilled, IconChartBar, IconCheck, IconChevronDown, IconChevronLeft,
-  IconChevronRight, IconClipboard, IconCode, IconCopy, IconDeviceMobile, IconDots,
+  IconChevronRight, IconClipboard, IconCode, IconCopy, IconDatabase, IconDeviceMobile, IconDots,
   IconDownload, IconEdit, IconFile, IconFileCode, IconFileImport, IconFolder, IconFolderPlus,
   IconBrandGolang, IconBrandPython, IconBrandSvelte, IconCoffee,
   IconFileTypeBmp, IconFileTypeCss, IconFileTypeCsv, IconFileTypeDoc, IconFileTypeDocx,
@@ -12,7 +12,7 @@ import {
   IconFileTypePhp, IconFileTypePng, IconFileTypePpt, IconFileTypeRs, IconFileTypeSql,
   IconFileTypeSvg, IconFileTypeTs, IconFileTypeTsx, IconFileTypeTxt, IconFileTypeVue,
   IconFileTypeXls, IconFileTypeXml, IconFileTypeZip, IconJson, IconMarkdown, IconPhoto,
-  IconGitBranch, IconGitCompare, IconGitFork, IconHierarchy, IconHome, IconInfoCircle, IconLayoutDashboard, IconMaximize,
+  IconGitBranch, IconGauge, IconGitCompare, IconGitFork, IconHierarchy, IconHome, IconInfoCircle, IconLayoutDashboard, IconMaximize,
   IconLayoutSidebar, IconMapPin, IconMessage, IconMessageCircle, IconMessageQuestion, IconMessages,
   IconMinimize, IconPaperclip, IconPin, IconPinFilled, IconPuzzle, IconRefresh, IconSearch,
   IconShieldCheck, IconShieldLock, IconShieldX, IconSparkles,
@@ -163,6 +163,10 @@ export function WebuiIconCommandCompact({ className }: WebuiIconProps): ReactEle
 export function WebuiIconCommandHelp({ className }: WebuiIconProps): ReactElement { return glyph(IconMessageQuestion, className); }
 export function WebuiIconCommandStatus({ className }: WebuiIconProps): ReactElement { return glyph(IconInfoCircle, className); }
 export function WebuiIconCommandUsage({ className }: WebuiIconProps): ReactElement { return glyph(IconChartBar, className); }
+/** The composer footer's speed readout: a gauge beside `TTFT` / `token/s`. */
+export function WebuiIconMetricsSpeed({ className }: WebuiIconProps): ReactElement { return glyph(IconGauge, className, 14); }
+/** The composer footer's spend readout: a database beside the session's tokens. */
+export function WebuiIconMetricsTokens({ className }: WebuiIconProps): ReactElement { return glyph(IconDatabase, className, 14); }
 export function WebuiIconCommandGoal({ className }: WebuiIconProps): ReactElement { return glyph(IconTarget, className); }
 export function WebuiIconCommandPlan({ className }: WebuiIconProps): ReactElement { return glyph(IconCalendarEvent, className); }
 export function WebuiIconSkillAskMatt({ className }: WebuiIconProps): ReactElement { return glyph(IconMessageQuestion, className); }
