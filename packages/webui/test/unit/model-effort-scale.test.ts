@@ -30,10 +30,10 @@ describe("effort scale — the stops a model offers", () => {
       "high",
     ]);
     expect(scale.stops.map((stop) => stop.label)).toEqual([
-      "默认",
-      "低",
-      "中",
-      "高",
+      "default",
+      "low",
+      "medium",
+      "high",
     ]);
     expect(scale.disabled).toBe(false);
   });
@@ -44,7 +44,7 @@ describe("effort scale — the stops a model offers", () => {
     const scale = effortScaleFor(entry({ effortOptions: ["off", "on"] }));
 
     expect(scale.stops.map((stop) => stop.value)).toEqual(["off", "on"]);
-    expect(scale.stops.map((stop) => stop.label)).toEqual(["关闭", "开启"]);
+    expect(scale.stops.map((stop) => stop.label)).toEqual(["off", "on"]);
     expect(isBinaryEffort(entry({ effortOptions: ["off", "on"] }))).toBe(true);
   });
 
@@ -200,5 +200,25 @@ describe("effort scale — the position on the rail", () => {
   it("rests a single stop in the middle", () => {
     // A rail with one position is a position, not a range.
     expect(effortStopRatio(0, 1)).toBe(0.5);
+  });
+
+  it("reads `default` at the left end and `max` at the right end, whatever order the catalog sent", () => {
+    // The user-visible failure this pins: the same model rendered `default` on
+    // the far right on one host and on the far left on the next, because the
+    // catalog's array order is not a contract.
+    const scale = effortScaleFor(
+      entry({ effortOptions: ["low", "medium", "high", "xhigh", "max", "default"] }),
+    );
+
+    expect(scale.stops.map((stop) => stop.value)).toEqual([
+      "default",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
+    expect(scale.stops[0]?.label).toBe("default");
+    expect(scale.stops.at(-1)?.label).toBe("max");
   });
 });

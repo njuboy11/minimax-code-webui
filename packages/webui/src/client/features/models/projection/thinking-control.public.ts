@@ -15,8 +15,7 @@
  * so the answer lives here once and every surface reads it from here.
  *
  * The panel that shows the scale is the models feature's own; the composer's
- * chip names the level beside the model name, and names it in the interface's
- * language rather than the wire's.
+ * chip names the level beside the model name, in the wire's own words.
  */
 
 import type {
@@ -49,28 +48,21 @@ export function thinkingControlShape(
 }
 
 /**
- * The Chinese label for one wire level.
+ * The label one level is shown with: the wire's own name.
  *
- * The wire speaks English (`low`, `medium`, `high`) and the interface speaks
- * Chinese, so the translation lives here rather than in the runtime: the
- * runtime's levels are its own, and a client that printed them raw would put
- * `high` next to 「模型」. A level this table does not know is shown as it
- * arrived — a name we cannot translate is still better than a wrong one.
+ * Every level is shown in the wire's English (`default`, `low`, `xhigh`, `max`),
+ * so one scale reads as one language from end to end. The translation table
+ * this used to carry produced a mixed scale — 低 / 中 / 高 / **xhigh** / 最高 —
+ * where the only level it had no word for was also the only one in English, and
+ * a control that is half translated is harder to read than one that is not
+ * translated at all.
+ *
+ * It stays a function so the labels still have exactly one source: a level this
+ * does not know is shown as it arrived, and nothing here can invent a name for
+ * one.
  */
-const EFFORT_LABELS: Readonly<Record<string, string>> = {
-  default: "默认",
-  off: "关闭",
-  on: "开启",
-  minimal: "极简",
-  low: "低",
-  medium: "中",
-  high: "高",
-  max: "最高",
-};
-
-/** The label one level is shown with. */
 export function effortLabel(value: string): string {
-  return EFFORT_LABELS[value] ?? value;
+  return value;
 }
 
 /**
@@ -96,6 +88,43 @@ export function chipLevelLabel(
 }
 
 /**
+ * The scale's own order, from the engine's choice to the strongest level.
+ *
+ * The runtime sends `effortOptions` in whatever order its catalog lists them —
+ * the same model can arrive as `low…max, default` on one host and
+ * `default, low…max` on another — and a control that renders the array as it
+ * arrived puts 「默认」 at the far right on one machine and at the far left on
+ * the next. A scale is a POSITION, so the order is read here rather than
+ * trusted: `default` on the left, `max` on the right, every time.
+ *
+ * A level this table does not know is not dropped and not guessed at: it keeps
+ * the order it arrived in and sits after the levels we can place.
+ */
+const EFFORT_SCALE_ORDER: readonly string[] = [
+  "default",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+];
+
+/**
+ * The options in the order a control renders them.
+ *
+ * A two-state list (`off` / `on`, in either order) is not a scale and is left
+ * exactly as it is — `thinkingControlShape` reads it as a switch, and a switch
+ * has no depth to sort.
+ */
+function orderEffortOptions(options: readonly string[]): readonly string[] {
+  if (options.includes("off") && options.includes("on")) return options;
+  const known = EFFORT_SCALE_ORDER.filter((value) => options.includes(value));
+  const rest = options.filter((value) => !EFFORT_SCALE_ORDER.includes(value));
+  return [...known, ...rest];
+}
+
+/**
  * The thinking options a model offers, in the order a control renders them.
  *
  * `effortOptions` is the runtime's explicit list when it fills one. Otherwise a
@@ -105,6 +134,9 @@ export function chipLevelLabel(
  * exists, which keeps the control from depending on the variant list arriving
  * intact.
  *
+ * The list is ordered by {@link EFFORT_SCALE_ORDER}, so the same model renders
+ * the same way whichever order its catalog happened to send.
+ *
  * It lives here rather than beside the picker because the option list is what
  * `variantForEffort` and `thinkingDraftPatch` are defined against.
  */
@@ -113,7 +145,10 @@ export function resolveEffortOptions(
 ): readonly string[] {
   const explicit = model.effortOptions ?? [];
   if (explicit.length > 0) {
-    return explicit.includes("default") ? explicit : ["default", ...explicit];
+    const withDefault = explicit.includes("default")
+      ? explicit
+      : ["default", ...explicit];
+    return orderEffortOptions(withDefault);
   }
   // The runtime reports switchable thinking via `thinkingConfig.mode` +
   // `supportedVariants`. Treat any model that supports both an empty and a

@@ -44,16 +44,16 @@ describe("thinking control — which shape renders", () => {
 });
 
 describe("thinking control — the level the model chip names", () => {
-  it("names the level for a depth scale, in the interface's language", () => {
-    // The chip is Chinese, so the word on it is Chinese: a chip that says
-    // "high" next to 「模型」 is two languages in one control.
-    expect(chipLevelLabel(DEPTH, "high")).toBe("高");
-    expect(chipLevelLabel(DEPTH, "low")).toBe("低");
-    expect(chipLevelLabel(DEPTH, "medium")).toBe("中");
+  it("names the level for a depth scale, in the wire's own words", () => {
+    // The chip carries the level beside the model name, so the word on it is
+    // the word the scale shows: one language across the whole control.
+    expect(chipLevelLabel(DEPTH, "high")).toBe("high");
+    expect(chipLevelLabel(DEPTH, "low")).toBe("low");
+    expect(chipLevelLabel(DEPTH, "medium")).toBe("medium");
     // A level that is genuinely on offer. The real depth models name theirs
     // `max`, which is also the case that catches an implementation reading a
     // label off the record without checking it against the list.
-    expect(chipLevelLabel(["default", "max"], "max")).toBe("最高");
+    expect(chipLevelLabel(["default", "max"], "max")).toBe("max");
   });
 
   it("names NOTHING for a binary model", () => {
@@ -67,27 +67,29 @@ describe("thinking control — the level the model chip names", () => {
   it("echoes the default for an absent or stale depth record", () => {
     // The model panel puts the thumb at the engine-controlled default when no
     // valid level is recorded, so the bottom chip must name that same state.
-    expect(chipLevelLabel(DEPTH, "")).toBe("默认");
-    expect(chipLevelLabel(DEPTH, undefined)).toBe("默认");
-    expect(chipLevelLabel(DEPTH, "turbo")).toBe("默认");
+    expect(chipLevelLabel(DEPTH, "")).toBe("default");
+    expect(chipLevelLabel(DEPTH, undefined)).toBe("default");
+    expect(chipLevelLabel(DEPTH, "turbo")).toBe("default");
   });
 });
 
 describe("thinking control — the level's label", () => {
-  it("translates the levels the wire carries", () => {
-    expect(effortLabel("default")).toBe("默认");
-    expect(effortLabel("off")).toBe("关闭");
-    expect(effortLabel("on")).toBe("开启");
-    expect(effortLabel("minimal")).toBe("极简");
-    expect(effortLabel("low")).toBe("低");
-    expect(effortLabel("medium")).toBe("中");
-    expect(effortLabel("high")).toBe("高");
-    expect(effortLabel("max")).toBe("最高");
+  it("shows every level as the wire names it", () => {
+    // One language end to end: a translated scale with one untranslatable
+    // level in the middle (低/中/高/xhigh/最高) reads worse than none.
+    expect(effortLabel("default")).toBe("default");
+    expect(effortLabel("off")).toBe("off");
+    expect(effortLabel("on")).toBe("on");
+    expect(effortLabel("minimal")).toBe("minimal");
+    expect(effortLabel("low")).toBe("low");
+    expect(effortLabel("medium")).toBe("medium");
+    expect(effortLabel("high")).toBe("high");
+    expect(effortLabel("xhigh")).toBe("xhigh");
+    expect(effortLabel("max")).toBe("max");
   });
 
-  it("shows a level it cannot translate as it arrived", () => {
-    // A name we cannot translate is still better than a wrong one: the runtime's
-    // levels are its own, and inventing a Chinese word for one would be a
+  it("shows a level it has never heard of as it arrived", () => {
+    // The runtime's levels are its own; inventing a word for one would be a
     // claim the interface cannot back.
     expect(effortLabel("turbo")).toBe("turbo");
   });

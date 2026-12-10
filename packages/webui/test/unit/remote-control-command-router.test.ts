@@ -301,7 +301,11 @@ interface Harness {
 
 function harness(
   overrides: Record<string, unknown> = {},
-  options: { readonly permissionSucceeds?: boolean; readonly browserPort?: import("../../src/runtime/remote-control/command-router.js").RemoteControlLocalRuntimeInvokeOptions["browserPort"] } = {},
+  options: {
+    readonly permissionSucceeds?: boolean;
+    readonly browserPort?: import("../../src/runtime/remote-control/command-router.js").RemoteControlLocalRuntimeInvokeOptions["browserPort"];
+    readonly now?: () => number;
+  } = {},
 ): Harness {
   const cliService = cliServiceStub(overrides, options);
   const logs: string[] = [];
@@ -317,6 +321,7 @@ function harness(
       logger,
       agentName: "main",
       ...(options.browserPort ? { browserPort: options.browserPort } : {}),
+      ...(options.now ? { now: options.now } : {}),
     }),
     calls: cliService.calls,
     logs,
@@ -707,6 +712,38 @@ describe("本地运行时入口", () => {
     expect(calls[0]).toEqual({ method: "listModels", args: {} });
   });
 
+  it("手机读模型列表不带会话时，按这条链正在看的会话回答", async () => {
+    // 手机读列表不带 session_id、写选择带 session_id。只按全局默认回答时，主机侧改的
+    // 会话模型/档位在手机上永远看不到——这正是「WebUI 改的传不到手机」。
+    const { invoke, calls } = harness();
+
+    await invoke(request("GET", "/session/s-1"));
+    const response = await invoke(request("GET", "/models/list"));
+
+    expect(response.status).toBe(200);
+    expect(calls.at(-1)).toEqual({ method: "listModels", args: { sessionId: "s-1" } });
+  });
+
+  it("列表请求自带会话时以它为准", async () => {
+    const { invoke, calls } = harness();
+
+    await invoke(request("GET", "/session/s-1"));
+    await invoke(request("GET", "/models/list?session_id=s-2"));
+
+    expect(calls.at(-1)).toEqual({ method: "listModels", args: { sessionId: "s-2" } });
+  });
+
+  it("这条链最近没有会话时仍回全局默认", async () => {
+    let clock = 1_000;
+    const { invoke, calls } = harness({}, { now: () => clock });
+
+    await invoke(request("GET", "/session/s-1"));
+    clock += 31_000; // 超出新鲜度窗口：手机已离开会话页，回首页按默认模型走。
+    await invoke(request("GET", "/models/list"));
+
+    expect(calls.at(-1)).toEqual({ method: "listModels", args: {} });
+  });
+
   it("选模型时把成功与否如实回给桥", async () => {
     const { invoke, calls } = harness();
 
@@ -734,6 +771,50 @@ describe("本地运行时入口", () => {
     expect(response.status).toBe(400);
     const body = await json(response);
     expect(body.key).toBe("INVALID_ARGUMENT");
+  });
+
+  it("选模型时把思考强度一起交给运行时", async () => {
+    // The level is part of the selection: dropping it here answers 200 while
+    // leaving the session on the level it had, which is exactly the bug where
+    // a phone could change the model and never the effort.
+    const { invoke, calls } = harness();
+
+    const response = await invoke(
+      request("POST", "/models/select", {
+        session_id: "s-1",
+        provider_id: "minimax",
+        model_id: "m-1",
+        thinking: { effort: "high" },
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(calls[0]).toEqual({
+      method: "selectModel",
+      args: {
+        providerId: "minimax",
+        modelId: "m-1",
+        thinking: { effort: "high" },
+        sessionId: "s-1",
+      },
+    });
+  });
+
+  it("没带思考强度时不凭空补一个", async () => {
+    const { invoke, calls } = harness();
+
+    await invoke(
+      request("POST", "/models/select", {
+        provider_id: "minimax",
+        model_id: "m-1",
+        thinking: {},
+      }),
+    );
+
+    expect(calls[0]).toEqual({
+      method: "selectModel",
+      args: { providerId: "minimax", modelId: "m-1" },
+    });
   });
 
   it("续流时同样回 SSE", async () => {

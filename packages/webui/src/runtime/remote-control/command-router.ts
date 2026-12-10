@@ -86,6 +86,8 @@ export interface RemoteControlLocalRuntimeInvokeOptions {
    * 无显式 agent 参数时使用的默认 agent 名。
    */
   readonly agentName?: string;
+  /** 时钟，默认 `Date.now`；测试用它推进「最近会话」的新鲜度窗口。 */
+  readonly now?: () => number;
 }
 
 type RouteBody = Record<string, unknown>;
@@ -126,6 +128,44 @@ export function createRemoteControlLocalRuntimeInvoke(
   const cliService = options.cliService;
   const logger = options.logger;
   const agentName = options.agentName ?? DEFAULT_AGENT_NAME;
+  const now = options.now ?? Date.now;
+
+  /**
+   * 这条 RC 链「正在看的会话」。
+   *
+   * 手机读模型列表时不带会话（实测 `cmd.model.list` 的 payload 里既没有 `session_id`
+   * 也没有 `sessionId`，桥因此拼出的是不带查询串的 `/models/list`），写模型选择时却带
+   * （`cmd.model.select` 带 `session_id`）。读写作用域不一致：手机按全局默认显示，主机
+   * 侧改的却是会话的模型/档位，于是「WebUI 改的传不到手机」，而手机改的能传到 WebUI。
+   *
+   * 这里记下最近一次带会话的请求，`/models/list` 缺 `session_id` 时按它回答。窗口只取
+   * 几十秒：手机停在会话页时每秒都在轮询 `/session/{id}`，离开会话回到首页后不再有带
+   * 会话的请求，新会话仍按默认模型走。
+   */
+  const SESSION_SCOPE_TTL_MS = 30_000;
+  let lastSessionScope: { readonly id: string; readonly atMs: number } | undefined;
+
+  const noteSessionScope = (ctx: RouteContext): void => {
+    const fromPath = /^\/session\/([^/]+)(?:\/|$)/.exec(ctx.path)?.[1];
+    let pathSessionId: string | undefined;
+    if (fromPath !== undefined && fromPath !== "search") {
+      try {
+        pathSessionId = decodeURIComponent(fromPath);
+      } catch {
+        pathSessionId = undefined;
+      }
+    }
+    const id =
+      pathSessionId ??
+      readString(ctx.url.searchParams.get("session_id")) ??
+      readString(ctx.body.session_id ?? ctx.body.sessionId);
+    if (id) lastSessionScope = { id, atMs: now() };
+  };
+
+  const recentSessionScope = (): string | undefined =>
+    lastSessionScope !== undefined && now() - lastSessionScope.atMs <= SESSION_SCOPE_TTL_MS
+      ? lastSessionScope.id
+      : undefined;
 
   /** `GET /agent/{agent}/session/tree` —— 手机侧的会话树。 */
   const sessionTree = async (ctx: RouteContext, match: RegExpExecArray): Promise<Response> => {
@@ -538,7 +578,15 @@ export function createRemoteControlLocalRuntimeInvoke(
 
   /** `GET /models/list` —— 可选模型。 */
   const modelsList = async (ctx: RouteContext): Promise<Response> => {
-    const sessionId = readString(ctx.url.searchParams.get("session_id"));
+    const requested = readString(ctx.url.searchParams.get("session_id"));
+    // 手机读列表不带会话、写选择带会话：缺 `session_id` 时按这条链正在看的会话回答，
+    // 否则手机永远只看到全局默认，主机侧改会话的模型/档位就「传不到手机」。
+    const sessionId = requested ?? recentSessionScope();
+    if (requested === undefined && sessionId !== undefined) {
+      logger.info(
+        `[rc.router] models/list 无 session_id → 按这条链最近的会话 ${sessionId} 回答`,
+      );
+    }
     const models = await cliService.listModels(
       sessionId !== undefined ? { sessionId } : {},
     );
@@ -559,11 +607,18 @@ export function createRemoteControlLocalRuntimeInvoke(
     const variant = readString(ctx.body.variant);
     const contextLimit = readNumber(ctx.body.context_limit ?? ctx.body.contextLimit);
     const sessionId = readString(ctx.body.session_id ?? ctx.body.sessionId);
+    // The thinking level is part of the selection, not a decoration on it: a
+    // client that picked a level and got the model with the OLD one has been
+    // told a lie by a 200. The bridge forwards `thinking` in the shape the
+    // catalogue listed it (`{ effort }`), so it is read in that shape here.
+    const thinking = readRecord(ctx.body.thinking);
+    const effort = readString(thinking?.effort);
     const success = await cliService.selectModel({
       providerId,
       modelId,
       ...(variant !== undefined ? { variant } : {}),
       ...(contextLimit !== undefined ? { contextLimit } : {}),
+      ...(effort !== undefined ? { thinking: { effort } } : {}),
       ...(sessionId !== undefined ? { sessionId } : {}),
     });
     return jsonResponse(200, { success });
@@ -1278,6 +1333,7 @@ export function createRemoteControlLocalRuntimeInvoke(
         body: await readBody(request),
         headers: request.headers,
       };
+      noteSessionScope(ctx);
       const matched = path === undefined ? undefined : matchRoute(routes, method, path);
       response = matched
         ? await matched.entry.handle(ctx, matched.match)

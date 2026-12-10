@@ -113,10 +113,9 @@ describe("who answers 'is thinking on'", () => {
 });
 
 describe("what the panel calls the thinking control", () => {
-  it("names the level with the shared label, in the interface's language", () => {
-    // One label, from the one table that knows it: a level word the interface
-    // cannot translate is shown as it arrived, but a level word translated
-    // twice is two translations to disagree.
+  it("names the level with the shared label", () => {
+    // One label, from the one place that knows it: a level word named twice is
+    // two namings to disagree.
     expect(PANEL_SOURCE).toContain("effortLabel(");
     expect(PANEL_SOURCE).not.toContain("推理等级");
   });
@@ -173,5 +172,46 @@ describe("the wire DTO the runtime sends", () => {
     const declared: readonly string[] = model.supportedVariants ?? [];
     expect(declared).toEqual(["thinking", ""]);
     expect(resolveEffortOptions(model)).toEqual(["off", "on"]);
+  });
+});
+
+describe("the order a control renders the levels in", () => {
+  // The catalog's own order is not a contract: the same model arrives as
+  // `low…max, default` on one host and `default, low…max` on another, and a
+  // control that renders the array as it arrived puts `default` on the far
+  // right on one machine and on the far left on the next.
+  it("puts `default` on the left and `max` on the right, whatever order arrived", () => {
+    expect(
+      resolveEffortOptions(
+        entry({
+          effortOptions: ["low", "medium", "high", "xhigh", "max", "default"],
+        }),
+      ),
+    ).toEqual(["default", "low", "medium", "high", "xhigh", "max"]);
+  });
+
+  it("leaves an already-ascending list exactly as it is", () => {
+    expect(
+      resolveEffortOptions(
+        entry({ effortOptions: ["default", "low", "medium", "high", "max"] }),
+      ),
+    ).toEqual(["default", "low", "medium", "high", "max"]);
+  });
+
+  it("keeps a level it cannot place, in the order it arrived, after the ones it can", () => {
+    expect(
+      resolveEffortOptions(entry({ effortOptions: ["high", "weird", "low"] })),
+    ).toEqual(["default", "low", "high", "weird"]);
+  });
+
+  it("does not sort a switch: off/on is not a depth scale", () => {
+    // The pair keeps the order it arrived in — a switch has no depth to sort,
+    // and `effortScaleFor` reads its two positions out of this list.
+    expect(
+      resolveEffortOptions(entry({ effortOptions: ["default", "on", "off"] })),
+    ).toEqual(["default", "on", "off"]);
+    expect(
+      resolveEffortOptions(entry({ effortOptions: ["default", "off", "on"] })),
+    ).toEqual(["default", "off", "on"]);
   });
 });
