@@ -230,6 +230,8 @@ const SETTINGS_KEYS = [
   "setUserProfile",
   "getMemorySettings",
   "setMemorySettings",
+  "getPtcSwitch",
+  "setPtcSwitch",
   "getMiniMaxApiKeyStatus",
   "getCodexOAuthStatus",
   "getMiniMaxModelSource",

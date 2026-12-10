@@ -66,9 +66,11 @@ import { describeError } from './turn-message-delivery.js';
 import { queryCollapseSteeringProjection } from '../conversation/index.js';
 import { createSessionTitlePolicy } from './session-title-policy.js';
 import { createPtcWebuiSessionPolicy } from './ptc-webui-default-policy.js';
+import { toolCallModePolicyForOwner } from './session-tool-call-mode-owner-policy.js';
 import type { PtcWebuiDefaultPort } from './ptc-webui-default-policy.js';
 import { createPtcWebuiResolver } from './ptc-webui-default-resolver.js';
-import { createPtcWebuiDefaultState } from './ptc-webui-default-state.js';
+import { createPtcWebuiDefaultState, subjectFingerprintKey } from './ptc-webui-default-state.js';
+import type { PtcWebuiSubject } from './ptc-webui-default-resolver.js';
 
 export interface ProductionSessionComposition {
   readonly bunnyStore: LazyBunnyStoreClient;
@@ -82,6 +84,19 @@ export interface ProductionSessionComposition {
   readonly globalInstructions: GlobalInstructions;
   readonly archiveTitleModel: ReturnType<typeof createProductionRootArchiveTitleModel>;
   readonly facts: SessionSystemFactPorts;
+  /**
+   * The PTC switch surface backed by the same resolver the Session policy uses,
+   * so the Settings read and a new Session cannot report different decisions.
+   * Absent when this owner has no injected WebUI port.
+   */
+  readonly ptcWebuiDefault?: {
+    get(): Promise<{
+      mode: 'ptc' | 'native';
+      source: 'user' | 'build' | 'remote-webui';
+      explicit?: boolean;
+      remote?: string;
+    }>;
+  };
 }
 
 export interface RuntimeSessionCompositionInput {
@@ -128,25 +143,65 @@ export function createProductionSessionComposition(
   // The one decision every Session creation and post-compaction refresh reads.
   // Desktop wires this exact policy; a fork that omits it creates every Session
   // as `native`, so `run_code` and the whole PTC transcript path never appear.
-  const webuiPtc = input.ptcWebuiDefault
-    ? createPtcWebuiSessionPolicy({
-        resolver: createPtcWebuiResolver({
-          state: createPtcWebuiDefaultState(input.db, { nowMs: input.nowMs }),
-          readConfig: input.modelConfig.read,
-          ...input.ptcWebuiDefault,
-          nowMs: input.nowMs,
-          logger: input.logger,
-        }),
+  const ptcWebuiDefaultState = input.ptcWebuiDefault
+    ? createPtcWebuiDefaultState(input.db, { nowMs: input.nowMs })
+    : undefined;
+  const ptcWebuiSubject = (): PtcWebuiSubject | undefined => {
+    const port = input.ptcWebuiDefault;
+    const state = ptcWebuiDefaultState;
+    if (!port || !state) return undefined;
+    const account = port.currentAccount();
+    if (!account) return undefined;
+    const { fingerprint, key } = subjectFingerprintKey(state.readInstallSalt(), account.uid);
+    return { fingerprint, key, epoch: account.epoch };
+  };
+  const ptcWebuiResolver = input.ptcWebuiDefault
+    ? createPtcWebuiResolver({
+        state: ptcWebuiDefaultState!,
         readConfig: input.modelConfig.read,
+        subject: ptcWebuiSubject,
+        subjectsVerified: input.ptcWebuiDefault.subjectsVerified,
+        readRemoteDefault: () => {
+          const account = input.ptcWebuiDefault!.currentAccount();
+          return account
+            ? input.ptcWebuiDefault!.readRemoteDefault(account)
+            : Promise.resolve(undefined);
+        },
+        nowMs: input.nowMs,
+        appVersion: input.ptcWebuiDefault.appVersion,
+        logger: input.logger,
+      })
+    : undefined;
+  const webuiPtc = ptcWebuiResolver
+    ? createPtcWebuiSessionPolicy({
+        resolver: ptcWebuiResolver,
         logger: input.logger,
         ...(input.metrics ? { metrics: input.metrics } : {}),
       })
     : undefined;
+  const ptcWebuiDefault = ptcWebuiResolver
+    ? {
+        async get() {
+          const decision = await ptcWebuiResolver.describe();
+          // The config port's declared type is the local runtime config; the
+          // field itself is present on the parsed config every reader receives.
+          const explicit = (input.modelConfig.read() as { explicitPtc?: boolean }).explicitPtc;
+          return {
+            mode: decision.mode,
+            source: decision.source,
+            ...(typeof explicit === 'boolean' ? { explicit } : {}),
+            remote: decision.remote,
+          };
+        },
+      }
+    : undefined;
   const toolCallMode =
     webuiPtc ??
-    // 本树（官方 0.8.5）的 policy 只收 (config, logger)；社区那份多一个 metrics 选项，
-    // 不转发它 —— 少一层观测，不改官方内核文件。
-    createSessionToolCallModePolicy(input.modelConfig.read, input.logger);
+    toolCallModePolicyForOwner(input.runtimeOwnerKind, () =>
+      // 本树（官方 0.8.5）的 policy 只收 (config, logger)；社区那份多一个 metrics 选项，
+      // 不转发它 —— 少一层观测，不改官方内核文件。
+      createSessionToolCallModePolicy(input.modelConfig.read, input.logger),
+    );
   // Warm the snapshot now so the first Session already sees the decision instead
   // of the build default; the read is authenticated and fails closed.
   if (webuiPtc) void webuiPtc.prime().catch(() => undefined);
@@ -347,6 +402,7 @@ export function createProductionSessionComposition(
     globalInstructions: input.globalInstructions,
     archiveTitleModel,
     facts,
+    ...(ptcWebuiDefault ? { ptcWebuiDefault } : {}),
   };
 }
 
