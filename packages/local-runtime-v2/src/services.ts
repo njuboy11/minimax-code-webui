@@ -42,6 +42,8 @@ import {
   isLocalSourceProvenanceEnabled,
 } from "@mavis/config";
 import type { RuntimeConversation } from "@mavis/conversation-contract";
+import type { PtcWebuiDefaultPort } from './application/session/ptc-webui-default-policy.js';
+
 import type {
   GlobalEvent,
   GlobalEventInput,
@@ -379,6 +381,12 @@ export interface CreateRuntimeServicesOptions
     | ToolResultCompactionConfig
     | undefined;
   readonly runtimeOwnerIdentity: RuntimeOwnerIdentity;
+  /**
+   * The WebUI-only remote PTC default port. Omitted by every other owner; when
+   * absent the Session policy is the plain config decision and no overlay row is
+   * written. See `application/session/ptc-webui-default-*`.
+   */
+  readonly ptcWebuiDefault?: PtcWebuiDefaultPort;
   readonly sandboxOperationsFactory?: DeferredLocalSandboxBashOperationsFactory;
   readonly sandboxConfig?: Parameters<
     typeof composeLocalSandboxService

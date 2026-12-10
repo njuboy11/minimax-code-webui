@@ -800,6 +800,41 @@ export class CliService {
     ).setPermissionMode(input);
   }
 
+  /**
+   * The PTC switch is optional on the capability for the same reason the memory
+   * pair is: a host that predates the surface has to fail closed with one clear
+   * message rather than crash on an absent method.
+   */
+  getPtcSwitch(): Promise<{
+    mode: "ptc" | "native";
+    source: "user" | "build" | "remote-webui";
+    explicit?: boolean;
+    remote?: string;
+  }> {
+    const configuration = this.requireCapability("configuration", "Configuration");
+    if (!configuration.getPtcSwitch)
+      throw new Error("Runtime host does not expose the PTC switch");
+    return configuration.getPtcSwitch();
+  }
+
+  setPtcSwitch(
+    input: Parameters<
+      NonNullable<
+        NonNullable<LocalRuntimeApplication["configuration"]>["setPtcSwitch"]
+      >
+    >[0],
+  ): Promise<{
+    mode: "ptc" | "native";
+    source: "user" | "build" | "remote-webui";
+    explicit?: boolean;
+    remote?: string;
+  }> {
+    const configuration = this.requireCapability("configuration", "Configuration");
+    if (!configuration.setPtcSwitch)
+      throw new Error("Runtime host does not expose the PTC switch");
+    return configuration.setPtcSwitch(input);
+  }
+
   /** Undefined when this host cannot read the next-message suggestion switch. */
   getPromptSuggestionEnabled(): Promise<boolean> | undefined {
     return this.options.application.configuration?.getPromptSuggestionEnabled?.();

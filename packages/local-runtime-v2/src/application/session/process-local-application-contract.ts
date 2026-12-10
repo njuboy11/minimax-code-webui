@@ -297,7 +297,27 @@ export interface LocalRuntimeApplication {
       proactive?: boolean;
     }): Promise<{ enabled: boolean; proactive: boolean }>;
     /**
-     * The four browser authorization switches.
+     * The PTC switch: `beta.ptc` as the user chose it, plus what a new Session
+     * would take right now. Optional on the same fail-closed terms as the pair
+     * above; a host that cannot answer must say so, not report "off".
+     */
+    getPtcSwitch?(): Promise<{
+      mode: "ptc" | "native";
+      source: "user" | "build" | "remote-webui";
+      explicit?: boolean;
+      remote?: string;
+    }>;
+    setPtcSwitch?(input: {
+      enabled: boolean;
+    }): Promise<{
+      mode: "ptc" | "native";
+      source: "user" | "build" | "remote-webui";
+      explicit?: boolean;
+      remote?: string;
+    }>;
+    /**
+     * The four browser authorization switches, read and written as their own
+     * narrow surface.
      *
      * Four booleans rather than one because they are four different grants:
      * launching an isolated browser, reaching the person's Edge, reaching the

@@ -1432,6 +1432,7 @@
     "packages/local-runtime-v2/src/application/session/process-local-composition.ts",
     "packages/local-runtime-v2/src/application/session/process-local-host-contract.ts",
     "packages/local-runtime-v2/src/application/session/process-local-miniapp-application.ts",
+
     "packages/local-runtime-v2/src/application/session/query-application.ts",
     "packages/local-runtime-v2/src/application/session/query-contract.ts",
     "packages/local-runtime-v2/src/application/session/root-application.ts",
@@ -4792,6 +4793,7 @@
     "packages/tui/test/unit/update-runtime.test.ts",
     "packages/tui/test/unit/update-service.test.ts",
     "packages/tui/test/unit/wsl-attachment-paths.test.ts",
+
     "patches/@google__genai@2.32.0.patch",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",

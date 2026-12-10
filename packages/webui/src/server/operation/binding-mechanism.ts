@@ -147,6 +147,8 @@ export type WebuiOperationPort = Pick<
   | "setUserProfile"
   | "getMemorySettings"
   | "setMemorySettings"
+  | "getPtcSwitch"
+  | "setPtcSwitch"
   | "listMiniApps"
   | "openMiniApp"
   | "stopMiniApp"
@@ -370,6 +372,8 @@ export interface RuntimeGroups {
     | "setUserProfile"
     | "getMemorySettings"
     | "setMemorySettings"
+    | "getPtcSwitch"
+    | "setPtcSwitch"
   >;
   readonly account: Pick<
     WebuiHarnessPort,
