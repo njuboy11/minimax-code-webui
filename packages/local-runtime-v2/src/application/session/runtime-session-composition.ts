@@ -207,9 +207,9 @@ export function createProductionSessionComposition(
   const toolCallMode =
     webuiPtc ??
     toolCallModePolicyForOwner(input.runtimeOwnerKind, () =>
-      // 本树（官方 0.8.5）的 policy 只收 (config, logger)；社区那份多一个 metrics 选项，
-      // 不转发它 —— 少一层观测，不改官方内核文件。
-      createSessionToolCallModePolicy(input.modelConfig.read, input.logger),
+      createSessionToolCallModePolicy(input.modelConfig.read, input.logger, {
+        ...(input.metrics ? { metrics: input.metrics } : {}),
+      }),
     );
   // Warm the snapshot now so the first Session already sees the decision instead
   // of the build default; the read is authenticated and fails closed.
