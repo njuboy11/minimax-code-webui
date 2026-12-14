@@ -41,6 +41,14 @@ import {
   BunnyGeneralSettingsView,
   type BunnyGeneralSettingsViewProps,
 } from "../../src/client/features/bunny/ui/BunnySettingsDialog.js";
+import {
+  BunnyModelReadoutView,
+  WEBUI_BUNNY_MODEL_UNKNOWN,
+  WEBUI_BUNNY_READOUT_LOADING,
+  WEBUI_BUNNY_READOUT_UNREADABLE,
+  WEBUI_BUNNY_TASK_FOLLOWS_DEFAULT,
+  type BunnyModelReadoutViewProps,
+} from "../../src/client/features/bunny/ui/BunnyModelReadout.js";
 import type {
   WebuiBunnyAssignment,
   WebuiBunnyModelPlans,
@@ -90,11 +98,14 @@ describe("the 我的事项 rows", () => {
 });
 
 describe("what a model reads as", () => {
-  it("names the model and its reasoning effort", () => {
+  it("names the model and its reasoning effort, in the runtime's own words", () => {
     const model = { providerId: "p", modelId: "sonnet", variant: "2026", effort: "max" };
     expect(webuiBunnyModelKey(model)).toBe("p/sonnet/2026/max");
-    expect(webuiBunnyModelSummary(model)).toBe("sonnet · 2026 · 推理强度 最高");
+    expect(webuiBunnyModelSummary(model)).toBe("sonnet · 2026 · 推理强度 max");
+    // The scale is not translated: the composer's picker shows the same words
+    // for the same effort, and one effort must not read as two.
     expect(webuiBunnyEffortLabel({ providerId: "p", modelId: "m", effort: "weird" })).toBe("weird");
+    expect(webuiBunnyEffortLabel({ providerId: "p", modelId: "m" })).toBe("");
     expect(webuiBunnyModelSummary(undefined)).toBe("");
   });
 
@@ -312,8 +323,8 @@ describe("the 通用 settings page", () => {
     });
     expect(markup).toContain('role="combobox"');
     expect(markup).toContain("fast 预设");
-    expect(markup).toContain("fast-coordinator · 推理强度 高");
-    expect(markup).toContain("当前：fast-task · 推理强度 低");
+    expect(markup).toContain("fast-coordinator · 推理强度 high");
+    expect(markup).toContain("当前：fast-task · 推理强度 low");
     expect(markup).not.toContain("暂时没有可选预设。");
   });
 
@@ -333,5 +344,72 @@ describe("the 通用 settings page", () => {
     expect(markup).toContain('aria-label="在左侧栏显示 Bunny 任务"');
     expect(markup).toContain('aria-checked="true"');
     expect(markup).toContain('aria-checked="false"');
+  });
+});
+
+function readout(overrides: Partial<BunnyModelReadoutViewProps> = {}): string {
+  return renderToStaticMarkup(
+    createElement(BunnyModelReadoutView, {
+      status: "ready",
+      sessionModel: { name: "M3.1-Flash", level: "low" },
+      ...overrides,
+    }),
+  );
+}
+
+describe("the composer's model readout", () => {
+  it("names the session's own model and the root's task model, and draws nothing to press", () => {
+    const markup = readout({ plans: { modelPresets: [preset("fast")], modelPresetId: "fast" } });
+    expect(markup).toContain("主模型");
+    expect(markup).toContain("任务模型");
+    // The main conversation runs on this session's model, not on a name the
+    // plan happens to carry.
+    expect(markup).toContain("M3.1-Flash");
+    expect(markup).not.toContain("fast-coordinator");
+    expect(markup).toContain("fast-task");
+    expect(markup).toContain("low");
+    // It replaces a picker: no control, nothing that opens.
+    expect(markup).not.toContain("<button");
+    expect(markup).not.toContain('role="combobox"');
+  });
+
+  it("takes the task model from the root's own override when it has one", () => {
+    const markup = readout({
+      plans: {
+        modelPresets: [preset("fast")],
+        modelPresetId: "fast",
+        taskModel: { providerId: "p", modelId: "override", effort: "medium" },
+      },
+    });
+    expect(markup).toContain("override");
+    expect(markup).not.toContain("fast-task");
+  });
+
+  it("says the task model follows the default when the root has none of its own", () => {
+    const markup = readout({ plans: { modelPresets: [], taskModel: null } });
+    expect(markup).toContain(WEBUI_BUNNY_TASK_FOLLOWS_DEFAULT);
+    // The session's own model is still named: only the task slot has nothing.
+    expect(markup).toContain("M3.1-Flash");
+  });
+
+  it("says a first read that is still out, keeps a plan through a refresh, and says a failure", () => {
+    expect(readout({ status: "idle" })).toContain(WEBUI_BUNNY_READOUT_LOADING);
+    expect(readout({ status: "loading" })).toContain(WEBUI_BUNNY_READOUT_LOADING);
+    const refreshing = readout({
+      status: "loading",
+      plans: { modelPresets: [preset("fast")], modelPresetId: "fast" },
+    });
+    expect(refreshing).toContain("fast-task");
+    expect(refreshing).not.toContain(WEBUI_BUNNY_READOUT_LOADING);
+    expect(readout({ status: "error" })).toContain(WEBUI_BUNNY_READOUT_UNREADABLE);
+  });
+
+  it("says the session's model is not known yet, without dropping the task model", () => {
+    const markup = readout({
+      sessionModel: { name: "", level: "" },
+      plans: { modelPresets: [preset("fast")], modelPresetId: "fast" },
+    });
+    expect(markup).toContain(WEBUI_BUNNY_MODEL_UNKNOWN);
+    expect(markup).toContain("fast-task");
   });
 });

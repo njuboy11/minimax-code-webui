@@ -138,6 +138,7 @@ import { BunnyRemotePanelGate } from "./BunnyRemotePanelGate.js";
 import { BunnyGlyph } from "../features/bunny/ui/BunnyAvatar.js";
 import { BunnyWorkbenchPanel } from "../features/bunny/ui/BunnyWorkbenchPanel.js";
 import { BunnySettingsDialog } from "../features/bunny/ui/BunnySettingsDialog.js";
+import { BunnyModelReadout } from "../features/bunny/ui/BunnyModelReadout.js";
 import { useWebuiBunnyPreferences } from "../features/bunny/bindings/use-bunny-preferences.js";
 import { useWebuiBunnySnapshot } from "../features/bunny/bindings/use-bunny-snapshot.js";
 import { WEBUI_BUNNY_AGENT_NAME } from "../../shared/contracts/bunny.js";
@@ -1203,6 +1204,16 @@ export function WebuiClientFoundationApp(
       />
     </WebuiZoneBoundary>
   ) : undefined;
+  // A Bunny turn does not run on a model this composer chooses: the main
+  // conversation runs on the root session's own model and the tasks it
+  // dispatches on the root's task model, both chosen in Bunny's own settings. So
+  // the picker — which writes this session's model — is replaced by what the two
+  // actually are. Everywhere else the picker stays.
+  const bunnyModelReadout = isBunnyConversation
+    ? (sessionModel: { readonly name: string; readonly level: string }) => (
+        <BunnyModelReadout owner={bunnyOwner} sessionModel={sessionModel} />
+      )
+    : undefined;
 
   return (
     <>
@@ -1465,6 +1476,7 @@ export function WebuiClientFoundationApp(
                   onOpenPluginManagement={openPluginManagement}
                   onSessionCreated={handleSessionCreatedViewEffect}
                   {...(bunnyAction === undefined ? {} : { bunnyAction })}
+                  {...(bunnyModelReadout === undefined ? {} : { bunnyModelReadout })}
                 /></WebuiZoneBoundary></Composer>
                 {selectedSessionId && loadMessages ? <Transcript><WebuiZoneBoundary
                   zone="transcript"

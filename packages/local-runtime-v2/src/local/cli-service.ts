@@ -1139,11 +1139,25 @@ export class CliService {
 
   // === pair-lab: thin passthroughs for the Bunny surfaces an external host drives. ===
 
-  /** The presets Bunny offers this root, and the one the root currently matches. */
+  /**
+   * The presets Bunny offers this root, the one the root currently matches, and the task model the
+   * root dispatches with.
+   *
+   * `view` answers with the presets and the matched one; the root's own task model is a second
+   * read on the same port, and it is the one that wins — after an override, the preset's task
+   * model is not what a dispatched task runs on. A caller that saw only the view would name the
+   * wrong model, so the two travel together.
+   */
   async getBunnyModelPlans(
     sessionId: string,
   ): Promise<Awaited<ReturnType<CliBunnyModelPlansPort["view"]>>> {
-    return this.requireBunnyModelPlans().view(sessionId);
+    const plans = this.requireBunnyModelPlans();
+    const view = await plans.view(sessionId);
+    const active = await plans.activeTask();
+    // `null` is the root's own "cleared on purpose" and reads as no task model
+    // here: the runtime's own state type has no null, and a cleared override
+    // means the root dispatches with its default rather than with a preset's.
+    return { ...view, taskModel: active?.task ?? view.taskModel };
   }
 
   /** Applies a preset (coordinator + task model); an empty id clears the preset, keeping the task model. */

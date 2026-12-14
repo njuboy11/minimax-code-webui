@@ -19,6 +19,8 @@ export const WEBUI_BUNNY_EMPTY_TEXT = "暂无动态";
 export const WEBUI_BUNNY_SEARCH_LABEL = "搜索事项";
 export const WEBUI_BUNNY_NEW_SPACE_LABEL = "新建事项";
 export const WEBUI_BUNNY_RENAME_SPACE_LABEL = "改名";
+/** What a model slot says when the root matches no preset that names one. */
+export const WEBUI_BUNNY_MODEL_UNSET = "未匹配预设";
 
 /** One row of the 我的事项 list. */
 export interface WebuiBunnySpaceRow {
@@ -76,19 +78,16 @@ export function webuiBunnyModelName(model: WebuiBunnyModelRef | undefined): stri
   return model.variant ? `${model.modelId} · ${model.variant}` : model.modelId;
 }
 
-const EFFORT_LABELS: Readonly<Record<string, string>> = {
-  minimal: "最低",
-  low: "低",
-  medium: "中",
-  high: "高",
-  max: "最高",
-};
-
-/** The reasoning effort a model runs with, in the reader's words. */
+/**
+ * The reasoning effort a model runs with, as the runtime spells it.
+ *
+ * The scale's own words, not a translated table: the composer's picker shows
+ * `default / low / medium / high / xhigh / max` for the same scale (the reader
+ * asked for exactly that on 2026-12-10), and a Bunny surface translating it
+ * would make one effort read as two different ones.
+ */
 export function webuiBunnyEffortLabel(model: WebuiBunnyModelRef | undefined): string {
-  const effort = model?.effort;
-  if (!effort) return "";
-  return EFFORT_LABELS[effort] ?? effort;
+  return model?.effort ?? "";
 }
 
 /** The model and its effort as one line, for a read-only row. */

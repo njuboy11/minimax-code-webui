@@ -40,6 +40,7 @@ import type {
 import {
   WEBUI_BUNNY_CUSTOM_PRESET_VALUE,
   WEBUI_BUNNY_FOLLOW_PRESET_VALUE,
+  WEBUI_BUNNY_MODEL_UNSET,
   webuiBunnyCoordinatorModel,
   webuiBunnyModelSummary,
   webuiBunnyPresetOptions,
@@ -129,7 +130,7 @@ export function BunnyGeneralSettingsView(props: BunnyGeneralSettingsViewProps): 
         <SettingsDivider />
         <SettingsRow
           title="Bunny 助手模型"
-          description={coordinator ? "Bunny 自己对话用的模型" : "未匹配预设"}
+          description={coordinator ? "Bunny 自己对话用的模型" : WEBUI_BUNNY_MODEL_UNSET}
           testId="bunny-coordinator-row"
         >
           <span className="webui-bunny-note">

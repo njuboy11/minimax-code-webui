@@ -1,6 +1,7 @@
 /*
  * The Bunny surfaces: the workbench panel beside a Bunny conversation, the
- * settings dialog's own frame, and the avatar tile.
+ * settings dialog's own frame, the avatar tile, and the composer's read-only
+ * model readout.
  *
  * Everything here reads the semantic tokens, so the panel follows the light and
  * dark bindings like every other surface. The panel is a column of its own: a
@@ -241,5 +242,61 @@
     width: 18px;
     height: 18px;
     flex: 0 0 18px;
+  }
+
+  /* The composer's model readout, where the model picker would be in a Bunny
+   * conversation. It is text, not a control: no chevron, no hover, nothing to
+   * press and nothing to focus.
+   *
+   * Two lines, one per model, inside the picker's own 36px height: a single
+   * line carrying both labels and both names does not fit beside the send
+   * control, and a readout that truncated the second model would be answering
+   * half the question it exists for. The names are the variable-length part, so
+   * they give up their width first — a long name truncates from the right
+   * rather than pushing the send control off a row that cannot wrap. */
+  .webui-bunny-model-readout {
+    display: flex;
+    min-width: 0;
+    max-width: 100%;
+    flex: 0 1 auto;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    height: 36px;
+    padding: 0 var(--spacing_8);
+    color: var(--text_default_secondary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+    white-space: nowrap;
+  }
+
+  .webui-bunny-model-readout-item {
+    display: flex;
+    min-width: 0;
+    align-items: baseline;
+    gap: var(--spacing_4);
+  }
+
+  .webui-bunny-model-readout-label,
+  .webui-bunny-model-readout-effort,
+  .webui-bunny-model-readout-unset {
+    flex: none;
+    color: var(--text_default_tertiary);
+  }
+
+  .webui-bunny-model-readout-name {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text_default_primary);
+    text-overflow: ellipsis;
+  }
+
+  /* The composer's own narrow threshold — the one the model picker's trigger
+   * collapses at. Below it the level goes first: the two names and their
+   * labels are what the readout is for. */
+  @container webui-composer (max-width: 359px) {
+    .webui-bunny-model-readout-effort {
+      display: none;
+    }
   }
 }

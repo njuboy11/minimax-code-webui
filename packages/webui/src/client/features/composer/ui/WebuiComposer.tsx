@@ -199,6 +199,7 @@ export function WebuiComposer({
   onOpenPluginManagement,
   seedAttachment,
   bunnyAction,
+  bunnyModelReadout,
 }: {
   readonly sessionId?: string;
   readonly sessionLayout?: boolean;
@@ -263,6 +264,20 @@ export function WebuiComposer({
    * control that could only fail.
    */
   readonly bunnyAction?: ReactNode;
+  /**
+   * The read-only model readout, drawn where the model picker would be, on a
+   * conversation whose model is not the session's own to choose — a Bunny
+   * conversation, whose main turn runs on this session's model and whose
+   * dispatched tasks run on the root's task model.
+   *
+   * It is a function because the session's own model is this component's read:
+   * the shell builds the readout and leaves it out everywhere else, so the
+   * picker stays the picker's and the composer never learns the business.
+   */
+  readonly bunnyModelReadout?: (sessionModel: {
+    readonly name: string;
+    readonly level: string;
+  }) => ReactNode;
 }): ReactElement {
 
   const { dom } = useWebuiBrowserCapabilities();
@@ -1262,30 +1277,43 @@ export function WebuiComposer({
                     usageQuota={usageQuota}
                     planModel={selectedModel}
                   />
-                  <WebuiModelPicker
-                    models={enabledModels}
-                    selected={selectedModel}
-                    advisor={advisor}
-                    onSelectAdvisor={(model) => void handleSelectAdvisor(model)}
-                    onClearAdvisor={() => void handleClearAdvisor()}
-                    onUpdateAdvisor={(model, draft) =>
-                      void handleUpdateAdvisor(model, draft)
-                    }
-                    // The level rides the model name. It is resolved from the
-                    // SAME option list the panel's slider reads, so the two
-                    // cannot disagree about whether this model has a depth
-                    // scale — a chip claiming "max" beside a panel that says
-                    // nothing about a level is the contradiction this avoids.
-                    triggerLevel={
-                      selectedModel ? chipLevelLabel(thinkingOptions, selectedModel.thinking?.effort) : ""
-                    }
-                    onSelect={(model, draft) =>
-                      void handleSelectModel(model, draft)
-                    }
-                    onSettingChange={(model, draft) =>
-                      void handleSelectModel(model, draft)
-                    }
-                  />
+                  {bunnyModelReadout ? (
+                    bunnyModelReadout({
+                      // The same two answers the picker's trigger gives: the
+                      // model's own display name, else its qualified id; and
+                      // the level resolved from the option list the panel's
+                      // slider reads.
+                      name: selectedModel
+                        ? (selectedModel.displayName ?? `${selectedModel.providerId}/${selectedModel.modelId}`)
+                        : "",
+                      level: selectedModel ? chipLevelLabel(thinkingOptions, selectedModel.thinking?.effort) : "",
+                    })
+                  ) : (
+                    <WebuiModelPicker
+                      models={enabledModels}
+                      selected={selectedModel}
+                      advisor={advisor}
+                      onSelectAdvisor={(model) => void handleSelectAdvisor(model)}
+                      onClearAdvisor={() => void handleClearAdvisor()}
+                      onUpdateAdvisor={(model, draft) =>
+                        void handleUpdateAdvisor(model, draft)
+                      }
+                      // The level rides the model name. It is resolved from the
+                      // SAME option list the panel's slider reads, so the two
+                      // cannot disagree about whether this model has a depth
+                      // scale — a chip claiming "max" beside a panel that says
+                      // nothing about a level is the contradiction this avoids.
+                      triggerLevel={
+                        selectedModel ? chipLevelLabel(thinkingOptions, selectedModel.thinking?.effort) : ""
+                      }
+                      onSelect={(model, draft) =>
+                        void handleSelectModel(model, draft)
+                      }
+                      onSettingChange={(model, draft) =>
+                        void handleSelectModel(model, draft)
+                      }
+                    />
+                  )}
                   <WebuiComposerSubmitButton
                     sending={sending}
                     submitBlocked={submitBlocked}
