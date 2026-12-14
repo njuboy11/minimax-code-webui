@@ -33,6 +33,12 @@ export function ConversationSurface(props: {
   readonly composerAndTranscript: ReactNode;
   readonly progressPanel: ReactNode;
   readonly workspacePanel?: ReactElement;
+  /**
+   * The Bunny 工作台, as its own column beside the conversation. The shell
+   * passes it only while a Bunny conversation is showing; the surface only
+   * places it, between the conversation and the workspace panel.
+   */
+  readonly bunnyPanel?: ReactNode;
 }): ReactElement {
   const heroRef = useRef<HTMLDivElement | null>(null);
   // The docked card is the one the conversation keeps a gutter for; a floating
@@ -174,6 +180,7 @@ export function ConversationSurface(props: {
            */}
           {!props.home ? props.progressPanel : null}
         </WebuiStack>
+        {props.bunnyPanel}
         {!props.home ? props.workspacePanel : null}
       </>
     </WebuiSkeletonProjection>

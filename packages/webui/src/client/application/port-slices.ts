@@ -29,6 +29,7 @@
 // | `channel` | `WebuiChannelSlice` | `ChannelPort` | the 接入 IM bot list and its commands |
 // | `remoteControl` | `WebuiRemoteControlSlice` | `RemoteControlPort` | the nine 远程控制 members |
 // | `ssh` | `WebuiSshSlice` | `SshPort` | the fifteen SSH members |
+// | `bunny` | `WebuiBunnySlice` | `BunnyPort` | the ten Bunny (AI Chief) members |
 // | `turn` | `WebuiTurnCapabilitySlice` | `TurnExecutionPort` (+ the queue write, the message loader and the session creator its send path needs) | the published capability slice |
 //
 // **`turn` is not a `Pick` of one port.** It reads the execution slice *and* the
@@ -62,6 +63,7 @@ import type { TurnExecutionPort } from "../features/turn/contracts/execution-por
 import type { TerminalPort } from "../features/terminal/contracts/terminal-port.js";
 import type { BrowserPort } from "../features/browser/contracts/browser-port.js";
 import type { WorkspacePort } from "../features/workspace/contracts/workspace-port.js";
+import type { BunnyPort } from "../features/bunny/contracts/bunny-port.js";
 import type { WebuiMiniAppPortSlice } from "../features/miniapp/application/miniapp-workflows.js";
 import type { MiniAppPort } from "../features/miniapp/contracts/miniapp-port.js";
 import {
@@ -94,7 +96,8 @@ export interface WebuiPortSliceSource
     ChannelPort,
     RemoteControlPort,
     SshPort,
-    DesignPort {}
+    DesignPort,
+    BunnyPort {}
 
 // The key lists below are the old-to-new mapping as data. Each is checked
 // against its port by `satisfies`, so a renamed or removed member stops the
@@ -324,6 +327,24 @@ const SSH_KEYS = [
   "watchSshTerminal",
 ] as const satisfies readonly (keyof SshPort)[];
 
+/**
+ * The Bunny (AI Chief) slice: its root, Spaces, tasks, workbench state and model plans.
+ * Optional as a group — a kernel without Bunny answers none of them, and the client hides the
+ * whole surface rather than drawing controls that could only fail.
+ */
+const BUNNY_KEYS = [
+  "getBunnyRoot",
+  "listBunnySpaces",
+  "listBunnyAssignments",
+  "getBunnyViewState",
+  "reportBunnyViewState",
+  "getBunnyModelPlans",
+  "applyBunnyModelPreset",
+  "changeBunnyTaskModel",
+  "createBunnySpace",
+  "updateBunnySpace",
+] as const satisfies readonly (keyof BunnyPort)[];
+
 const MINIAPP_KEYS = [
   "watchMiniAppPresenter",
   "listMiniApps",
@@ -368,6 +389,7 @@ export type WebuiRemoteControlSlice = Pick<
 export type WebuiSshSlice = Pick<SshPort, (typeof SSH_KEYS)[number]>;
 export type WebuiBrowserSlice = Pick<BrowserPort, (typeof BROWSER_KEYS)[number]>;
 export type WebuiMiniAppSlice = WebuiMiniAppPortSlice;
+export type WebuiBunnySlice = Pick<BunnyPort, (typeof BUNNY_KEYS)[number]>;
 export type WebuiTurnSlice = WebuiTurnCapabilitySlice;
 
 /** One slice per business. */
@@ -393,6 +415,8 @@ export interface WebuiPortSlices {
   readonly ssh: WebuiSshSlice;
   readonly browser: WebuiBrowserSlice;
   readonly miniapp: WebuiMiniAppSlice;
+  /** The Bunny (AI Chief) slice. */
+  readonly bunny: WebuiBunnySlice;
   readonly turn: WebuiTurnSlice;
 }
 
@@ -438,6 +462,7 @@ export function createWebuiPortSlices(
     ssh: cut(source, SSH_KEYS),
     browser: cut(source, BROWSER_KEYS),
     miniapp: cut(source, MINIAPP_KEYS),
+    bunny: cut(source, BUNNY_KEYS),
     // `turn`'s published slice, built by its own factory so there is exactly one
     // construction site for it. That factory drops an absent member
     // instead of storing `undefined` under it, so `turn` is the one slice whose

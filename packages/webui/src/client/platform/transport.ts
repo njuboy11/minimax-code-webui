@@ -202,6 +202,16 @@ import {
   WATCH_MINI_APP_AGENT_OBSERVATIONS_OPERATION_NAME,
   WATCH_MINI_APP_AGENT_TURN_OPERATION_NAME,
   MINI_APP_AGENT_CALL_OPERATION_NAME,
+  GET_BUNNY_ROOT_OPERATION_NAME,
+  LIST_BUNNY_SPACES_OPERATION_NAME,
+  LIST_BUNNY_ASSIGNMENTS_OPERATION_NAME,
+  GET_BUNNY_VIEW_STATE_OPERATION_NAME,
+  REPORT_BUNNY_VIEW_STATE_OPERATION_NAME,
+  GET_BUNNY_MODEL_PLANS_OPERATION_NAME,
+  APPLY_BUNNY_MODEL_PRESET_OPERATION_NAME,
+  CHANGE_BUNNY_TASK_MODEL_OPERATION_NAME,
+  CREATE_BUNNY_SPACE_OPERATION_NAME,
+  UPDATE_BUNNY_SPACE_OPERATION_NAME,
 } from "../../shared/operation-names.js";
 import { createWebuiWire, type WebuiWireOptions } from "./wire.js";
 
@@ -532,6 +542,21 @@ export function createWebuiTransport(options: WebuiTransportOptions): Required<W
     getAccountLoginStatus: () => request(GET_ACCOUNT_LOGIN_STATUS_OPERATION_NAME, {}),
     cancelAccountLogin: () => request(CANCEL_ACCOUNT_LOGIN_OPERATION_NAME, {}),
     runCommand: (body) => request(RUN_COMMAND_OPERATION_NAME, body),
+    // Bunny (AI Chief). The host answers a kernel without Bunny with a refusal,
+    // and the owner turns that into "this host has no Bunny" — the methods are
+    // here because the operation table is the wire contract, not because every
+    // host can serve them.
+    getBunnyRoot: () => request(GET_BUNNY_ROOT_OPERATION_NAME, undefined),
+    listBunnySpaces: () => request(LIST_BUNNY_SPACES_OPERATION_NAME, undefined),
+    listBunnyAssignments: (body) =>
+      request(LIST_BUNNY_ASSIGNMENTS_OPERATION_NAME, body ?? {}),
+    getBunnyViewState: () => request(GET_BUNNY_VIEW_STATE_OPERATION_NAME, undefined),
+    reportBunnyViewState: (body) => request(REPORT_BUNNY_VIEW_STATE_OPERATION_NAME, body),
+    getBunnyModelPlans: (body) => request(GET_BUNNY_MODEL_PLANS_OPERATION_NAME, body),
+    applyBunnyModelPreset: (body) => request(APPLY_BUNNY_MODEL_PRESET_OPERATION_NAME, body),
+    changeBunnyTaskModel: (body) => request(CHANGE_BUNNY_TASK_MODEL_OPERATION_NAME, body),
+    createBunnySpace: (body) => request(CREATE_BUNNY_SPACE_OPERATION_NAME, body),
+    updateBunnySpace: (body) => request(UPDATE_BUNNY_SPACE_OPERATION_NAME, body),
   } satisfies Required<WebuiTransport>;
 }
 

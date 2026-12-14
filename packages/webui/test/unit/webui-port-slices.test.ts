@@ -136,6 +136,12 @@ const EXPECTED: Record<
     "openSshTerminal", "writeSshTerminal", "resizeSshTerminal", "closeSshTerminal",
     "watchSshTerminal",
   ],
+  bunny: [
+    "getBunnyRoot", "listBunnySpaces", "listBunnyAssignments",
+    "getBunnyViewState", "reportBunnyViewState", "getBunnyModelPlans",
+    "applyBunnyModelPreset", "changeBunnyTaskModel", "createBunnySpace",
+    "updateBunnySpace",
+  ],
 };
 
 /** A source with nothing wired: every port member absent. */

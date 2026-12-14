@@ -39,6 +39,12 @@ export function SessionRailRegion(props: {
   readonly selectedSessionId?: string;
   readonly projectList: ProjectListProps;
   readonly hasSearchResults: boolean;
+  /**
+   * The Bunny (AI Chief) entry and, when the reader asked for them, its tasks.
+   * The shell builds it: the rail only places it, so this module stays free of
+   * another business's row.
+   */
+  readonly bunnyEntry?: ReactNode;
   readonly footer?: ReactNode;
 }): ReactElement {
   return (
@@ -125,6 +131,7 @@ export function SessionRailRegion(props: {
               <WebuiFileInput ref={props.importInputRef} accept=".json,application/json" data-webui-session-import-input="true" aria-label="导入会话文件" onChange={props.onImportPicked} />
               <div className="webui-rail-navigation-group">
                 <div className="webui-rail-group-label">工作区</div>
+                {props.bunnyEntry}
                 <RailRow label="导入会话" icon={<WebuiIconSessionImport className="flex-shrink-0" />} active={false} inert={props.importBusy} onSelect={props.openImportPicker} />
                 <RailRow label="插件" icon={<WebuiIconPlugins />} active={props.pluginManagementOpen} onSelect={props.openPlugins} />
                 <RailRow label="定时任务" icon={<WebuiIconSchedule />} active={props.schedulingOpen} onSelect={props.openScheduling} />

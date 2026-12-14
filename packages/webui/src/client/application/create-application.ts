@@ -45,6 +45,7 @@ import { createWebuiPluginWorkflows } from "../features/plugins/application/plug
 import { createWebuiSchedulingOwner } from "../features/scheduling/application/scheduling-owner.js";
 import { createWebuiRemoteOwner } from "../features/remote/application/remote-owner.js";
 import { createWebuiChannelOwner } from "../features/channel/application/channel-owner.js";
+import { createWebuiBunnyOwner } from "../features/bunny/application/bunny-owner.js";
 import { createWebuiRemoteControlOwner } from "../features/remote-control/application/remote-control-owner.js";
 import { createWebuiSshOwner } from "../features/ssh/application/ssh-owner.js";
 import { createWebuiMiniAppWorkflows } from "../features/miniapp/application/miniapp-workflows.js";
@@ -381,6 +382,8 @@ export interface WebuiApplication {
   readonly remoteOwner: ReturnType<typeof createWebuiRemoteOwner>;
   /** The 接入 IM business's owner. */
   readonly channelOwner: ReturnType<typeof createWebuiChannelOwner>;
+  /** The Bunny (AI Chief) business's owner: root, Spaces, tasks, workbench state and model plans. */
+  readonly bunnyOwner: ReturnType<typeof createWebuiBunnyOwner>;
   /** The 远程控制 business's owner. */
   readonly remoteControlOwner: ReturnType<typeof createWebuiRemoteControlOwner>;
   /** The SSH business's owner. */
@@ -899,6 +902,10 @@ export function createWebuiApplication(
   // The two tab bodies and the SSH surface each get their business's slice, not the composed
   // transport: a business sees its own capabilities and nothing else.
   const channelOwner = createWebuiChannelOwner({ port: slices.channel });
+  // Bunny's owner is built here for the same reason as the rest: the business
+  // gets the slice it is allowed to use, and a kernel without Bunny is one
+  // refusal the owner turns into a hidden surface.
+  const bunnyOwner = createWebuiBunnyOwner({ port: slices.bunny });
   const remoteControlOwner = createWebuiRemoteControlOwner({ port: slices.remoteControl });
   const sshOwner = createWebuiSshOwner({ port: slices.ssh });
   const settingsWorkflows = createWebuiSettingsWorkflows({
@@ -1115,6 +1122,7 @@ export function createWebuiApplication(
     schedulingOwner,
     remoteOwner,
     channelOwner,
+    bunnyOwner,
     remoteControlOwner,
     sshOwner,
     settingsWorkflows,
@@ -1191,6 +1199,7 @@ export function createWebuiApplication(
       shutDown("Mini App presenter", () => miniAppPresenter.dispose());
       shutDown("Design owner", () => design.dispose());
       shutDown("channel owner", () => channelOwner.dispose());
+      shutDown("Bunny owner", () => bunnyOwner.dispose());
       shutDown("workspace owners", () => workspaceQueries.dispose());
       shutDown("workspace review resource", () => workspaceReview.dispose());
       shutDown("turn review owner", () => turnReview.dispose());

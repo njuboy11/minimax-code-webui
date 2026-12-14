@@ -198,6 +198,7 @@ export function WebuiComposer({
   workspaceDir,
   onOpenPluginManagement,
   seedAttachment,
+  bunnyAction,
 }: {
   readonly sessionId?: string;
   readonly sessionLayout?: boolean;
@@ -255,6 +256,13 @@ export function WebuiComposer({
    */
   readonly workspaceDir?: string;
   readonly onOpenPluginManagement?: (area: "plugins" | "skills") => void;
+  /**
+   * The 「使用 Bunny 管理任务」 action, drawn at the right of the band under the
+   * input on the home surface. The shell builds it and leaves it out on a host
+   * without Bunny, so the composer neither knows the business nor draws a
+   * control that could only fail.
+   */
+  readonly bunnyAction?: ReactNode;
 }): ReactElement {
 
   const { dom } = useWebuiBrowserCapabilities();
@@ -1294,6 +1302,7 @@ export function WebuiComposer({
             menuOpen={workspaceMenuOpen}
             onMenuOpenChange={setWorkspaceMenuOpen}
             onSelectProject={onWorkspaceChange}
+            {...(bunnyAction === undefined ? {} : { trailing: bunnyAction })}
           />
         ) : null}
           </WebuiStack>

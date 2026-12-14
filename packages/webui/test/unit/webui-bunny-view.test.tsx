@@ -1,0 +1,333 @@
+// The Bunny projections and the two pure views.
+//
+// The projections are where the workbench and the settings page agree about the
+// same answer; the views are asserted through `renderToStaticMarkup` — this
+// package has no jsdom — so the branches that matter are pinned as markup: the
+// 暂无动态 empty state, a row with its task count, the collapsed strip, and the
+// settings page's empty state when the runtime offers no preset at all.
+
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import {
+  webuiBunnyCoordinatorModel,
+  webuiBunnyEffortLabel,
+  webuiBunnyModelKey,
+  webuiBunnyModelSummary,
+  webuiBunnyPresetLabel,
+  webuiBunnyPresetOptions,
+  webuiBunnyPresetValue,
+  webuiBunnySpaceRows,
+  webuiBunnyTaskCountBySpace,
+  webuiBunnyTaskModel,
+  webuiBunnyTaskModelForKey,
+  webuiBunnyTaskModelOptions,
+  webuiBunnyTaskModelValue,
+  WEBUI_BUNNY_CUSTOM_PRESET_VALUE,
+  WEBUI_BUNNY_FOLLOW_PRESET_VALUE,
+} from "../../src/client/features/bunny/projection/bunny-view.js";
+import {
+  parseWebuiBunnyPreference,
+  readWebuiBunnyPreferences,
+  WEBUI_BUNNY_PREFERENCE_KEYS,
+  writeWebuiBunnyPreference,
+} from "../../src/client/features/bunny/projection/bunny-preferences.js";
+import {
+  BunnyWorkbenchView,
+  type BunnyWorkbenchViewProps,
+} from "../../src/client/features/bunny/ui/BunnyWorkbenchPanel.js";
+import {
+  BunnyGeneralSettingsView,
+  type BunnyGeneralSettingsViewProps,
+} from "../../src/client/features/bunny/ui/BunnySettingsDialog.js";
+import type {
+  WebuiBunnyAssignment,
+  WebuiBunnyModelPlans,
+  WebuiBunnyModelPreset,
+} from "../../src/shared/contracts/bunny.js";
+
+const assignments: readonly WebuiBunnyAssignment[] = [
+  { sessionId: "a1", title: "写发布说明", state: "running", spaceId: "s1" },
+  { sessionId: "a2", title: "约面试", state: "queued", spaceId: "s1" },
+  { sessionId: "a3", title: "没有归类", state: "queued" },
+];
+
+const spaces = [
+  { id: "s1", name: "发布" },
+  { id: "s2", name: "招聘" },
+];
+
+const preset = (
+  id: string,
+  overrides: Partial<WebuiBunnyModelPreset> = {},
+): WebuiBunnyModelPreset => ({
+  id,
+  labels: { "zh-CN": `${id} 预设` },
+  coordinator: { providerId: "p", modelId: `${id}-coordinator`, effort: "high" },
+  task: { providerId: "p", modelId: `${id}-task`, effort: "low" },
+  available: true,
+  ...overrides,
+});
+
+describe("the 我的事项 rows", () => {
+  it("counts the open tasks each Space holds", () => {
+    expect([...webuiBunnyTaskCountBySpace(assignments).entries()]).toEqual([
+      ["s1", 2],
+    ]);
+    expect(webuiBunnySpaceRows(spaces, assignments, "")).toEqual([
+      { id: "s1", name: "发布", taskCount: 2 },
+      { id: "s2", name: "招聘", taskCount: 0 },
+    ]);
+  });
+
+  it("filters by name, ignoring case and the edges of the query", () => {
+    expect(webuiBunnySpaceRows(spaces, assignments, "  招 ")).toEqual([
+      { id: "s2", name: "招聘", taskCount: 0 },
+    ]);
+    expect(webuiBunnySpaceRows(spaces, assignments, "没有这个")).toEqual([]);
+  });
+});
+
+describe("what a model reads as", () => {
+  it("names the model and its reasoning effort", () => {
+    const model = { providerId: "p", modelId: "sonnet", variant: "2026", effort: "max" };
+    expect(webuiBunnyModelKey(model)).toBe("p/sonnet/2026/max");
+    expect(webuiBunnyModelSummary(model)).toBe("sonnet · 2026 · 推理强度 最高");
+    expect(webuiBunnyEffortLabel({ providerId: "p", modelId: "m", effort: "weird" })).toBe("weird");
+    expect(webuiBunnyModelSummary(undefined)).toBe("");
+  });
+
+  it("takes a preset's own label, in the reader's locale where there is one", () => {
+    expect(webuiBunnyPresetLabel(preset("fast"), "zh-CN")).toBe("fast 预设");
+    expect(webuiBunnyPresetLabel(preset("fast"), "en")).toBe("fast 预设");
+    expect(
+      webuiBunnyPresetLabel(preset("fast", { labels: { en: "Fast" } }), "en-US"),
+    ).toBe("Fast");
+    expect(webuiBunnyPresetLabel(preset("fast", { labels: {} }), "en")).toBe("fast");
+  });
+});
+
+describe("the model plans", () => {
+  const plans: WebuiBunnyModelPlans = {
+    modelPresets: [preset("fast"), preset("deep", { available: false })],
+    modelPresetId: "fast",
+  };
+
+  it("answers the coordinator and the task model of the matched preset", () => {
+    expect(webuiBunnyCoordinatorModel(plans)?.modelId).toBe("fast-coordinator");
+    expect(webuiBunnyTaskModel(plans)?.modelId).toBe("fast-task");
+  });
+
+  it("lets the root's own task model win over the preset's", () => {
+    const override = { providerId: "p", modelId: "override", effort: "medium" };
+    const overridden: WebuiBunnyModelPlans = { ...plans, taskModel: override };
+    expect(webuiBunnyTaskModel(overridden)).toEqual(override);
+    expect(webuiBunnyTaskModelValue(overridden)).toBe(webuiBunnyModelKey(override));
+  });
+
+  it("has nothing to name when no preset matches", () => {
+    const custom: WebuiBunnyModelPlans = { modelPresets: plans.modelPresets };
+    expect(webuiBunnyCoordinatorModel(custom)).toBeUndefined();
+    expect(webuiBunnyTaskModel(custom)).toBeUndefined();
+    expect(webuiBunnyPresetValue(custom)).toBe(WEBUI_BUNNY_CUSTOM_PRESET_VALUE);
+    const options = webuiBunnyPresetOptions(custom, "zh-CN");
+    expect(options.at(-1)).toEqual({
+      value: WEBUI_BUNNY_CUSTOM_PRESET_VALUE,
+      label: "自定义（未匹配预设）",
+      inert: true,
+    });
+  });
+
+  it("says which preset is not in this runtime's catalogue", () => {
+    const options = webuiBunnyPresetOptions(plans, "zh-CN");
+    expect(options[0]?.label).toBe("fast 预设");
+    expect(options[1]?.label).toBe("deep 预设（当前运行时不可用）");
+    expect(webuiBunnyPresetOptions(plans, "zh-CN").some((option) => option.inert)).toBe(false);
+  });
+
+  it("offers the task models the presets name, and a way back to the preset's", () => {
+    const options = webuiBunnyTaskModelOptions(plans);
+    expect(options[0]).toEqual({ value: WEBUI_BUNNY_FOLLOW_PRESET_VALUE, label: "跟随模型模式" });
+    expect(options.map((option) => option.value)).toContain(webuiBunnyModelKey(plans.modelPresets[0]!.task));
+    expect(webuiBunnyTaskModelValue(plans)).toBe(WEBUI_BUNNY_FOLLOW_PRESET_VALUE);
+    expect(webuiBunnyTaskModelForKey(plans, WEBUI_BUNNY_FOLLOW_PRESET_VALUE)).toBeUndefined();
+    expect(webuiBunnyTaskModelForKey(plans, webuiBunnyModelKey(plans.modelPresets[1]!.task))?.modelId).toBe(
+      "deep-task",
+    );
+    expect(webuiBunnyTaskModelForKey(plans, "p/unknown")).toBeUndefined();
+  });
+
+  it("offers nothing when the runtime sent no preset and no override", () => {
+    const empty: WebuiBunnyModelPlans = { modelPresets: [], taskModel: null };
+    expect(webuiBunnyTaskModelOptions(empty)).toEqual([
+      { value: WEBUI_BUNNY_FOLLOW_PRESET_VALUE, label: "跟随模型模式" },
+    ]);
+    expect(webuiBunnyPresetOptions(empty, "zh-CN")).toEqual([
+      { value: WEBUI_BUNNY_CUSTOM_PRESET_VALUE, label: "自定义（未匹配预设）", inert: true },
+    ]);
+  });
+});
+
+describe("the layout preferences", () => {
+  it("reads only the exact string `true` as on", () => {
+    expect(parseWebuiBunnyPreference("true")).toBe(true);
+    expect(parseWebuiBunnyPreference("false")).toBe(false);
+    expect(parseWebuiBunnyPreference(null)).toBe(false);
+    expect(parseWebuiBunnyPreference("TRUE")).toBe(false);
+  });
+
+  it("round-trips through storage", () => {
+    const stored = new Map<string, string>();
+    const read = (key: string) => stored.get(key) ?? null;
+    const write = (key: string, value: string) => void stored.set(key, value);
+    expect(readWebuiBunnyPreferences(read)).toEqual({
+      collapseRailOnEnter: false,
+      showTasksInRail: false,
+    });
+    writeWebuiBunnyPreference(write, "showTasksInRail", true);
+    expect(stored.get(WEBUI_BUNNY_PREFERENCE_KEYS.showTasksInRail)).toBe("true");
+    expect(readWebuiBunnyPreferences(read)).toEqual({
+      collapseRailOnEnter: false,
+      showTasksInRail: true,
+    });
+  });
+});
+
+function workbench(overrides: Partial<BunnyWorkbenchViewProps> = {}): string {
+  return renderToStaticMarkup(
+    createElement(BunnyWorkbenchView, {
+      open: true,
+      onToggle: () => undefined,
+      onOpenSettings: () => undefined,
+      query: "",
+      onQueryChange: () => undefined,
+      rows: [],
+      onSelectSpace: () => undefined,
+      loading: false,
+      creating: false,
+      onStartCreate: () => undefined,
+      onCancelCreate: () => undefined,
+      onCreate: async () => true,
+      onStartRename: () => undefined,
+      onCancelRename: () => undefined,
+      onRename: async () => true,
+      ...overrides,
+    }),
+  );
+}
+
+describe("the workbench panel", () => {
+  it("says 暂无动态 when Bunny keeps no Space", () => {
+    const markup = workbench();
+    expect(markup).toContain("Bunny 工作台");
+    expect(markup).toContain("我的事项");
+    expect(markup).toContain("暂无动态");
+    expect(markup).toContain('aria-label="Bunny 设置"');
+    expect(markup).toContain('aria-label="收起工作台"');
+    expect(markup).toContain('aria-label="新建事项"');
+    expect(markup).toContain('aria-label="搜索事项"');
+  });
+
+  it("shows each Space with the tasks it holds, and names the one selected", () => {
+    const markup = workbench({
+      rows: [
+        { id: "s1", name: "发布", taskCount: 2 },
+        { id: "s2", name: "招聘", taskCount: 0 },
+      ],
+      selectedSpaceId: "s1",
+    });
+    expect(markup).toContain("发布");
+    expect(markup).toContain("2 个任务");
+    expect(markup).toContain("0 个任务");
+    expect(markup).toContain('aria-current="page"');
+    expect(markup).toContain('aria-label="改名：发布"');
+    expect(markup).not.toContain("暂无动态");
+  });
+
+  it("keeps its header and drops its body when it is collapsed", () => {
+    const markup = workbench({ open: false, rows: [{ id: "s1", name: "发布", taskCount: 1 }] });
+    expect(markup).toContain('data-webui-bunny-open="false"');
+    expect(markup).toContain('aria-label="展开工作台"');
+    expect(markup).toContain('aria-expanded="false"');
+    expect(markup).not.toContain("我的事项");
+    expect(markup).not.toContain("发布");
+  });
+
+  it("shows the shape the list will arrive in while the first read is out", () => {
+    const markup = workbench({ loading: true });
+    expect(markup).toContain('data-testid="bunny-spaces-loading"');
+    expect(markup).not.toContain("暂无动态");
+  });
+
+  it("opens a name field for a new Space, and for a rename in place", () => {
+    const creating = workbench({ creating: true });
+    expect(creating).toContain('aria-label="新建事项"');
+    expect(creating).toContain("创建");
+    expect(creating).toContain("取消");
+    const renaming = workbench({
+      rows: [{ id: "s1", name: "发布", taskCount: 0 }],
+      renamingId: "s1",
+    });
+    expect(renaming).toContain('aria-label="改名：发布"');
+    expect(renaming).toContain('value="发布"');
+    expect(renaming).toContain("保存");
+  });
+});
+
+function general(overrides: Partial<BunnyGeneralSettingsViewProps> = {}): string {
+  return renderToStaticMarkup(
+    createElement(BunnyGeneralSettingsView, {
+      status: "ready",
+      locale: "zh-CN",
+      preferences: { collapseRailOnEnter: false, showTasksInRail: false },
+      onPreferenceChange: () => undefined,
+      onApplyPreset: () => undefined,
+      onChangeTaskModel: () => undefined,
+      onReload: () => undefined,
+      ...overrides,
+    }),
+  );
+}
+
+describe("the 通用 settings page", () => {
+  it("draws no control when the runtime offers no preset", () => {
+    const markup = general({ plans: { modelPresets: [], taskModel: null } });
+    expect(markup).toContain("模型模式");
+    expect(markup).toContain("Bunny 助手模型");
+    expect(markup).toContain("任务模型");
+    expect(markup).toContain("暂时没有可选预设。");
+    // Nothing to pick, so nothing that could ask the host for a preset it never
+    // sent: no dropdown at all.
+    expect(markup).not.toContain('role="combobox"');
+  });
+
+  it("draws the choices the runtime does offer", () => {
+    const markup = general({
+      plans: { modelPresets: [preset("fast")], modelPresetId: "fast" },
+    });
+    expect(markup).toContain('role="combobox"');
+    expect(markup).toContain("fast 预设");
+    expect(markup).toContain("fast-coordinator · 推理强度 高");
+    expect(markup).toContain("当前：fast-task · 推理强度 低");
+    expect(markup).not.toContain("暂时没有可选预设。");
+  });
+
+  it("says a plan it could not read, and offers to read it again", () => {
+    const markup = general({ status: "error" });
+    expect(markup).toContain("暂时读不到模型方案");
+    expect(markup).toContain("重新读取");
+    expect(markup).not.toContain('role="combobox"');
+  });
+
+  it("carries the two layout switches as named controls", () => {
+    const markup = general({
+      plans: { modelPresets: [], taskModel: null },
+      preferences: { collapseRailOnEnter: true, showTasksInRail: false },
+    });
+    expect(markup).toContain('aria-label="进入 Bunny 时收起左侧栏"');
+    expect(markup).toContain('aria-label="在左侧栏显示 Bunny 任务"');
+    expect(markup).toContain('aria-checked="true"');
+    expect(markup).toContain('aria-checked="false"');
+  });
+});

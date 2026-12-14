@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { WebuiButton } from "../../../ui/button.js";
 
 export function RailRow({
@@ -7,12 +7,15 @@ export function RailRow({
   active,
   onSelect,
   inert,
+  badge,
 }: {
   readonly label: string;
   readonly icon?: ReactElement;
   readonly active?: boolean;
   readonly onSelect?: () => void;
   readonly inert?: boolean;
+  /** A tag at the row's end — the stage a destination is in, for instance. */
+  readonly badge?: ReactNode;
 }): ReactElement {
   return (
     <WebuiButton
@@ -40,6 +43,7 @@ export function RailRow({
       <span className="min-w-0 flex-1 truncate whitespace-nowrap">
         {label}
       </span>
+      {badge ? <span className="flex flex-shrink-0 items-center">{badge}</span> : null}
     </WebuiButton>
   );
 }

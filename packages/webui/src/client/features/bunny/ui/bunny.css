@@ -1,0 +1,245 @@
+/*
+ * The Bunny surfaces: the workbench panel beside a Bunny conversation, the
+ * settings dialog's own frame, and the avatar tile.
+ *
+ * Everything here reads the semantic tokens, so the panel follows the light and
+ * dark bindings like every other surface. The panel is a column of its own: a
+ * 320px body when it is expanded and a 52px strip when it is not, so collapsing
+ * it takes the list away without taking the way back.
+ */
+@layer components {
+  .webui-bunny-avatar {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius_full);
+    background: var(--bg_status_blue);
+    color: var(--icon_default_accent);
+  }
+
+  .webui-bunny-avatar--regular {
+    width: 28px;
+    height: 28px;
+  }
+
+  .webui-bunny-avatar--compact {
+    width: 20px;
+    height: 20px;
+  }
+
+  .webui-bunny-glyph {
+    width: 70%;
+    height: 70%;
+  }
+
+  .webui-bunny-panel {
+    display: flex;
+    min-height: 0;
+    flex: 0 0 auto;
+    flex-direction: column;
+    border-left: 0.5px solid var(--border_default);
+    background: var(--bg_default_primary);
+  }
+
+  .webui-bunny-panel[data-webui-bunny-open="true"] {
+    width: 320px;
+  }
+
+  .webui-bunny-panel[data-webui-bunny-open="false"] {
+    width: 52px;
+  }
+
+  .webui-bunny-panel-header {
+    display: flex;
+    min-height: 46px;
+    flex: none;
+    align-items: center;
+    gap: var(--spacing_8);
+    border-bottom: 0.5px solid var(--border_light);
+    padding: 0 var(--spacing_8) 0 var(--spacing_12);
+  }
+
+  .webui-bunny-panel[data-webui-bunny-open="false"] .webui-bunny-panel-header {
+    flex-direction: column;
+    gap: var(--spacing_8);
+    padding: var(--spacing_12) 0;
+  }
+
+  .webui-bunny-panel-title {
+    min-width: 0;
+    flex: 1 1 auto;
+    margin: 0;
+    overflow: hidden;
+    color: var(--text_default_primary);
+    font-size: var(--size_14);
+    font-weight: var(--weight_medium);
+    line-height: var(--line_height_20);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .webui-bunny-panel-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--spacing_2);
+    margin-left: auto;
+  }
+
+  .webui-bunny-panel[data-webui-bunny-open="false"] .webui-bunny-panel-actions {
+    flex-direction: column;
+    margin-left: 0;
+  }
+
+  .webui-bunny-panel-body {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--spacing_8);
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: var(--spacing_12);
+  }
+
+  .webui-bunny-section-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing_8);
+    padding: 0 var(--spacing_4);
+  }
+
+  .webui-bunny-section-head h3 {
+    margin: 0;
+    color: var(--text_default_secondary);
+    font-size: var(--size_12);
+    font-weight: var(--weight_medium);
+    line-height: var(--line_height_16);
+  }
+
+  .webui-bunny-space-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing_2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .webui-bunny-space-row {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--spacing_2);
+  }
+
+  .webui-bunny-space-select {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing_8);
+    text-align: left;
+  }
+
+  .webui-bunny-space-name {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text_default_primary);
+    font-size: var(--size_14);
+    line-height: var(--line_height_20);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .webui-bunny-space-count {
+    flex: none;
+    color: var(--text_default_tertiary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+
+  .webui-bunny-space-rename {
+    flex: none;
+  }
+
+  .webui-bunny-space-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing_6);
+    border: 0.5px solid var(--border_default);
+    border-radius: var(--radius_12);
+    background: var(--bg_grouped_secondary);
+    padding: var(--spacing_8);
+  }
+
+  .webui-bunny-space-form-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing_8);
+  }
+
+  /* The settings dialog: the tab strip stays, the body under it owns the
+   * scroll, so a tall 远程 or 插件 panel scrolls inside the dialog rather than
+   * pushing the tabs out of it. */
+  .webui-bunny-settings-body {
+    overflow: hidden;
+  }
+
+  .webui-bunny-settings {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--spacing_16);
+  }
+
+  .webui-bunny-settings-content {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .webui-bunny-note {
+    color: var(--text_default_tertiary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+
+  .webui-bunny-select {
+    min-width: 220px;
+  }
+
+  /* 「使用 Bunny 管理任务」, at the right of the band under the home input: a
+   * quiet inline action, so it reads as a way in rather than as a second
+   * submit. */
+  .webui-composer-bunny-action {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing_4);
+    color: var(--text_default_secondary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+
+  .webui-composer-bunny-action-glyph {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+  }
+
+  /* The rail entry's glyph: the same mark, at the size the rail's other icons
+   * are drawn at, in the row's own text colour. */
+  .webui-rail-bunny-glyph {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 18px;
+  }
+}

@@ -120,6 +120,35 @@
     line-height: var(--line_height_16);
   }
 
+  /* The stage tag at a rail row's end (`Beta`). It reads as text, not as a
+   * colour: a pill that only differed by its fill would say nothing to a
+   * reader who cannot see the fill. */
+  .webui-rail-beta-tag {
+    display: inline-flex;
+    align-items: center;
+    border-radius: var(--radius_full);
+    background: var(--bg_status_blue);
+    padding: 0 var(--spacing_6);
+    color: var(--text_default_secondary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+
+  /* Bunny's tasks under its rail entry, shown only when the reader asked for
+   * them. They sit inside the entry's own indent so the group reads as one
+   * destination with its work under it. */
+  .webui-rail-bunny-tasks {
+    display: flex;
+    flex-direction: column;
+    padding-left: var(--spacing_12);
+  }
+  .webui-rail-bunny-tasks-label {
+    padding: var(--spacing_4) var(--spacing_8);
+    color: var(--text_default_tertiary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+
   /* The right-hand end of a rail row: how long ago the session last did
    * something, and a spinner while a turn holds it. The runtime runs sessions
    * in parallel, so without this a task that finished in the background is

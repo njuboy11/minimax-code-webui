@@ -10,7 +10,7 @@
 // The shell owns the recent menu's open state. The row owns its pending
 // native chooser.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import { WebuiDropdown } from "../../../ui/Dropdown.js";
 import { WebuiButton } from "../../../ui/button.js";
@@ -29,6 +29,8 @@ export interface WebuiComposerProjectRowProps {
   readonly onMenuOpenChange: (open: boolean) => void;
   /** The chosen directory; `undefined` means "不需要项目". */
   readonly onSelectProject: (dir: string | undefined) => void;
+  /** An action at the right of the band — 「使用 Bunny 管理任务」 on a host that has Bunny. */
+  readonly trailing?: ReactNode;
 }
 
 export function WebuiComposerProjectRow({
@@ -37,6 +39,7 @@ export function WebuiComposerProjectRow({
   menuOpen,
   onMenuOpenChange,
   onSelectProject,
+  trailing,
 }: WebuiComposerProjectRowProps) {
   const { nativeDirectoryPicker } = useWebuiBrowserCapabilities();
   const { show } = useWebuiToast();
@@ -173,6 +176,9 @@ export function WebuiComposerProjectRow({
           </WebuiButton>
         </WebuiDropdown>
       </div>
+      {trailing === undefined ? null : (
+        <div className="webui-composer-home-trailing">{trailing}</div>
+      )}
     </div>
   );
 }

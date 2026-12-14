@@ -29,7 +29,7 @@ import { MiniAppView } from "../features/miniapp/ui/MiniAppView.public.js";
 import { openDesignTab } from "../features/design/bindings/use-design.js";
 import { webuiRailIsDrawer, WEBUI_PROGRESS_PANEL_NARROW_QUERY } from "../ui/layout-thresholds.js";
 import { useOverlayLayer } from "../ui/overlay-coordinator.js";
-import { WebuiIconButton } from "../ui/button.js";
+import { WebuiButton, WebuiIconButton } from "../ui/button.js";
 import { WebuiMotionSlot, WebuiPage } from "../ui/page.js";
 import { useWebuiToast } from "../ui/toast.js";
 import { WebuiProgressOverviewPanel } from "../features/workspace/ui/WorkspaceProgressPanel.js";
@@ -133,6 +133,14 @@ import { RemotePage } from "../features/remote/ui/RemotePage.public.js";
 import { renderRemoteBody } from "../features/remote/ui/remote-tabs.js";
 import { useSessionRailActions } from "./use-session-rail-actions.js";
 import { WebuiZoneBoundary } from "./WebuiZoneBoundary.js";
+import { RailRow } from "../features/sessions/ui/RailRow.js";
+import { ChannelConnectPanel } from "../features/channel/ui/ChannelConnectPanel.public.js";
+import { BunnyGlyph } from "../features/bunny/ui/BunnyAvatar.js";
+import { BunnyWorkbenchPanel } from "../features/bunny/ui/BunnyWorkbenchPanel.js";
+import { BunnySettingsDialog } from "../features/bunny/ui/BunnySettingsDialog.js";
+import { useWebuiBunnyPreferences } from "../features/bunny/bindings/use-bunny-preferences.js";
+import { useWebuiBunnySnapshot } from "../features/bunny/bindings/use-bunny-snapshot.js";
+import { WEBUI_BUNNY_AGENT_NAME } from "../../shared/contracts/bunny.js";
 
 export interface WebuiClientFoundationAppProps {
   // Non-method props only (seed / UI / SSR). The capability methods the shell
@@ -672,6 +680,47 @@ export function WebuiClientFoundationApp(
     selectSession,
     setPageError,
   });
+  // ---- Bunny (AI Chief).
+  //
+  // The owner probes the host once. Until it answers `available` nothing is
+  // drawn, so a kernel without Bunny shows no rail entry, no composer action
+  // and no panel — rather than a control that could only fail.
+  const bunnyOwner = application.bunnyOwner;
+  const bunny = useWebuiBunnySnapshot(bunnyOwner);
+  const bunnyPreferences = useWebuiBunnyPreferences(browserStorage);
+  const [bunnySettingsOpen, setBunnySettingsOpen] = useState(false);
+  useEffect(() => {
+    void bunnyOwner.probe();
+  }, [bunnyOwner]);
+  const bunnyAvailable = bunny.availability === "available";
+  const isBunnyConversation =
+    bunnyAvailable &&
+    Boolean(selectedSessionId) &&
+    (selectedSessionId === bunny.root?.mainSessionId ||
+      selectedAgentName === WEBUI_BUNNY_AGENT_NAME);
+  // The rail's task list is a preference of this client, so the list it shows
+  // has to be read even while the workbench panel is closed.
+  useEffect(() => {
+    if (!bunnyAvailable || !bunnyPreferences.preferences.showTasksInRail) return;
+    void bunnyOwner.loadWorkbench();
+  }, [bunnyAvailable, bunnyOwner, bunnyPreferences.preferences.showTasksInRail]);
+  const openBunny = useCallback(async () => {
+    const outcome = await bunnyOwner.openRoot();
+    if (!outcome.ok) {
+      showToast({ tone: "error", message: outcome.message });
+      return;
+    }
+    dispatchShellSurface({ type: "show-conversation" });
+    selectSession(outcome.root.mainSessionId);
+    if (bunnyPreferences.preferences.collapseRailOnEnter) setRailCollapsed(true);
+  }, [
+    bunnyOwner,
+    bunnyPreferences.preferences.collapseRailOnEnter,
+    dispatchShellSurface,
+    selectSession,
+    setRailCollapsed,
+    showToast,
+  ]);
   const pluginManagementArea = webuiPluginManagementArea(shellSurface);
   const pluginManagementOpen = isPluginManagementSurface(shellSurface);
   /**
@@ -1101,6 +1150,59 @@ export function WebuiClientFoundationApp(
   );
   const closeWorkspacePanel = useCallback(() => dispatchWorkspacePanel({ type: "close-panel" }), [dispatchWorkspacePanel]);
   const manageMiniApps = useCallback(() => openPluginManagement("plugins"), [openPluginManagement]);
+  // The rail's Bunny entry, and the tasks under it when the reader asked for
+  // them. The shell builds it because it is the one place that holds both the
+  // rail's row and Bunny's state.
+  const bunnyRailEntry = bunnyAvailable ? (
+    <>
+      <RailRow
+        label="Bunny"
+        icon={<BunnyGlyph className="webui-rail-bunny-glyph" />}
+        badge={<span className="webui-rail-beta-tag">Beta</span>}
+        active={isBunnyConversation}
+        onSelect={() => void openBunny()}
+      />
+      {bunnyPreferences.preferences.showTasksInRail && bunny.assignments.length > 0 ? (
+        <div className="webui-rail-bunny-tasks">
+          <div className="webui-rail-bunny-tasks-label">Bunny 任务</div>
+          {bunny.assignments.map((assignment) => (
+            <RailRow
+              key={assignment.sessionId}
+              label={assignment.title || assignment.sessionId}
+              active={selectedSessionId === assignment.sessionId}
+              onSelect={() => {
+                dispatchShellSurface({ type: "show-conversation" });
+                selectSession(assignment.sessionId);
+              }}
+            />
+          ))}
+        </div>
+      ) : null}
+    </>
+  ) : undefined;
+  // 「使用 Bunny 管理任务」, at the right of the band under the home input. It
+  // is a way into Bunny's own conversation, not a second submit.
+  const bunnyAction = bunnyAvailable ? (
+    <WebuiButton
+      variant="quiet-secondary"
+      size="inline"
+      contentGap="tight"
+      className="webui-composer-bunny-action"
+      data-testid="composer-bunny-action"
+      onClick={() => void openBunny()}
+    >
+      <BunnyGlyph className="webui-composer-bunny-action-glyph" />
+      <span>使用 Bunny 管理任务</span>
+    </WebuiButton>
+  ) : undefined;
+  const bunnyPanel = isBunnyConversation ? (
+    <WebuiZoneBoundary zone="bunny">
+      <BunnyWorkbenchPanel
+        owner={bunnyOwner}
+        onOpenSettings={() => setBunnySettingsOpen(true)}
+      />
+    </WebuiZoneBoundary>
+  ) : undefined;
 
   return (
     <>
@@ -1178,6 +1280,7 @@ export function WebuiClientFoundationApp(
               }}
               selectedSessionId={selectedSessionId}
               hasSearchResults={railPage.sessions.length > 0}
+              {...(bunnyRailEntry === undefined ? {} : { bunnyEntry: bunnyRailEntry })}
               projectList={{
                 teamModeLabel: props.teamModeLabel, page: railPage, treePage: railTreePage,
                 projectRecords, projectLoadError: projectState.error, query: railSearchQuery,
@@ -1361,6 +1464,7 @@ export function WebuiClientFoundationApp(
                   workspaceDir={selectedSession?.workspaceDir ?? newTaskWorkspaceDir}
                   onOpenPluginManagement={openPluginManagement}
                   onSessionCreated={handleSessionCreatedViewEffect}
+                  {...(bunnyAction === undefined ? {} : { bunnyAction })}
                 /></WebuiZoneBoundary></Composer>
                 {selectedSessionId && loadMessages ? <Transcript><WebuiZoneBoundary
                   zone="transcript"
@@ -1390,6 +1494,7 @@ export function WebuiClientFoundationApp(
                 /></WebuiZoneBoundary></Transcript> : null}
               </>}
               progressPanel={progressPanelContent}
+              {...(bunnyPanel === undefined ? {} : { bunnyPanel })}
               workspacePanel={workspacePanel.open ? <WebuiZoneBoundary zone="workspace"><WebuiWorkspacePanel
                 state={workspacePanel} dispatch={dispatchWorkspacePanel} sessionId={selectedSessionId}
                 workspaceDir={selectedSession?.workspaceDir} workspaceFileUrl={workspacePort.workspaceFileUrl}
@@ -1415,6 +1520,19 @@ export function WebuiClientFoundationApp(
         mountTarget={miniAppMountTarget}
         onWindowModeChange={onMiniAppWindowModeChange}
       /> : null}
+      {bunnySettingsOpen && settingsPortalTarget ? (
+        <BunnySettingsDialog
+          open
+          onClose={() => setBunnySettingsOpen(false)}
+          owner={bunnyOwner}
+          portalTarget={settingsPortalTarget}
+          preferences={bunnyPreferences.preferences}
+          onPreferenceChange={bunnyPreferences.set}
+          remotePanel={<ChannelConnectPanel owner={application.channelOwner} />}
+          pluginsPanel={<PluginCatalogue initialArea="plugins" selectedSessionId={selectedSessionId} />}
+          locale={browserStorage.getItem("mavis-locale") ?? "en"}
+        />
+      ) : null}
       {connectionSettingsOpen && settingsPortalTarget ? createPortal(
         <SettingsModal
           open

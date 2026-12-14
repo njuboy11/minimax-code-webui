@@ -798,4 +798,14 @@
     color: var(--text_default_tertiary);
   }
 
+  /* The right end of the band under the input. The band is the project row's
+   * own full-width flex line, so an action handed in here sits at its right
+   * without the row having to know what it is. */
+  .webui-composer-home-trailing {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    margin-left: auto;
+  }
+
 }

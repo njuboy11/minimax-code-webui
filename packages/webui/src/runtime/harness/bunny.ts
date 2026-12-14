@@ -27,81 +27,83 @@ export function createBunnyAdapter(
   | "createBunnySpace"
   | "updateBunnySpace"
 > {
-  const cliService = requireCliService(host);
+  // Resolved per call, like the other adapters: a host assembled without a CLI
+  // service must fail when Bunny is used, not while the adapter is being built.
+  const cliService = () => requireCliService(host);
   return {
     async getBunnyRoot() {
-      const member = cliService.getBunnyRoot;
+      const member = cliService().getBunnyRoot;
       if (!member) throw new Error(UNSUPPORTED);
-      return member.call(cliService);
+      return member.call(cliService());
     },
 
     async listBunnySpaces() {
-      const member = cliService.listBunnySpaces;
+      const member = cliService().listBunnySpaces;
       if (!member) throw new Error(UNSUPPORTED);
-      return member.call(cliService);
+      return member.call(cliService());
     },
 
     async listBunnyAssignments(request) {
-      const member = cliService.listBunnyOpenAssignments;
+      const member = cliService().listBunnyOpenAssignments;
       if (!member) throw new Error(UNSUPPORTED);
       // The workbench lists Bunny's own tasks; another agent's are reachable
       // by naming it, which is the runtime's parameter rather than a second
       // operation here.
       return member.call(
-        cliService,
+        cliService(),
         request?.agentName ?? WEBUI_BUNNY_AGENT_NAME,
         request?.limit,
       );
     },
 
     async getBunnyViewState() {
-      const member = cliService.getBunnyViewState;
+      const member = cliService().getBunnyViewState;
       if (!member) throw new Error(UNSUPPORTED);
-      return member.call(cliService);
+      return member.call(cliService());
     },
 
     async reportBunnyViewState(request) {
-      const member = cliService.reportBunnyViewState;
+      const member = cliService().reportBunnyViewState;
       if (!member) throw new Error(UNSUPPORTED);
-      member.call(cliService, request);
+      member.call(cliService(), request);
       return { success: true as const };
     },
 
     async getBunnyModelPlans(request) {
-      const member = cliService.getBunnyModelPlans;
+      const member = cliService().getBunnyModelPlans;
       if (!member) throw new Error(UNSUPPORTED);
-      const plans = await member.call(cliService, request.sessionId);
+      const plans = await member.call(cliService(), request.sessionId);
       // The runtime's own state may carry no preset list at all; the browser
       // reads a list, so the absence is narrowed here rather than there.
       return { ...plans, modelPresets: plans.modelPresets ?? [] };
     },
 
     async applyBunnyModelPreset(request) {
-      const member = cliService.applyBunnyModelPreset;
+      const member = cliService().applyBunnyModelPreset;
       if (!member) throw new Error(UNSUPPORTED);
-      await member.call(cliService, request.sessionId, request.presetId);
+      await member.call(cliService(), request.sessionId, request.presetId);
       return { success: true as const };
     },
 
     async changeBunnyTaskModel(request) {
-      const member = cliService.changeBunnyTaskModel;
+      const member = cliService().changeBunnyTaskModel;
       if (!member) throw new Error(UNSUPPORTED);
-      return { success: await member.call(cliService, request.model ?? undefined) };
+      return { success: await member.call(cliService(), request.model ?? undefined) };
     },
 
     async createBunnySpace(request) {
-      const member = cliService.createBunnySpace;
+      const member = cliService().createBunnySpace;
       if (!member) throw new Error(UNSUPPORTED);
-      return member.call(cliService, {
+      return member.call(cliService(), {
         name: request.name,
         ...(request.goal !== undefined ? { goal: request.goal } : {}),
       });
     },
 
     async updateBunnySpace(request) {
-      const member = cliService.updateBunnySpace;
+      const member = cliService().updateBunnySpace;
       if (!member) throw new Error(UNSUPPORTED);
-      return member.call(cliService, request.spaceId, {
+      return member.call(cliService(), request.spaceId, {
         ...(request.name !== undefined ? { name: request.name } : {}),
         ...(request.goal !== undefined ? { goal: request.goal } : {}),
       });
