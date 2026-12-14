@@ -120,7 +120,9 @@ export function BunnyGeneralSettingsView(props: BunnyGeneralSettingsViewProps): 
                 className="webui-bunny-select"
               />
             ) : (
-              <span className="webui-bunny-note">{WEBUI_BUNNY_NO_PRESETS}</span>
+              // The row's own description already says there is nothing to pick; the control
+              // slot keeps the same placeholder the 助手模型 row uses rather than repeating it.
+              <span className="webui-bunny-note">—</span>
             )}
           </SettingsRow>
         )}
@@ -163,7 +165,7 @@ export function BunnyGeneralSettingsView(props: BunnyGeneralSettingsViewProps): 
               className="webui-bunny-select"
             />
           ) : (
-            <span className="webui-bunny-note">{WEBUI_BUNNY_NO_PRESETS}</span>
+            <span className="webui-bunny-note">—</span>
           )}
         </SettingsRow>
       </SettingsSection>

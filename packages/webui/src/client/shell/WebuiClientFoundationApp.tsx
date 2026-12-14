@@ -134,7 +134,7 @@ import { renderRemoteBody } from "../features/remote/ui/remote-tabs.js";
 import { useSessionRailActions } from "./use-session-rail-actions.js";
 import { WebuiZoneBoundary } from "./WebuiZoneBoundary.js";
 import { RailRow } from "../features/sessions/ui/RailRow.js";
-import { ChannelConnectPanel } from "../features/channel/ui/ChannelConnectPanel.public.js";
+import { BunnyRemotePanelGate } from "./BunnyRemotePanelGate.js";
 import { BunnyGlyph } from "../features/bunny/ui/BunnyAvatar.js";
 import { BunnyWorkbenchPanel } from "../features/bunny/ui/BunnyWorkbenchPanel.js";
 import { BunnySettingsDialog } from "../features/bunny/ui/BunnySettingsDialog.js";
@@ -1528,7 +1528,7 @@ export function WebuiClientFoundationApp(
           portalTarget={settingsPortalTarget}
           preferences={bunnyPreferences.preferences}
           onPreferenceChange={bunnyPreferences.set}
-          remotePanel={<ChannelConnectPanel owner={application.channelOwner} />}
+          remotePanel={<BunnyRemotePanelGate owner={application.channelOwner} />}
           pluginsPanel={<PluginCatalogue initialArea="plugins" selectedSessionId={selectedSessionId} />}
           locale={browserStorage.getItem("mavis-locale") ?? "en"}
         />

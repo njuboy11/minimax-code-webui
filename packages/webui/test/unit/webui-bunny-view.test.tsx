@@ -297,6 +297,10 @@ describe("the 通用 settings page", () => {
     expect(markup).toContain("Bunny 助手模型");
     expect(markup).toContain("任务模型");
     expect(markup).toContain("暂时没有可选预设。");
+    // Each of the two rows that have nothing to pick says so once, in its own
+    // description: a control slot repeating the same sentence reads as a second,
+    // different answer.
+    expect(markup.split("暂时没有可选预设。").length - 1).toBe(2);
     // Nothing to pick, so nothing that could ask the host for a preset it never
     // sent: no dropdown at all.
     expect(markup).not.toContain('role="combobox"');
