@@ -290,12 +290,8 @@ describe("the workbench panel", () => {
 function general(overrides: Partial<BunnyGeneralSettingsViewProps> = {}): string {
   return renderToStaticMarkup(
     createElement(BunnyGeneralSettingsView, {
-      status: "ready",
-      locale: "zh-CN",
       preferences: { collapseRailOnEnter: false, showTasksInRail: false },
       onPreferenceChange: () => undefined,
-      onApplyPreset: () => undefined,
-      onReload: () => undefined,
       ...overrides,
     }),
   );
@@ -314,19 +310,10 @@ describe("the 通用 settings page", () => {
     expect(markup).toContain("Bunny 派发的任务用的模型");
     expect(markup).toContain('data-testid="coordinator-picker"');
     expect(markup).toContain('data-testid="task-model-picker"');
-    // No preset is offered, so no preset row is drawn: nothing that could ask
-    // the host for a preset it never sent.
+    // The two pickers are the whole model section: no preset control the
+    // official settings do not have, and nothing else that could write a model.
     expect(markup).not.toContain("模型模式");
     expect(markup).not.toContain('role="combobox"');
-  });
-
-  it("draws the preset row only when the runtime offers a preset", () => {
-    const markup = general({
-      plans: { modelPresets: [preset("fast")], modelPresetId: "fast" },
-    });
-    expect(markup).toContain("模型模式");
-    expect(markup).toContain('role="combobox"');
-    expect(markup).toContain("fast 预设");
   });
 
   it("offers the way back to the default only while a task model is saved", () => {
@@ -343,13 +330,6 @@ describe("the 通用 settings page", () => {
       onClearTaskModel: () => undefined,
     });
     expect(unset).not.toContain("恢复默认");
-  });
-
-  it("says a plan it could not read, and offers to read it again", () => {
-    const markup = general({ status: "error" });
-    expect(markup).toContain("暂时读不到模型方案");
-    expect(markup).toContain("重新读取");
-    expect(markup).not.toContain('role="combobox"');
   });
 
   it("carries the two layout switches as named controls", () => {
