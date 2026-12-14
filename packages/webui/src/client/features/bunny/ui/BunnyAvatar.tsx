@@ -34,8 +34,17 @@ export function BunnyAvatar({
 }: {
   readonly size?: "compact" | "regular";
 }): ReactElement {
+  // The modifier class is written out rather than interpolated. The build keeps
+  // a rule only when the scanned sources contain its selector, and a
+  // `webui-bunny-avatar--${size}` template is not a selector it can see: both
+  // size rules were dropped, the tile took its content's size and pushed the
+  // panel's title and settings button out of the header.
+  const className =
+    size === "compact"
+      ? "webui-bunny-avatar webui-bunny-avatar--compact"
+      : "webui-bunny-avatar webui-bunny-avatar--regular";
   return (
-    <span className={`webui-bunny-avatar webui-bunny-avatar--${size}`} aria-hidden="true">
+    <span className={className} aria-hidden="true">
       <BunnyGlyph className="webui-bunny-glyph" />
     </span>
   );
