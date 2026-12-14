@@ -947,6 +947,24 @@ export function WebuiClientFoundationApp(
     queries: workspaceQueries.files,
     selectedSessionId,
   });
+  /**
+   * A Bunny conversation starts with the 进度 panel retracted.
+   *
+   * Bunny's own workbench sits beside that conversation, and the progress panel
+   * is not what the reader came for — so it opens retracted there, once per
+   * session, and stays exactly where the reader then leaves it: a session whose
+   * panel they opened is not collapsed again behind their back.
+   *
+   * A layout effect, not an effect: the panel is drawn open on the first render,
+   * and this write has to land before the browser paints that frame.
+   */
+  const bunnyProgressSettled = useRef(new Set<string>());
+  useLayoutEffect(() => {
+    if (!isBunnyConversation || !selectedSessionId) return;
+    if (bunnyProgressSettled.current.has(selectedSessionId)) return;
+    bunnyProgressSettled.current.add(selectedSessionId);
+    if (progressPanelOpen) setProgressPanelOpen(false);
+  }, [isBunnyConversation, selectedSessionId, progressPanelOpen, setProgressPanelOpen]);
   const [floatingMiniApp, setFloatingMiniApp] = useState<{ readonly pluginId: string; readonly sessionId?: string }>();
   const [miniAppMountTarget, setMiniAppMountTarget] = useState<HTMLDivElement | null>(null);
   const [miniAppToolbarTarget, setMiniAppToolbarTarget] = useState<HTMLDivElement | null>(null);
