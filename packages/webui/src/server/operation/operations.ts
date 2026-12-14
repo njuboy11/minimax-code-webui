@@ -287,6 +287,19 @@ export function createOperationRegistry(
   registerOperation(registry, entry("selectModel"));
   registerOperation(registry, entry("getAdvisor"));
   registerOperation(registry, entry("selectAdvisor"));
+  // Bunny (AI Chief). Registered unconditionally like the rest of batch C: a
+  // host without Bunny answers from the binding's missing policy, not from a
+  // missing registry entry.
+  registerOperation(registry, entry("getBunnyRoot"));
+  registerOperation(registry, entry("listBunnySpaces"));
+  registerOperation(registry, entry("listBunnyAssignments"));
+  registerOperation(registry, entry("getBunnyViewState"));
+  registerOperation(registry, entry("reportBunnyViewState"));
+  registerOperation(registry, entry("getBunnyModelPlans"));
+  registerOperation(registry, entry("applyBunnyModelPreset"));
+  registerOperation(registry, entry("changeBunnyTaskModel"));
+  registerOperation(registry, entry("createBunnySpace"));
+  registerOperation(registry, entry("updateBunnySpace"));
   registerOperation(registry, entry("listArtifacts"));
   registerOperation(registry, entry("listSkills"));
   registerOperation(registry, entry("pluginManagement"));
