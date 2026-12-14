@@ -186,6 +186,22 @@ interface CliBunnyPort {
   ensure(): Promise<{ bunny: { agentName: string; mainSessionId: string } }>;
   viewState(): CliBunnyViewState | undefined;
   reportViewState(input: Omit<CliBunnyViewState, "reportedAtMs">): void;
+  /**
+   * The task model the next dispatched task takes; `undefined` when none is saved.
+   *
+   * Bunny's own read, not the plan's: the setting lives in the root's plan once a preset has
+   * been applied and in Bunny's own store until then, and this is the one answer that covers
+   * both.
+   */
+  taskModel(): Promise<BunnyTaskModel | undefined>;
+  /**
+   * Saves the task model, or clears it with `undefined`.
+   *
+   * The runtime validates it (a model it cannot resolve is refused, not saved) and writes it
+   * wherever the setting currently lives, so a host that never applied a preset can still
+   * choose one.
+   */
+  setTaskModel(model: BunnyTaskModel | undefined): Promise<BunnyTaskModel | undefined>;
 }
 
 interface CliBunnyWorklinePort extends Pick<BunnyWorklineService, "list" | "create" | "update"> {}
@@ -1143,21 +1159,17 @@ export class CliService {
    * The presets Bunny offers this root, the one the root currently matches, and the task model the
    * root dispatches with.
    *
-   * `view` answers with the presets and the matched one; the root's own task model is a second
-   * read on the same port, and it is the one that wins — after an override, the preset's task
-   * model is not what a dispatched task runs on. A caller that saw only the view would name the
-   * wrong model, so the two travel together.
+   * `view` answers with the presets and the matched one; the task model is Bunny's own setting
+   * (the root's plan once a preset has been applied, its own store until then) and it is the one
+   * that wins — after an override, the preset's task model is not what a dispatched task runs on.
+   * A caller that saw only the view would name the wrong model, so the two travel together.
    */
   async getBunnyModelPlans(
     sessionId: string,
   ): Promise<Awaited<ReturnType<CliBunnyModelPlansPort["view"]>>> {
-    const plans = this.requireBunnyModelPlans();
-    const view = await plans.view(sessionId);
-    const active = await plans.activeTask();
-    // `null` is the root's own "cleared on purpose" and reads as no task model
-    // here: the runtime's own state type has no null, and a cleared override
-    // means the root dispatches with its default rather than with a preset's.
-    return { ...view, taskModel: active?.task ?? view.taskModel };
+    const view = await this.requireBunnyModelPlans().view(sessionId);
+    const taskModel = await this.requireBunny().taskModel();
+    return { ...view, taskModel };
   }
 
   /** Applies a preset (coordinator + task model); an empty id clears the preset, keeping the task model. */
@@ -1165,9 +1177,14 @@ export class CliService {
     await this.requireBunnyModelPlans().apply(sessionId, presetId);
   }
 
-  /** The task model the next dispatched task takes; `undefined` clears the override. */
-  async changeBunnyTaskModel(model?: BunnyTaskModel): Promise<boolean> {
-    return this.requireBunnyModelPlans().changeTask(model);
+  /**
+   * Saves the task model the next dispatched task takes; `undefined` clears it.
+   *
+   * Bunny's own write, which is the one that works whether or not a preset was ever applied: it
+   * validates the model against the runtime and stores it where the setting lives.
+   */
+  async changeBunnyTaskModel(model?: BunnyTaskModel): Promise<BunnyTaskModel | undefined> {
+    return this.requireBunny().setTaskModel(model);
   }
 
   async createBunnySpace(

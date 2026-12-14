@@ -1204,16 +1204,14 @@ export function WebuiClientFoundationApp(
       />
     </WebuiZoneBoundary>
   ) : undefined;
-  // A Bunny turn does not run on a model this composer chooses: the main
-  // conversation runs on the root session's own model and the tasks it
-  // dispatches on the root's task model, both chosen in Bunny's own settings. So
-  // the picker — which writes this session's model — is replaced by what the two
+  // A Bunny turn does not run on a model this composer chooses: Bunny's own
+  // conversation runs on the root session's model and the tasks it dispatches
+  // on the root's task model, both chosen in Bunny's own settings. So the
+  // picker — which writes this session's model — is replaced by what the two
   // actually are. Everywhere else the picker stays.
-  const bunnyModelReadout = isBunnyConversation
-    ? (sessionModel: { readonly name: string; readonly level: string }) => (
-        <BunnyModelReadout owner={bunnyOwner} sessionModel={sessionModel} />
-      )
-    : undefined;
+  const bunnyModelReadout = isBunnyConversation ? (
+    <BunnyModelReadout owner={bunnyOwner} />
+  ) : undefined;
 
   return (
     <>

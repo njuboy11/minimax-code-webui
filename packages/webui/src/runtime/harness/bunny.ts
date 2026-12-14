@@ -88,7 +88,11 @@ export function createBunnyAdapter(
     async changeBunnyTaskModel(request) {
       const member = cliService().changeBunnyTaskModel;
       if (!member) throw new Error(UNSUPPORTED);
-      return { success: await member.call(cliService(), request.model ?? undefined) };
+      // The runtime validates the model itself and refuses one it cannot
+      // resolve, so the write either lands or throws — there is no second
+      // answer to narrow here.
+      await member.call(cliService(), request.model ?? undefined);
+      return { success: true as const };
     },
 
     async createBunnySpace(request) {

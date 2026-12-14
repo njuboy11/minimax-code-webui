@@ -266,18 +266,12 @@ export function WebuiComposer({
   readonly bunnyAction?: ReactNode;
   /**
    * The read-only model readout, drawn where the model picker would be, on a
-   * conversation whose model is not the session's own to choose — a Bunny
-   * conversation, whose main turn runs on this session's model and whose
-   * dispatched tasks run on the root's task model.
-   *
-   * It is a function because the session's own model is this component's read:
-   * the shell builds the readout and leaves it out everywhere else, so the
-   * picker stays the picker's and the composer never learns the business.
+   * conversation whose model is not this session's to choose — a Bunny
+   * conversation, whose turn runs on the Bunny root's own two models. The shell
+   * builds it and leaves it out everywhere else, so the picker stays the
+   * picker's and the composer never learns the business.
    */
-  readonly bunnyModelReadout?: (sessionModel: {
-    readonly name: string;
-    readonly level: string;
-  }) => ReactNode;
+  readonly bunnyModelReadout?: ReactNode;
 }): ReactElement {
 
   const { dom } = useWebuiBrowserCapabilities();
@@ -1277,18 +1271,7 @@ export function WebuiComposer({
                     usageQuota={usageQuota}
                     planModel={selectedModel}
                   />
-                  {bunnyModelReadout ? (
-                    bunnyModelReadout({
-                      // The same two answers the picker's trigger gives: the
-                      // model's own display name, else its qualified id; and
-                      // the level resolved from the option list the panel's
-                      // slider reads.
-                      name: selectedModel
-                        ? (selectedModel.displayName ?? `${selectedModel.providerId}/${selectedModel.modelId}`)
-                        : "",
-                      level: selectedModel ? chipLevelLabel(thinkingOptions, selectedModel.thinking?.effort) : "",
-                    })
-                  ) : (
+                  {bunnyModelReadout ?? (
                     <WebuiModelPicker
                       models={enabledModels}
                       selected={selectedModel}

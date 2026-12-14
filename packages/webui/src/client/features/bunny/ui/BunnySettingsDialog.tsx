@@ -1,11 +1,17 @@
 // The Bunny settings: 通用 / 远程 / 插件.
 //
-// The 通用 page is a pure render of the plan the owner holds, so both of its
-// states are assertable through `renderToStaticMarkup` — including the one the
-// runtime is in today, where no preset is offered at all: an empty dropdown is
-// not drawn, and nothing on the page can ask the host for a preset it never
-// sent. The two other tabs are the client's existing panels, handed in as
-// nodes: this business does not reach into another one for them.
+// The 通用 page is where Bunny's two models are chosen — the assistant model
+// (the Bunny root session's own model, with its thinking level) and the task
+// model (what a dispatched task runs on, with its own level). Both are free
+// picks from the runtime's catalogue, exactly as the official settings offer
+// them; the preset row above them is only a shortcut the runtime ships when it
+// has presets to offer.
+//
+// The 通用 page is a pure render of the plan plus the two controls it is handed,
+// so its branches are assertable through `renderToStaticMarkup` — including the
+// one the runtime is in today, where no preset is offered at all. The two other
+// tabs are the client's existing panels, handed in as nodes: this business does
+// not reach into another one for them.
 import { useEffect, useId, useState, type ReactElement, type ReactNode } from "react";
 
 import { WebuiButton } from "../../../ui/button.js";
@@ -21,10 +27,15 @@ import {
 import { ToggleSwitch } from "../../../ui/ToggleSwitch.js";
 import { WebuiDialog } from "../../../ui/dialog.js";
 import { useWebuiToast } from "../../../ui/toast.js";
+import { useWebuiModelsWorkflows, useWebuiModelsWorkflowsState } from "../../../bindings/use-query-state.js";
+import { WebuiModelPicker } from "../../models/ui/ModelPicker.public.js";
+import { buildWebuiModelSelectionRequest } from "../../models/contracts/model-selection.js";
+import type { WebuiModelPickerDraft } from "../../models/contracts/model-view.js";
+import { chipLevelLabel, resolveEffortOptions } from "../../models/projection/thinking-control.public.js";
+import type { WebuiModelEntry } from "../../../../shared/contracts/models.js";
 import { useWebuiBunnySnapshot } from "../bindings/use-bunny-snapshot.js";
 import {
   readWebuiBunnyModelPresets,
-  WEBUI_BUNNY_NO_PRESETS,
   type WebuiBunnyLoadStatus,
   type WebuiBunnyMutation,
   type WebuiBunnyOwner,
@@ -39,16 +50,12 @@ import type {
 } from "../projection/bunny-preferences.js";
 import {
   WEBUI_BUNNY_CUSTOM_PRESET_VALUE,
-  WEBUI_BUNNY_FOLLOW_PRESET_VALUE,
   WEBUI_BUNNY_MODEL_UNSET,
-  webuiBunnyCoordinatorModel,
+  webuiBunnyEffortLabel,
   webuiBunnyModelSummary,
   webuiBunnyPresetOptions,
   webuiBunnyPresetValue,
   webuiBunnyTaskModel,
-  webuiBunnyTaskModelForKey,
-  webuiBunnyTaskModelOptions,
-  webuiBunnyTaskModelValue,
 } from "../projection/bunny-view.js";
 
 export type WebuiBunnySettingsTab = "general" | "remote" | "plugins";
@@ -59,6 +66,41 @@ const TABS: readonly WebuiSegmentedControlOption<WebuiBunnySettingsTab>[] = [
   { value: "plugins", label: "插件" },
 ];
 
+/** What the task-model control shows when nothing is saved. */
+export const WEBUI_BUNNY_TASK_MODEL_UNSET = "跟随默认";
+/** What the task-model control shows when the saved model could not be read. */
+export const WEBUI_BUNNY_TASK_MODEL_UNREADABLE = "读不到模型方案";
+
+/**
+ * The task model a pick stands for: the catalogue model with the draft's own
+ * choices applied, in the shape the runtime saves.
+ */
+export function webuiBunnyTaskModelForPick(
+  model: WebuiModelEntry,
+  draft: WebuiModelPickerDraft = {},
+): WebuiBunnyModelRef {
+  const variant = draft.variant !== undefined ? draft.variant : model.variant;
+  const contextLimit =
+    draft.contextLimit !== undefined
+      ? draft.contextLimit
+      : typeof model.contextLimit === "number"
+        ? model.contextLimit
+        : undefined;
+  // `null` is the picker's "back to the model's own default", and a task model
+  // without a level takes the runtime's own task rule.
+  const effort =
+    draft.thinkingEffort === undefined
+      ? model.thinking?.effort
+      : (draft.thinkingEffort ?? undefined);
+  return {
+    providerId: model.providerId,
+    modelId: model.modelId,
+    ...(variant !== undefined ? { variant } : {}),
+    ...(contextLimit !== undefined ? { contextLimit } : {}),
+    ...(effort ? { effort } : {}),
+  };
+}
+
 export interface BunnyGeneralSettingsViewProps {
   readonly status: WebuiBunnyLoadStatus;
   readonly plans?: WebuiBunnyModelPlans;
@@ -67,28 +109,27 @@ export interface BunnyGeneralSettingsViewProps {
   readonly preferences: WebuiBunnyPreferences;
   readonly onPreferenceChange: (key: WebuiBunnyPreferenceKey, value: boolean) => void;
   readonly onApplyPreset: (presetId: string) => void;
-  readonly onChangeTaskModel: (model: WebuiBunnyModelRef | null) => void;
   readonly onReload: () => void;
+  /** The Bunny 助手模型 control: the root session's own model and its level. */
+  readonly coordinatorPicker?: ReactNode;
+  /** The 任务模型 control: the model a dispatched task runs on, and its level. */
+  readonly taskModelPicker?: ReactNode;
+  /** Clears the saved task model, so tasks follow the runtime's own default. */
+  readonly onClearTaskModel?: () => void;
 }
 
-/** The 通用 page, as a pure render of a plan and two preferences. */
+/** The 通用 page, as a pure render of a plan, two controls and two preferences. */
 export function BunnyGeneralSettingsView(props: BunnyGeneralSettingsViewProps): ReactElement {
   const base = useId();
   const presetLabelId = `${base}-preset-label`;
-  const taskLabelId = `${base}-task-label`;
   const plans = props.plans;
   const presets = readWebuiBunnyModelPresets(plans);
   const loading = props.status === "idle" || props.status === "loading";
   const unreadable = props.status === "error";
-  const coordinator = webuiBunnyCoordinatorModel(plans);
-  const taskModel = webuiBunnyTaskModel(plans);
-  const override = plans?.taskModel ?? null;
-  // A control is drawn only when the runtime offers something to choose. With
-  // no preset and no override there is nothing to pick, and an empty dropdown
-  // would invite a press the host can only refuse.
+  // A preset row is drawn only when the runtime offers one to apply: an empty
+  // dropdown would invite a press the host can only refuse.
   const presetChoices = presets.length > 0;
-  const taskChoices = presets.length > 0 || override !== null;
-  const taskOptions = webuiBunnyTaskModelOptions(plans);
+  const taskModel = webuiBunnyTaskModel(plans);
   return (
     <SettingsPage testId="bunny-settings-general">
       <SettingsSection title="模型" testId="bunny-settings-models">
@@ -102,72 +143,47 @@ export function BunnyGeneralSettingsView(props: BunnyGeneralSettingsViewProps): 
               重新读取
             </WebuiButton>
           </SettingsRow>
-        ) : (
+        ) : presetChoices ? (
           <SettingsRow
             title={<span id={presetLabelId}>模型模式</span>}
-            description={presetChoices ? "Bunny 与它派发的任务共用这一组模型" : WEBUI_BUNNY_NO_PRESETS}
+            description="一次套用总控与任务两组模型"
             testId="bunny-preset-row"
           >
-            {presetChoices ? (
-              <WebuiSelectMenu
-                id={`${base}-preset-select`}
-                labelId={presetLabelId}
-                options={webuiBunnyPresetOptions(plans, props.locale)}
-                value={webuiBunnyPresetValue(plans)}
-                onChange={(value) => {
-                  if (value === WEBUI_BUNNY_CUSTOM_PRESET_VALUE) return;
-                  props.onApplyPreset(value);
-                }}
-                className="webui-bunny-select"
-              />
-            ) : (
-              // The row's own description already says there is nothing to pick; the control
-              // slot keeps the same placeholder the 助手模型 row uses rather than repeating it.
-              <span className="webui-bunny-note">—</span>
-            )}
-          </SettingsRow>
-        )}
-        <SettingsDivider />
-        <SettingsRow
-          title="Bunny 助手模型"
-          description={coordinator ? "Bunny 自己对话用的模型" : WEBUI_BUNNY_MODEL_UNSET}
-          testId="bunny-coordinator-row"
-        >
-          <span className="webui-bunny-note">
-            {coordinator ? webuiBunnyModelSummary(coordinator) : "—"}
-          </span>
-        </SettingsRow>
-        <SettingsDivider />
-        <SettingsRow
-          title={<span id={taskLabelId}>任务模型</span>}
-          description={
-            taskChoices
-              ? taskModel
-                ? `当前：${webuiBunnyModelSummary(taskModel)}`
-                : "当前：跟随模型模式"
-              : WEBUI_BUNNY_NO_PRESETS
-          }
-          testId="bunny-task-model-row"
-        >
-          {taskChoices ? (
             <WebuiSelectMenu
-              id={`${base}-task-select`}
-              labelId={taskLabelId}
-              options={taskOptions}
-              value={webuiBunnyTaskModelValue(plans)}
+              id={`${base}-preset-select`}
+              labelId={presetLabelId}
+              options={webuiBunnyPresetOptions(plans, props.locale)}
+              value={webuiBunnyPresetValue(plans)}
               onChange={(value) => {
-                if (value === WEBUI_BUNNY_FOLLOW_PRESET_VALUE) {
-                  props.onChangeTaskModel(null);
-                  return;
-                }
-                const model = webuiBunnyTaskModelForKey(plans, value);
-                if (model) props.onChangeTaskModel(model);
+                if (value === WEBUI_BUNNY_CUSTOM_PRESET_VALUE) return;
+                props.onApplyPreset(value);
               }}
               className="webui-bunny-select"
             />
-          ) : (
-            <span className="webui-bunny-note">—</span>
-          )}
+          </SettingsRow>
+        ) : null}
+        {presetChoices || loading || unreadable ? <SettingsDivider /> : null}
+        <SettingsRow
+          title="Bunny 助手模型"
+          description="Bunny 自己对话用的模型"
+          testId="bunny-coordinator-row"
+        >
+          {props.coordinatorPicker ?? <span className="webui-bunny-note">{WEBUI_BUNNY_MODEL_UNSET}</span>}
+        </SettingsRow>
+        <SettingsDivider />
+        <SettingsRow
+          title="任务模型"
+          description="Bunny 派发的任务用的模型"
+          testId="bunny-task-model-row"
+        >
+          <span className="webui-bunny-task-model-control">
+            {props.taskModelPicker ?? <span className="webui-bunny-note">{WEBUI_BUNNY_TASK_MODEL_UNSET}</span>}
+            {taskModel && props.onClearTaskModel ? (
+              <WebuiButton variant="quiet-secondary" size="compact" onClick={props.onClearTaskModel}>
+                恢复默认
+              </WebuiButton>
+            ) : null}
+          </span>
         </SettingsRow>
       </SettingsSection>
       <SettingsSection title="布局" testId="bunny-settings-layout">
@@ -211,17 +227,89 @@ export interface BunnySettingsDialogProps {
 export function BunnySettingsDialog(props: BunnySettingsDialogProps): ReactElement | null {
   const { open, onClose, owner, portalTarget } = props;
   const snapshot = useWebuiBunnySnapshot(owner);
+  const modelsWorkflows = useWebuiModelsWorkflows();
+  // The subscription, not the value: the models owner publishes on every
+  // catalogue commit, and this reads the root session's own entry below.
+  useWebuiModelsWorkflowsState();
   const { show } = useWebuiToast();
   const [tab, setTab] = useState<WebuiBunnySettingsTab>("general");
   useEffect(() => {
     if (open) void owner.loadModelPlans();
   }, [open, owner]);
+  const rootSessionId = snapshot.root?.mainSessionId;
+  useEffect(() => {
+    if (open && rootSessionId) void modelsWorkflows?.acquireModels(rootSessionId);
+  }, [open, modelsWorkflows, rootSessionId]);
   if (!portalTarget) return null;
 
   const announce = (outcome: WebuiBunnyMutation): void => {
     if (outcome.ok) return;
     show({ tone: outcome.kind === "unavailable" ? "info" : "error", message: outcome.message });
   };
+
+  // The catalogue of Bunny's own conversation: the assistant model is that
+  // session's model, so its list is the one the picker offers.
+  const models = rootSessionId ? (modelsWorkflows?.readModelsFor(rootSessionId).value ?? []) : [];
+  const enabledModels = models.filter((model) => model.enabled !== false);
+  const selected = models.find((model) => model.selected);
+  const taskModel = webuiBunnyTaskModel(snapshot.plans);
+  const taskEntry = taskModel
+    ? enabledModels.find(
+        (model) => model.providerId === taskModel.providerId && model.modelId === taskModel.modelId,
+      )
+    : undefined;
+  const taskTriggerLabel =
+    snapshot.plansStatus === "error"
+      ? WEBUI_BUNNY_TASK_MODEL_UNREADABLE
+      : taskModel
+        ? webuiBunnyModelSummary(taskModel)
+        : WEBUI_BUNNY_TASK_MODEL_UNSET;
+
+  const pickCoordinator = async (
+    model: WebuiModelEntry,
+    draft: WebuiModelPickerDraft,
+  ): Promise<void> => {
+    if (!modelsWorkflows || !rootSessionId) return;
+    try {
+      // The owner checks the runtime's own success flag and re-reads the
+      // catalogue, so the trigger follows the write.
+      await modelsWorkflows.selectModel(
+        buildWebuiModelSelectionRequest(model, draft, rootSessionId),
+      );
+    } catch (error) {
+      show({ tone: "error", message: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+    // The plan reads the root's model to say whether a preset still matches, so
+    // a new assistant model can change what the task model follows.
+    await owner.loadModelPlans();
+  };
+  const pickTaskModel = async (
+    model: WebuiModelEntry,
+    draft: WebuiModelPickerDraft,
+  ): Promise<void> => {
+    announce(await owner.changeTaskModel(webuiBunnyTaskModelForPick(model, draft)));
+  };
+
+  const coordinatorPicker = (
+    <WebuiModelPicker
+      models={enabledModels}
+      selected={selected}
+      triggerLevel={selected ? chipLevelLabel(resolveEffortOptions(selected), selected.thinking?.effort) : ""}
+      onSelect={(model, draft) => void pickCoordinator(model, draft)}
+      onSettingChange={(model, draft) => void pickCoordinator(model, draft)}
+    />
+  );
+  const taskModelPicker = (
+    <WebuiModelPicker
+      models={enabledModels}
+      selected={taskEntry}
+      triggerLabel={taskTriggerLabel}
+      triggerLevel={webuiBunnyEffortLabel(taskModel)}
+      onSelect={(model, draft) => void pickTaskModel(model, draft)}
+      onSettingChange={(model, draft) => void pickTaskModel(model, draft)}
+    />
+  );
 
   return (
     <WebuiDialog
@@ -252,8 +340,10 @@ export function BunnySettingsDialog(props: BunnySettingsDialogProps): ReactEleme
               preferences={props.preferences}
               onPreferenceChange={props.onPreferenceChange}
               onApplyPreset={(presetId) => void owner.applyPreset(presetId).then(announce)}
-              onChangeTaskModel={(model) => void owner.changeTaskModel(model).then(announce)}
               onReload={() => void owner.loadModelPlans()}
+              coordinatorPicker={coordinatorPicker}
+              taskModelPicker={taskModelPicker}
+              onClearTaskModel={() => void owner.changeTaskModel(null).then(announce)}
             />
           ) : null}
           {tab === "remote"

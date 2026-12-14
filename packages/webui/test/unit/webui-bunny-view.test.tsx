@@ -39,6 +39,7 @@ import {
 } from "../../src/client/features/bunny/ui/BunnyWorkbenchPanel.js";
 import {
   BunnyGeneralSettingsView,
+  webuiBunnyTaskModelForPick,
   type BunnyGeneralSettingsViewProps,
 } from "../../src/client/features/bunny/ui/BunnySettingsDialog.js";
 import {
@@ -294,7 +295,6 @@ function general(overrides: Partial<BunnyGeneralSettingsViewProps> = {}): string
       preferences: { collapseRailOnEnter: false, showTasksInRail: false },
       onPreferenceChange: () => undefined,
       onApplyPreset: () => undefined,
-      onChangeTaskModel: () => undefined,
       onReload: () => undefined,
       ...overrides,
     }),
@@ -302,30 +302,47 @@ function general(overrides: Partial<BunnyGeneralSettingsViewProps> = {}): string
 }
 
 describe("the 通用 settings page", () => {
-  it("draws no control when the runtime offers no preset", () => {
-    const markup = general({ plans: { modelPresets: [], taskModel: null } });
-    expect(markup).toContain("模型模式");
+  it("hands both model controls to the page, and says what each one picks", () => {
+    const markup = general({
+      plans: { modelPresets: [], taskModel: null },
+      coordinatorPicker: createElement("span", { "data-testid": "coordinator-picker" }, "M4 max"),
+      taskModelPicker: createElement("span", { "data-testid": "task-model-picker" }, "M3.1-Flash high"),
+    });
     expect(markup).toContain("Bunny 助手模型");
+    expect(markup).toContain("Bunny 自己对话用的模型");
     expect(markup).toContain("任务模型");
-    expect(markup).toContain("暂时没有可选预设。");
-    // Each of the two rows that have nothing to pick says so once, in its own
-    // description: a control slot repeating the same sentence reads as a second,
-    // different answer.
-    expect(markup.split("暂时没有可选预设。").length - 1).toBe(2);
-    // Nothing to pick, so nothing that could ask the host for a preset it never
-    // sent: no dropdown at all.
+    expect(markup).toContain("Bunny 派发的任务用的模型");
+    expect(markup).toContain('data-testid="coordinator-picker"');
+    expect(markup).toContain('data-testid="task-model-picker"');
+    // No preset is offered, so no preset row is drawn: nothing that could ask
+    // the host for a preset it never sent.
+    expect(markup).not.toContain("模型模式");
     expect(markup).not.toContain('role="combobox"');
   });
 
-  it("draws the choices the runtime does offer", () => {
+  it("draws the preset row only when the runtime offers a preset", () => {
     const markup = general({
       plans: { modelPresets: [preset("fast")], modelPresetId: "fast" },
     });
+    expect(markup).toContain("模型模式");
     expect(markup).toContain('role="combobox"');
     expect(markup).toContain("fast 预设");
-    expect(markup).toContain("fast-coordinator · 推理强度 high");
-    expect(markup).toContain("当前：fast-task · 推理强度 low");
-    expect(markup).not.toContain("暂时没有可选预设。");
+  });
+
+  it("offers the way back to the default only while a task model is saved", () => {
+    const saved = general({
+      plans: {
+        modelPresets: [],
+        taskModel: { providerId: "p", modelId: "override", effort: "medium" },
+      },
+      onClearTaskModel: () => undefined,
+    });
+    expect(saved).toContain("恢复默认");
+    const unset = general({
+      plans: { modelPresets: [], taskModel: null },
+      onClearTaskModel: () => undefined,
+    });
+    expect(unset).not.toContain("恢复默认");
   });
 
   it("says a plan it could not read, and offers to read it again", () => {
@@ -347,49 +364,87 @@ describe("the 通用 settings page", () => {
   });
 });
 
+describe("the task model a pick stands for", () => {
+  it("carries the model's own fields, with the draft's choices applied", () => {
+    const model = {
+      providerId: "p",
+      modelId: "m",
+      variant: "thinking",
+      contextLimit: 200_000,
+      thinking: { effort: "low" },
+    } as unknown as Parameters<typeof webuiBunnyTaskModelForPick>[0];
+    expect(webuiBunnyTaskModelForPick(model)).toEqual({
+      providerId: "p",
+      modelId: "m",
+      variant: "thinking",
+      contextLimit: 200_000,
+      effort: "low",
+    });
+    expect(webuiBunnyTaskModelForPick(model, { thinkingEffort: "max", contextLimit: 400_000 })).toEqual({
+      providerId: "p",
+      modelId: "m",
+      variant: "thinking",
+      contextLimit: 400_000,
+      effort: "max",
+    });
+    // `null` is the picker's "back to the model's own default": no level is
+    // saved, and the runtime applies its own task rule.
+    const reset = webuiBunnyTaskModelForPick(model, { thinkingEffort: null });
+    expect(reset).not.toHaveProperty("effort");
+  });
+});
+
 function readout(overrides: Partial<BunnyModelReadoutViewProps> = {}): string {
   return renderToStaticMarkup(
     createElement(BunnyModelReadoutView, {
       status: "ready",
-      sessionModel: { name: "M3.1-Flash", level: "low" },
+      coordinator: { name: "M4", level: "max" },
       ...overrides,
     }),
   );
 }
 
 describe("the composer's model readout", () => {
-  it("names the session's own model and the root's task model, and draws nothing to press", () => {
-    const markup = readout({ plans: { modelPresets: [preset("fast")], modelPresetId: "fast" } });
+  it("names the root's own model and its task model, and draws nothing to press", () => {
+    const markup = readout({
+      plans: {
+        modelPresets: [],
+        taskModel: { providerId: "p", modelId: "override", effort: "high" },
+      },
+    });
     expect(markup).toContain("主模型");
     expect(markup).toContain("任务模型");
-    // The main conversation runs on this session's model, not on a name the
-    // plan happens to carry.
-    expect(markup).toContain("M3.1-Flash");
-    expect(markup).not.toContain("fast-coordinator");
-    expect(markup).toContain("fast-task");
-    expect(markup).toContain("low");
+    expect(markup).toContain("M4");
+    expect(markup).toContain("max");
+    expect(markup).toContain("override");
+    expect(markup).toContain("high");
     // It replaces a picker: no control, nothing that opens.
     expect(markup).not.toContain("<button");
     expect(markup).not.toContain('role="combobox"');
   });
 
-  it("takes the task model from the root's own override when it has one", () => {
+  it("names the task model the way the catalogue does, when it has a name", () => {
     const markup = readout({
       plans: {
-        modelPresets: [preset("fast")],
-        modelPresetId: "fast",
-        taskModel: { providerId: "p", modelId: "override", effort: "medium" },
+        modelPresets: [],
+        taskModel: { providerId: "p", modelId: "MiniMax-M4", variant: "thinking" },
       },
+      taskName: "M4",
     });
-    expect(markup).toContain("override");
-    expect(markup).not.toContain("fast-task");
+    expect(markup).toContain(">M4<");
+    expect(markup).not.toContain(">MiniMax-M4<");
   });
 
-  it("says the task model follows the default when the root has none of its own", () => {
+  it("takes the task model from the matched preset when the root saved none", () => {
+    const markup = readout({ plans: { modelPresets: [preset("fast")], modelPresetId: "fast" } });
+    expect(markup).toContain("fast-task");
+  });
+
+  it("says the task model follows the default when none is saved", () => {
     const markup = readout({ plans: { modelPresets: [], taskModel: null } });
     expect(markup).toContain(WEBUI_BUNNY_TASK_FOLLOWS_DEFAULT);
-    // The session's own model is still named: only the task slot has nothing.
-    expect(markup).toContain("M3.1-Flash");
+    // The root's own model is still named: only the task slot has nothing.
+    expect(markup).toContain("M4");
   });
 
   it("says a first read that is still out, keeps a plan through a refresh, and says a failure", () => {
@@ -404,9 +459,9 @@ describe("the composer's model readout", () => {
     expect(readout({ status: "error" })).toContain(WEBUI_BUNNY_READOUT_UNREADABLE);
   });
 
-  it("says the session's model is not known yet, without dropping the task model", () => {
+  it("says the root's model is not known yet, without dropping the task model", () => {
     const markup = readout({
-      sessionModel: { name: "", level: "" },
+      coordinator: { name: "", level: "" },
       plans: { modelPresets: [preset("fast")], modelPresetId: "fast" },
     });
     expect(markup).toContain(WEBUI_BUNNY_MODEL_UNKNOWN);

@@ -218,6 +218,14 @@
     min-width: 220px;
   }
 
+  /* The 任务模型 row's control: the picker and the way back to the default. */
+  .webui-bunny-task-model-control {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--spacing_8);
+  }
+
   /* 「使用 Bunny 管理任务」, at the right of the band under the home input: a
    * quiet inline action, so it reads as a way in rather than as a second
    * submit. */

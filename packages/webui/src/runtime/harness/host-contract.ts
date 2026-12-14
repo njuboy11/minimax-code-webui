@@ -620,13 +620,23 @@ export interface WebuiRuntimeCliService {
     } | null;
   }>;
   applyBunnyModelPreset?(sessionId: string, presetId: string): Promise<void>;
+  /** Saves the task model, or clears it with `undefined`; the runtime validates it. */
   changeBunnyTaskModel?(model?: {
     readonly providerId: string;
     readonly modelId: string;
     readonly variant?: string;
     readonly effort?: string;
     readonly contextLimit?: number;
-  }): Promise<boolean>;
+  }): Promise<
+    | {
+        readonly providerId: string;
+        readonly modelId: string;
+        readonly variant?: string;
+        readonly effort?: string;
+        readonly contextLimit?: number;
+      }
+    | undefined
+  >;
   createBunnySpace?(input: {
     readonly name: string;
     readonly goal?: string;
