@@ -17,6 +17,7 @@ const ABSENT: WebuiBunnySnapshot = {
   panelOpen: false,
   viewStateRestored: false,
   plansStatus: "idle",
+  detailStatus: "idle",
 };
 
 const noopSubscribe = (): (() => void) => () => undefined;

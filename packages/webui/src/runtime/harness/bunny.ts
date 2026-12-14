@@ -18,6 +18,7 @@ export function createBunnyAdapter(
   WebuiHarnessPort,
   | "getBunnyRoot"
   | "listBunnySpaces"
+  | "getBunnySpace"
   | "listBunnyAssignments"
   | "getBunnyViewState"
   | "reportBunnyViewState"
@@ -38,13 +39,19 @@ export function createBunnyAdapter(
     },
 
     async listBunnySpaces() {
-      const member = cliService().listBunnySpaces;
+      const member = cliService().listBunnySpaceRecords;
       if (!member) throw new Error(UNSUPPORTED);
       return member.call(cliService());
     },
 
+    async getBunnySpace(request) {
+      const member = cliService().getBunnySpace;
+      if (!member) throw new Error(UNSUPPORTED);
+      return member.call(cliService(), request.spaceId);
+    },
+
     async listBunnyAssignments(request) {
-      const member = cliService().listBunnyOpenAssignments;
+      const member = cliService().listBunnyTasks;
       if (!member) throw new Error(UNSUPPORTED);
       // The workbench lists Bunny's own tasks; another agent's are reachable
       // by naming it, which is the runtime's parameter rather than a second

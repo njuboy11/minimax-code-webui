@@ -65,15 +65,51 @@ type CliBunnyAssignmentState =
   | 'review_failed';
 
 export interface CliBunnyAssignmentPort {
+  /**
+   * Every task this agent dispatched that is not archived, open and closed alike, newest first.
+   * The shape is the runtime's own status; what an external host reads of it is narrowed here.
+   */
   list(
     agentName: string,
     limit?: number,
   ): Promise<
     readonly {
-      session: { sessionId: string; title?: string | null };
-      assignment?: { completion?: unknown };
+      session: {
+        sessionId: string;
+        title?: string | null;
+        createdAtMs: number;
+        updatedAtMs: number;
+      };
+      assignment?: {
+        goal?: string;
+        doneWhen?: readonly string[];
+        userWords?: string;
+        completion?: {
+          state: string;
+          by: string;
+          at: number;
+          reason?: string;
+          summary?: string;
+          artifacts?: readonly string[];
+        };
+      };
       state: CliBunnyAssignmentState;
       worklineId?: string;
+      projectName?: string;
+      pendingPermissionCount?: number;
+      pendingQuestionCount?: number;
+      waitingDetail?: string;
+      turnStartedAt?: number;
+      turnEndedAt?: number;
+      errorMessage?: string;
+      artifactCount?: number;
+      reportPending?: boolean;
+      reviewing?: boolean;
+      verdictReviewing?: boolean;
+      awaitingConclusion?: boolean;
+      stalled?: boolean;
+      stallReason?: string;
+      activity?: { kind: string; target?: string; at: number };
     }[]
   >;
   /** The coordinator Session that dispatched this one, or undefined when it runs no task. */
@@ -110,6 +146,57 @@ export interface CliBunnyAssignment {
   readonly title: string;
   readonly state: CliBunnyAssignmentState;
   readonly spaceId?: string;
+}
+
+// === pair-lab: the wider records an external host's workbench reads. ===
+
+/** One Space as a list row shows it: the record's own goal, projects and timestamps. */
+export interface CliBunnySpaceRecord {
+  readonly id: string;
+  readonly name: string;
+  readonly goal?: string;
+  readonly projects?: readonly string[];
+  readonly createdAt: number;
+  readonly updatedAt: number;
+}
+
+/** One task Bunny dispatched, as the runtime reports it: what it is, how it is doing, how it closed. */
+export interface CliBunnyTask {
+  readonly sessionId: string;
+  readonly title: string;
+  readonly state: CliBunnyAssignmentState;
+  readonly spaceId?: string;
+  readonly projectName?: string;
+  readonly createdAtMs: number;
+  readonly updatedAtMs: number;
+  readonly turnStartedAt?: number;
+  readonly turnEndedAt?: number;
+  readonly errorMessage?: string;
+  readonly waitingDetail?: string;
+  readonly pendingPermissionCount?: number;
+  readonly pendingQuestionCount?: number;
+  readonly artifactCount?: number;
+  readonly reportPending?: boolean;
+  readonly reviewing?: boolean;
+  readonly verdictReviewing?: boolean;
+  readonly awaitingConclusion?: boolean;
+  readonly stalled?: boolean;
+  readonly stallReason?: string;
+  readonly activity?: { readonly kind: string; readonly target?: string; readonly at: number };
+  /** What Bunny asked the task to do. */
+  readonly goal?: string;
+  readonly doneWhen?: readonly string[];
+  /** The user's own words that led to the task, as Bunny quoted them. */
+  readonly userWords?: string;
+  readonly completion?: {
+    readonly state: string;
+    readonly by: string;
+    readonly at: number;
+    readonly reason?: string;
+    readonly summary?: string;
+    /** The files the task delivered, each path once. */
+    readonly artifacts?: readonly string[];
+  };
 }
 
 /** Tasks linked by the authoritative assignment graph, including parentless Sessions. */

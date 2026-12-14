@@ -292,6 +292,7 @@ export function createOperationRegistry(
   // missing registry entry.
   registerOperation(registry, entry("getBunnyRoot"));
   registerOperation(registry, entry("listBunnySpaces"));
+  registerOperation(registry, entry("getBunnySpace"));
   registerOperation(registry, entry("listBunnyAssignments"));
   registerOperation(registry, entry("getBunnyViewState"));
   registerOperation(registry, entry("reportBunnyViewState"));

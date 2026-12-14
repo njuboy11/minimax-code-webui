@@ -85,6 +85,7 @@ import {
 import {
   getBunnyRootOperation,
   listBunnySpacesOperation,
+  getBunnySpaceOperation,
   listBunnyAssignmentsOperation,
   getBunnyViewStateOperation,
   reportBunnyViewStateOperation,
@@ -529,6 +530,12 @@ export const WEBUI_OPERATION_BINDINGS = {
     args: () => [],
     result: identity,
     missing: optionalPolicy("listBunnySpaces", BUNNY_MISSING),
+  }),
+  getBunnySpace: bind("bunny")("getBunnySpace")("getBunnySpace")({
+    operation: getBunnySpaceOperation,
+    args: (body) => [body],
+    result: identity,
+    missing: optionalPolicy("getBunnySpace", BUNNY_MISSING),
   }),
   listBunnyAssignments: bind("bunny")("listBunnyAssignments")("listBunnyAssignments")({
     operation: listBunnyAssignmentsOperation,

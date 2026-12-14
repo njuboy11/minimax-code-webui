@@ -204,6 +204,7 @@ import {
   MINI_APP_AGENT_CALL_OPERATION_NAME,
   GET_BUNNY_ROOT_OPERATION_NAME,
   LIST_BUNNY_SPACES_OPERATION_NAME,
+  GET_BUNNY_SPACE_OPERATION_NAME,
   LIST_BUNNY_ASSIGNMENTS_OPERATION_NAME,
   GET_BUNNY_VIEW_STATE_OPERATION_NAME,
   REPORT_BUNNY_VIEW_STATE_OPERATION_NAME,
@@ -548,6 +549,7 @@ export function createWebuiTransport(options: WebuiTransportOptions): Required<W
     // host can serve them.
     getBunnyRoot: () => request(GET_BUNNY_ROOT_OPERATION_NAME, undefined),
     listBunnySpaces: () => request(LIST_BUNNY_SPACES_OPERATION_NAME, undefined),
+    getBunnySpace: (body) => request(GET_BUNNY_SPACE_OPERATION_NAME, body),
     listBunnyAssignments: (body) =>
       request(LIST_BUNNY_ASSIGNMENTS_OPERATION_NAME, body ?? {}),
     getBunnyViewState: () => request(GET_BUNNY_VIEW_STATE_OPERATION_NAME, undefined),

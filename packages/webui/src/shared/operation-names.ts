@@ -117,6 +117,7 @@ export const SELECT_ADVISOR_OPERATION_NAME = "selectAdvisor" as const;
 // === Bunny (AI Chief): its root, Spaces, tasks, workbench state and model plans. ===
 export const GET_BUNNY_ROOT_OPERATION_NAME = "getBunnyRoot" as const;
 export const LIST_BUNNY_SPACES_OPERATION_NAME = "listBunnySpaces" as const;
+export const GET_BUNNY_SPACE_OPERATION_NAME = "getBunnySpace" as const;
 export const LIST_BUNNY_ASSIGNMENTS_OPERATION_NAME = "listBunnyAssignments" as const;
 export const GET_BUNNY_VIEW_STATE_OPERATION_NAME = "getBunnyViewState" as const;
 export const REPORT_BUNNY_VIEW_STATE_OPERATION_NAME = "reportBunnyViewState" as const;
@@ -393,6 +394,7 @@ import type {
   WebuiBunnyModelRef,
   WebuiBunnyRoot,
   WebuiBunnySpace,
+  WebuiBunnySpaceDetail,
   WebuiBunnySpaceInput,
   WebuiBunnyViewState,
 } from "./contracts/bunny.js";
@@ -900,7 +902,12 @@ export interface OperationSpec {
   getBunnyRoot: { request: undefined; response: WebuiBunnyRoot };
   /** The Spaces (事项) Bunny keeps; the workbench lists them. */
   listBunnySpaces: { request: undefined; response: readonly WebuiBunnySpace[] };
-  /** The tasks Bunny dispatched that are still open, newest first. */
+  /** One Space with its brief (goal + summary), what a detail page opens on. */
+  getBunnySpace: {
+    request: { readonly spaceId: string };
+    response: WebuiBunnySpaceDetail;
+  };
+  /** Every task Bunny dispatched that is not archived — open and closed alike, newest first. */
   listBunnyAssignments: {
     request: { readonly agentName?: string; readonly limit?: number };
     response: readonly WebuiBunnyAssignment[];

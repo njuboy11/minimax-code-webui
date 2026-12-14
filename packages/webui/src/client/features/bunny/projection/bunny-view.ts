@@ -11,6 +11,7 @@ import type {
   WebuiBunnyModelRef,
   WebuiBunnySpace,
 } from "../../../../shared/contracts/bunny.js";
+import type { WebuiArtifact } from "../../../../shared/contracts/artifacts.js";
 
 export const WEBUI_BUNNY_WORKBENCH_TITLE = "Bunny 工作台";
 export const WEBUI_BUNNY_SPACES_TITLE = "我的事项";
@@ -22,16 +23,50 @@ export const WEBUI_BUNNY_RENAME_SPACE_LABEL = "改名";
 /** What a model slot says when the root matches no preset that names one. */
 export const WEBUI_BUNNY_MODEL_UNSET = "未匹配预设";
 
-/** One row of the 我的事项 list. */
+/** Which list a task belongs to: still to do, running, or closed. */
+export type WebuiBunnyTaskGroup = "todo" | "running" | "finished";
+
+/** One thing a task delivered, as a row's chip shows it. */
+export interface WebuiBunnyTaskLink {
+  readonly id: string;
+  readonly label: string;
+  /** The http(s) address a link artifact carries; a file has none. */
+  readonly href?: string;
+}
+
+/** One task, as a row shows it. */
+export interface WebuiBunnyTaskRow {
+  readonly sessionId: string;
+  readonly title: string;
+  readonly state: string;
+  readonly group: WebuiBunnyTaskGroup;
+  /** 待办 / 进行中 / 已完成 / … — what the row says the task is doing. */
+  readonly statusLabel: string;
+  /** The moment the row's time is: when it closed, else when it last moved. */
+  readonly at?: number;
+  readonly waitingDetail?: string;
+  readonly errorMessage?: string;
+  readonly links: readonly WebuiBunnyTaskLink[];
+}
+
+/** One row of the 我的事项 list, with what expanding it shows. */
 export interface WebuiBunnySpaceRow {
   readonly id: string;
   readonly name: string;
-  /** The open tasks Bunny filed under this Space. */
+  readonly goal?: string;
+  readonly updatedAt?: number;
+  /** Every task the Space holds, open and closed alike. */
   readonly taskCount: number;
+  readonly todoTasks: readonly WebuiBunnyTaskRow[];
+  readonly runningTasks: readonly WebuiBunnyTaskRow[];
+  readonly finishedTasks: readonly WebuiBunnyTaskRow[];
+  /** What the Space's tasks delivered, newest first. */
+  readonly assets: readonly WebuiArtifact[];
 }
 
 /**
- * How many open tasks each Space holds.
+ * How many tasks each Space holds — open and closed alike, since the list reads
+ * every task the runtime still keeps.
  *
  * An assignment without a `spaceId` belongs to no Space, so it is counted
  * nowhere: a Space row that claimed a task the runtime filed nowhere else would
@@ -49,21 +84,190 @@ export function webuiBunnyTaskCountBySpace(
   return counts;
 }
 
-/** The rows the list shows for a search text; an empty text shows every Space. */
+/** The closed states: a round that ended, whether or not anyone closed the task. */
+const FINISHED_STATES: ReadonlySet<string> = new Set(["completed", "failed", "stopped"]);
+/** The states that wait for someone rather than run. */
+const TODO_STATES: ReadonlySet<string> = new Set([
+  "queued",
+  "waiting_approval",
+  "waiting_answer",
+]);
+
+/** Which list a task belongs to. A closed task is finished whatever its last state said. */
+export function webuiBunnyTaskGroup(task: WebuiBunnyAssignment): WebuiBunnyTaskGroup {
+  if (task.completion || FINISHED_STATES.has(task.state)) return "finished";
+  if (TODO_STATES.has(task.state)) return "todo";
+  return "running";
+}
+
+/** What a row says the task is doing. */
+export function webuiBunnyTaskStatusLabel(task: WebuiBunnyAssignment): string {
+  const completion = task.completion;
+  if (completion) {
+    if (completion.state === "completed") return "已完成";
+    if (completion.state === "cancelled") return "已取消";
+    if (completion.state === "taken_over") return "已接管";
+    return "已结束";
+  }
+  // The flags say what the reader is waiting for, which the bare state cannot.
+  if (task.awaitingConclusion) return "等 Bunny 核对";
+  if (task.verdictReviewing) return "正在检查结果";
+  if (task.reviewing) return "Bunny 核对中";
+  if (task.state === "queued") return "待办";
+  if (task.state === "running") return "进行中";
+  if (task.state === "waiting_approval") return "等待授权";
+  if (task.state === "waiting_answer") return "等待回答";
+  if (task.state === "completed") return "已完成";
+  if (task.state === "failed") return "失败";
+  if (task.state === "stopped") return "已停止";
+  if (task.state === "review_failed") return "核对失败";
+  return task.state;
+}
+
+/** What a task delivered, as its row's chips: the catalog's entries for that Session. */
+export function webuiBunnyTaskLinks(
+  task: WebuiBunnyAssignment,
+  assets: readonly WebuiArtifact[],
+): readonly WebuiBunnyTaskLink[] {
+  return assets
+    .filter((asset) => asset.sessionId === task.sessionId)
+    .map((asset) => ({
+      id: asset.id,
+      label: asset.name,
+      ...(asset.category === "link" && /^https?:/i.test(asset.path) ? { href: asset.path } : {}),
+    }));
+}
+
+/** One task as a row shows it. */
+export function webuiBunnyTaskRow(
+  task: WebuiBunnyAssignment,
+  assets: readonly WebuiArtifact[],
+): WebuiBunnyTaskRow {
+  return {
+    sessionId: task.sessionId,
+    title: task.title,
+    state: task.state,
+    group: webuiBunnyTaskGroup(task),
+    statusLabel: webuiBunnyTaskStatusLabel(task),
+    ...(task.completion?.at ?? task.turnEndedAt ?? task.updatedAtMs
+      ? { at: task.completion?.at ?? task.turnEndedAt ?? task.updatedAtMs }
+      : {}),
+    ...(task.waitingDetail === undefined ? {} : { waitingDetail: task.waitingDetail }),
+    ...(task.errorMessage === undefined ? {} : { errorMessage: task.errorMessage }),
+    links: webuiBunnyTaskLinks(task, assets),
+  };
+}
+
+/** Tasks newest first, by the moment their row is timed at. */
+function byRowTime(
+  left: WebuiBunnyTaskRow,
+  right: WebuiBunnyTaskRow,
+): number {
+  return (right.at ?? 0) - (left.at ?? 0);
+}
+
+/**
+ * The rows the list shows for a search text; an empty text shows every Space.
+ *
+ * A row carries what expanding it shows — the Space's three task lists and what
+ * its tasks delivered — so the panel renders a row without a second read per
+ * Space. The Space's own brief (goal + summary) is the detail read's answer and
+ * is not here.
+ */
 export function webuiBunnySpaceRows(
   spaces: readonly WebuiBunnySpace[],
   assignments: readonly WebuiBunnyAssignment[],
+  assets: readonly WebuiArtifact[],
   query: string,
 ): readonly WebuiBunnySpaceRow[] {
-  const counts = webuiBunnyTaskCountBySpace(assignments);
   const needle = query.trim().toLowerCase();
   return spaces
     .filter((space) => !needle || space.name.toLowerCase().includes(needle))
-    .map((space) => ({
-      id: space.id,
-      name: space.name,
-      taskCount: counts.get(space.id) ?? 0,
-    }));
+    .map((space) => {
+      const mine = assignments.filter((task) => task.spaceId === space.id);
+      const rows = mine.map((task) => webuiBunnyTaskRow(task, assets));
+      const spaceAssets = assets
+        .filter((asset) => asset.spaceId === space.id)
+        .slice()
+        .sort((left, right) => right.deliveredAtMs - left.deliveredAtMs);
+      return {
+        id: space.id,
+        name: space.name,
+        ...(space.goal === undefined ? {} : { goal: space.goal }),
+        ...(space.updatedAt === undefined ? {} : { updatedAt: space.updatedAt }),
+        taskCount: mine.length,
+        todoTasks: rows.filter((row) => row.group === "todo").sort(byRowTime),
+        runningTasks: rows.filter((row) => row.group === "running").sort(byRowTime),
+        finishedTasks: rows.filter((row) => row.group === "finished").sort(byRowTime),
+        assets: spaceAssets,
+      };
+    });
+}
+
+/** The context.md heading whose section a row and a detail page show as the Space's progress. */
+export const WEBUI_BUNNY_PROGRESS_HEADING = "最新进展";
+
+/**
+ * One `## ` section of a Space's context summary, trimmed; `""` when it has none.
+ *
+ * The summary is Bunny's own document — sections in its own order, some of them
+ * empty — so a surface that shows one section reads it out rather than rendering
+ * the whole file.
+ */
+export function webuiBunnyContextSection(summary: string, heading: string): string {
+  const lines = summary.split(/\r?\n/);
+  const collected: string[] = [];
+  let inside = false;
+  for (const line of lines) {
+    const match = /^##\s+(.*)$/.exec(line.trim());
+    if (match) {
+      if (inside) break;
+      inside = (match[1] ?? "").trim() === heading;
+      continue;
+    }
+    if (inside) collected.push(line);
+  }
+  return collected.join("\n").trim();
+}
+
+/** The Space's own account of where it stands. */
+export function webuiBunnyLatestProgress(summary: string): string {
+  return webuiBunnyContextSection(summary, WEBUI_BUNNY_PROGRESS_HEADING);
+}
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * A row's time, the way the workbench writes it: an age while the moment is
+ * today ("3小时前"), "昨天 21:07" for yesterday, and a date once it is older.
+ *
+ * The day is the calendar's, not a 24-hour window: a task that closed at 21:07
+ * yesterday reads as "昨天 21:07" this morning, however few hours ago that was.
+ * A clock skewed behind the timestamp reads as "刚刚" rather than as a negative
+ * age.
+ */
+export function webuiBunnyTimeLabel(at: number | undefined, now: number): string {
+  if (at === undefined) return "";
+  const age = now - at;
+  if (age < MINUTE_MS) return "刚刚";
+  const date = new Date(at);
+  if (isSameDay(date, new Date(now))) {
+    if (age < HOUR_MS) return `${Math.floor(age / MINUTE_MS)}分钟前`;
+    return `${Math.floor(age / HOUR_MS)}小时前`;
+  }
+  const clock = `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+  if (isSameDay(date, new Date(now - DAY_MS))) return `昨天 ${clock}`;
+  return `${date.getMonth() + 1}月${date.getDate()}日 ${clock}`;
+}
+
+function isSameDay(left: Date, right: Date): boolean {
+  return (
+    left.getFullYear() === right.getFullYear() &&
+    left.getMonth() === right.getMonth() &&
+    left.getDate() === right.getDate()
+  );
 }
 
 /** A model reference's stable identity, for a control's option value. */

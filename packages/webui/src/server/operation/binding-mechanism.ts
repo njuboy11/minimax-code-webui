@@ -182,6 +182,7 @@ export type WebuiOperationPort = Pick<
   | "getChannelWechatBindStatus"
   | "getBunnyRoot"
   | "listBunnySpaces"
+  | "getBunnySpace"
   | "listBunnyAssignments"
   | "getBunnyViewState"
   | "reportBunnyViewState"
@@ -259,6 +260,7 @@ export interface RuntimeGroups {
     WebuiHarnessPort,
     | "getBunnyRoot"
     | "listBunnySpaces"
+    | "getBunnySpace"
     | "listBunnyAssignments"
     | "getBunnyViewState"
     | "reportBunnyViewState"

@@ -14,6 +14,7 @@ import {
   createBunnySpaceOperation,
   getBunnyModelPlansOperation,
   getBunnyRootOperation,
+  getBunnySpaceOperation,
   getBunnyViewStateOperation,
   listBunnyAssignmentsOperation,
   listBunnySpacesOperation,
@@ -47,6 +48,25 @@ describe("body-less Bunny reads", () => {
       expect(operation.validate("nope")).toEqual(rejection);
       expect(operation.validate(42)).toEqual(rejection);
     }
+  });
+});
+
+describe("getBunnySpaceOperation validation", () => {
+  it("requires a space id and strips the rest", () => {
+    expect(getBunnySpaceOperation.validate({ spaceId: "s-1", extra: 1 })).toEqual({
+      ok: true,
+      body: { spaceId: "s-1" },
+    });
+    expect(getBunnySpaceOperation.validate({})).toEqual({
+      ok: false,
+      code: WebuiErrorCode.invalidBody,
+      message: "getBunnySpace body requires a non-empty spaceId",
+    });
+    expect(getBunnySpaceOperation.validate({ spaceId: "  " })).toEqual({
+      ok: false,
+      code: WebuiErrorCode.invalidBody,
+      message: "getBunnySpace body requires a non-empty spaceId",
+    });
   });
 });
 

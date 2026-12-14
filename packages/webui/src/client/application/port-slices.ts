@@ -29,7 +29,7 @@
 // | `channel` | `WebuiChannelSlice` | `ChannelPort` | the 接入 IM bot list and its commands |
 // | `remoteControl` | `WebuiRemoteControlSlice` | `RemoteControlPort` | the nine 远程控制 members |
 // | `ssh` | `WebuiSshSlice` | `SshPort` | the fifteen SSH members |
-// | `bunny` | `WebuiBunnySlice` | `BunnyPort` | the ten Bunny (AI Chief) members |
+// | `bunny` | `WebuiBunnySlice` | `BunnyPort` | the eleven Bunny (AI Chief) members |
 // | `turn` | `WebuiTurnCapabilitySlice` | `TurnExecutionPort` (+ the queue write, the message loader and the session creator its send path needs) | the published capability slice |
 //
 // **`turn` is not a `Pick` of one port.** It reads the execution slice *and* the
@@ -335,6 +335,7 @@ const SSH_KEYS = [
 const BUNNY_KEYS = [
   "getBunnyRoot",
   "listBunnySpaces",
+  "getBunnySpace",
   "listBunnyAssignments",
   "getBunnyViewState",
   "reportBunnyViewState",

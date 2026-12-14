@@ -20,6 +20,7 @@ import {
   CREATE_BUNNY_SPACE_OPERATION_NAME,
   GET_BUNNY_MODEL_PLANS_OPERATION_NAME,
   GET_BUNNY_ROOT_OPERATION_NAME,
+  GET_BUNNY_SPACE_OPERATION_NAME,
   GET_BUNNY_VIEW_STATE_OPERATION_NAME,
   LIST_BUNNY_ASSIGNMENTS_OPERATION_NAME,
   LIST_BUNNY_SPACES_OPERATION_NAME,
@@ -32,6 +33,7 @@ import type {
   WebuiBunnyModelRef,
   WebuiBunnyRoot,
   WebuiBunnySpace,
+  WebuiBunnySpaceDetail,
   WebuiBunnySpaceInput,
   WebuiBunnyViewState,
 } from "../../shared/contracts/bunny.js";
@@ -124,6 +126,24 @@ export const listBunnyAssignmentsOperation: WebuiOperation<
         ...(typeof limit === "number" ? { limit } : {}),
       },
     };
+  },
+};
+
+export const getBunnySpaceOperation: WebuiOperation<
+  { readonly spaceId: string },
+  WebuiBunnySpaceDetail
+> = {
+  name: GET_BUNNY_SPACE_OPERATION_NAME,
+  validate: (body) => {
+    const record = requireRecord(GET_BUNNY_SPACE_OPERATION_NAME, body);
+    if (!record.ok) return record;
+    const spaceId = requireNonEmptyString(
+      GET_BUNNY_SPACE_OPERATION_NAME,
+      record.body,
+      "spaceId",
+    );
+    if (typeof spaceId !== "string") return spaceId;
+    return { ok: true, body: { spaceId } };
   },
 };
 

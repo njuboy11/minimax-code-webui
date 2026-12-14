@@ -15,6 +15,7 @@ import type {
   WebuiBunnyModelRef,
   WebuiBunnyRoot,
   WebuiBunnySpace,
+  WebuiBunnySpaceDetail,
   WebuiBunnySpaceInput,
   WebuiBunnyViewState,
 } from "../../../../shared/contracts/bunny.js";
@@ -24,7 +25,11 @@ export interface BunnyPort {
   readonly getBunnyRoot?: () => Promise<WebuiBunnyRoot>;
   /** The Spaces (事项) Bunny keeps. */
   readonly listBunnySpaces?: () => Promise<readonly WebuiBunnySpace[]>;
-  /** The tasks Bunny dispatched that are still open, newest first. */
+  /** One Space with its brief (goal + summary), what a detail page opens on. */
+  readonly getBunnySpace?: (request: {
+    readonly spaceId: string;
+  }) => Promise<WebuiBunnySpaceDetail>;
+  /** Every task Bunny dispatched that is not archived — open and closed alike, newest first. */
   readonly listBunnyAssignments?: (request?: {
     readonly agentName?: string;
     readonly limit?: number;

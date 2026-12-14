@@ -18,24 +18,79 @@ export interface WebuiBunnyRoot {
 }
 
 /**
- * One Space (事项). `listBunnySpaces` answers id + name only; a write answers
- * the saved record, so the goal and timestamps are optional here.
+ * One Space (事项), as a list row and a write answer it. The goal and the
+ * timestamps are the runtime's own; a host that answers a narrower record
+ * leaves them out.
  */
 export interface WebuiBunnySpace {
   readonly id: string;
   readonly name: string;
   readonly goal?: string;
+  readonly projects?: readonly string[];
   readonly createdAt?: number;
   readonly updatedAt?: number;
 }
 
-/** One task Bunny dispatched, as the runtime reports it. */
+/** A Space's context.md: the goal the database holds and the summary Bunny wrote. */
+export interface WebuiBunnySpaceContext {
+  readonly goal: string;
+  readonly summary: string;
+  /** What a write has to quote to land; a stale one is refused. */
+  readonly revision: string;
+  readonly directory: string;
+}
+
+/** One Space with its brief — what a detail page opens on. */
+export interface WebuiBunnySpaceDetail {
+  readonly space: WebuiBunnySpace;
+  readonly context: WebuiBunnySpaceContext;
+}
+
+/** How a task closed, when it did. */
+export interface WebuiBunnyTaskCompletion {
+  readonly state: string;
+  readonly by: string;
+  readonly at: number;
+  readonly reason?: string;
+  readonly summary?: string;
+  /** The files the task delivered, each path once. */
+  readonly artifacts?: readonly string[];
+}
+
+/**
+ * One task Bunny dispatched, as the runtime reports it: what it is, how it is
+ * doing and how it closed. Every field past the first four is the runtime's own
+ * status, so a host that answers a narrower one leaves them out.
+ */
 export interface WebuiBunnyAssignment {
   readonly sessionId: string;
   readonly title: string;
   /** The runtime's own assignment state; a closed set the runtime owns. */
   readonly state: string;
   readonly spaceId?: string;
+  readonly projectName?: string;
+  readonly createdAtMs?: number;
+  readonly updatedAtMs?: number;
+  readonly turnStartedAt?: number;
+  readonly turnEndedAt?: number;
+  readonly errorMessage?: string;
+  readonly waitingDetail?: string;
+  readonly pendingPermissionCount?: number;
+  readonly pendingQuestionCount?: number;
+  readonly artifactCount?: number;
+  readonly reportPending?: boolean;
+  readonly reviewing?: boolean;
+  readonly verdictReviewing?: boolean;
+  readonly awaitingConclusion?: boolean;
+  readonly stalled?: boolean;
+  readonly stallReason?: string;
+  readonly activity?: { readonly kind: string; readonly target?: string; readonly at: number };
+  /** What Bunny asked the task to do. */
+  readonly goal?: string;
+  readonly doneWhen?: readonly string[];
+  /** The user's own words that led to the task, as Bunny quoted them. */
+  readonly userWords?: string;
+  readonly completion?: WebuiBunnyTaskCompletion;
 }
 
 /** The workbench panel's own state: open or closed, and which Space it shows. */

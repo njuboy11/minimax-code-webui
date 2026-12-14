@@ -569,8 +569,34 @@ export interface WebuiRuntimeCliService {
     readonly agentName: string;
     readonly mainSessionId: string;
   }>;
-  listBunnySpaces?(): Promise<readonly { readonly id: string; readonly name: string }[]>;
-  listBunnyOpenAssignments?(
+  listBunnySpaceRecords?(): Promise<
+    readonly {
+      readonly id: string;
+      readonly name: string;
+      readonly goal?: string;
+      readonly projects?: readonly string[];
+      readonly createdAt: number;
+      readonly updatedAt: number;
+    }[]
+  >;
+  /** One Space with its context.md: the goal the database holds and the summary Bunny wrote. */
+  getBunnySpace?(spaceId: string): Promise<{
+    readonly space: {
+      readonly id: string;
+      readonly name: string;
+      readonly goal?: string;
+      readonly projects?: readonly string[];
+      readonly createdAt: number;
+      readonly updatedAt: number;
+    };
+    readonly context: {
+      readonly goal: string;
+      readonly summary: string;
+      readonly revision: string;
+      readonly directory: string;
+    };
+  }>;
+  listBunnyTasks?(
     agentName: string,
     limit?: number,
   ): Promise<
@@ -579,6 +605,34 @@ export interface WebuiRuntimeCliService {
       readonly title: string;
       readonly state: string;
       readonly spaceId?: string;
+      readonly projectName?: string;
+      readonly createdAtMs: number;
+      readonly updatedAtMs: number;
+      readonly turnStartedAt?: number;
+      readonly turnEndedAt?: number;
+      readonly errorMessage?: string;
+      readonly waitingDetail?: string;
+      readonly pendingPermissionCount?: number;
+      readonly pendingQuestionCount?: number;
+      readonly artifactCount?: number;
+      readonly reportPending?: boolean;
+      readonly reviewing?: boolean;
+      readonly verdictReviewing?: boolean;
+      readonly awaitingConclusion?: boolean;
+      readonly stalled?: boolean;
+      readonly stallReason?: string;
+      readonly activity?: { readonly kind: string; readonly target?: string; readonly at: number };
+      readonly goal?: string;
+      readonly doneWhen?: readonly string[];
+      readonly userWords?: string;
+      readonly completion?: {
+        readonly state: string;
+        readonly by: string;
+        readonly at: number;
+        readonly reason?: string;
+        readonly summary?: string;
+        readonly artifacts?: readonly string[];
+      };
     }[]
   >;
   getBunnyViewState?():

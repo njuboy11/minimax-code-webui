@@ -95,6 +95,8 @@ import type {
   CliBunnyAssignment,
   CliBunnyAssignmentPort,
   CliBunnySpace,
+  CliBunnySpaceRecord,
+  CliBunnyTask,
   CliDispatchedTaskSession,
   CliSessionSystemPort,
 } from "./cli-contract.js";
@@ -103,6 +105,8 @@ export type {
   CliArtifactQuery,
   CliBunnyAssignment,
   CliBunnySpace,
+  CliBunnySpaceRecord,
+  CliBunnyTask,
   CliDispatchedTaskSession,
 } from "./cli-contract.js";
 import type {
@@ -204,7 +208,8 @@ interface CliBunnyPort {
   setTaskModel(model: BunnyTaskModel | undefined): Promise<BunnyTaskModel | undefined>;
 }
 
-interface CliBunnyWorklinePort extends Pick<BunnyWorklineService, "list" | "create" | "update"> {}
+interface CliBunnyWorklinePort
+  extends Pick<BunnyWorklineService, "list" | "create" | "update" | "get" | "readContext"> {}
 
 /** Bunny's model plans: the presets a root may take, and the task model it dispatches with. */
 type CliBunnyModelPlansPort = NonNullable<BunnyOptions["modelPlans"]>;
@@ -1151,6 +1156,119 @@ export class CliService {
         state: status.state,
         ...(status.worklineId ? { spaceId: status.worklineId } : {}),
       }));
+  }
+
+  // === pair-lab: the wider reads an external host's workbench draws. ===
+
+  /** Every Space (事项) Bunny keeps, with the goal and timestamps a list row shows. */
+  async listBunnySpaceRecords(): Promise<CliBunnySpaceRecord[]> {
+    const worklines = this.requireWorklines();
+    return (await worklines.list()).map(({ id, name, goal, projects, createdAt, updatedAt }) => ({
+      id,
+      name,
+      ...(goal === undefined ? {} : { goal }),
+      ...(projects === undefined ? {} : { projects }),
+      createdAt,
+      updatedAt,
+    }));
+  }
+
+  /**
+   * One Space with its context.md: the goal the database holds and the summary Bunny wrote.
+   *
+   * The two reads are the runtime's own (`get` for the record, `readContext` for the brief) and
+   * travel together because a detail page shows both and neither alone answers it.
+   */
+  async getBunnySpace(spaceId: string): Promise<{
+    readonly space: CliBunnySpaceRecord;
+    readonly context: {
+      readonly goal: string;
+      readonly summary: string;
+      readonly revision: string;
+      readonly directory: string;
+    };
+  }> {
+    const worklines = this.requireWorklines();
+    const [{ space }, context] = await Promise.all([
+      worklines.get(spaceId),
+      Promise.resolve(worklines.readContext(spaceId)),
+    ]);
+    return {
+      space: {
+        id: space.id,
+        name: space.name,
+        ...(space.goal === undefined ? {} : { goal: space.goal }),
+        ...(space.projects === undefined ? {} : { projects: space.projects }),
+        createdAt: space.createdAt,
+        updatedAt: space.updatedAt,
+      },
+      context: {
+        goal: context.goal,
+        summary: context.summary,
+        revision: context.revision,
+        directory: context.directory,
+      },
+    };
+  }
+
+  /**
+   * Every task this agent dispatched that is not archived — open and closed alike, newest first.
+   *
+   * The runtime's own status, narrowed to what a task row shows: what it is, how it is doing and
+   * how it closed. A caller that wants only the open ones filters on `completion`.
+   */
+  async listBunnyTasks(agentName: string, limit = 200): Promise<CliBunnyTask[]> {
+    const assignments = this.options.assignments;
+    if (!assignments) throw new Error("Runtime does not expose Bunny assignments.");
+    return (await assignments.list(agentName, limit)).map((status) => {
+      const completion = status.assignment?.completion;
+      return {
+        sessionId: status.session.sessionId,
+        title: status.session.title?.trim() || status.session.sessionId,
+        state: status.state,
+        createdAtMs: status.session.createdAtMs,
+        updatedAtMs: status.session.updatedAtMs,
+        ...(status.worklineId ? { spaceId: status.worklineId } : {}),
+        ...(status.projectName === undefined ? {} : { projectName: status.projectName }),
+        ...(status.turnStartedAt === undefined ? {} : { turnStartedAt: status.turnStartedAt }),
+        ...(status.turnEndedAt === undefined ? {} : { turnEndedAt: status.turnEndedAt }),
+        ...(status.errorMessage === undefined ? {} : { errorMessage: status.errorMessage }),
+        ...(status.waitingDetail === undefined ? {} : { waitingDetail: status.waitingDetail }),
+        ...(status.pendingPermissionCount === undefined
+          ? {}
+          : { pendingPermissionCount: status.pendingPermissionCount }),
+        ...(status.pendingQuestionCount === undefined
+          ? {}
+          : { pendingQuestionCount: status.pendingQuestionCount }),
+        ...(status.artifactCount === undefined ? {} : { artifactCount: status.artifactCount }),
+        ...(status.reportPending ? { reportPending: true } : {}),
+        ...(status.reviewing ? { reviewing: true } : {}),
+        ...(status.verdictReviewing ? { verdictReviewing: true } : {}),
+        ...(status.awaitingConclusion ? { awaitingConclusion: true } : {}),
+        ...(status.stalled ? { stalled: true } : {}),
+        ...(status.stallReason === undefined ? {} : { stallReason: status.stallReason }),
+        ...(status.activity === undefined ? {} : { activity: status.activity }),
+        ...(status.assignment?.goal === undefined ? {} : { goal: status.assignment.goal }),
+        ...(status.assignment?.doneWhen === undefined
+          ? {}
+          : { doneWhen: status.assignment.doneWhen }),
+        ...(status.assignment?.userWords === undefined
+          ? {}
+          : { userWords: status.assignment.userWords }),
+        ...(completion === undefined
+          ? {}
+          : {
+              completion: {
+                state: completion.state,
+                by: completion.by,
+                at: completion.at,
+                ...(completion.reason === undefined ? {} : { reason: completion.reason }),
+                ...(completion.summary === undefined ? {} : { summary: completion.summary }),
+                ...(completion.artifacts === undefined ? {} : { artifacts: completion.artifacts }),
+              },
+            }),
+      };
+    });
   }
 
   // === pair-lab: thin passthroughs for the Bunny surfaces an external host drives. ===

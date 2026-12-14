@@ -26,6 +26,7 @@ import type {
   WebuiBunnyModelRef,
   WebuiBunnyRoot,
   WebuiBunnySpace,
+  WebuiBunnySpaceDetail,
   WebuiBunnySpaceInput,
 } from "../../../../shared/contracts/bunny.js";
 import type { BunnyPort } from "../contracts/bunny-port.js";
@@ -53,6 +54,12 @@ export interface WebuiBunnySnapshot {
   readonly viewStateRestored: boolean;
   readonly plans?: WebuiBunnyModelPlans;
   readonly plansStatus: WebuiBunnyLoadStatus;
+  /** The Space a detail read answered for, and its brief (goal + summary). */
+  readonly spaceDetail?: {
+    readonly spaceId: string;
+    readonly detail: WebuiBunnySpaceDetail;
+  };
+  readonly detailStatus: WebuiBunnyLoadStatus;
   readonly loadedAtMs?: number;
 }
 
@@ -90,6 +97,8 @@ export interface WebuiBunnyOwner {
   readonly selectSpace: (spaceId: string | undefined) => void;
   /** Reads what the root may choose and what it currently matches. */
   readonly loadModelPlans: () => Promise<void>;
+  /** Reads one Space's brief (goal + summary). */
+  readonly loadSpaceDetail: (spaceId: string) => Promise<void>;
   /** Applies a preset the runtime offered; an empty id clears it. */
   readonly applyPreset: (presetId: string) => Promise<WebuiBunnyMutation>;
   /** Sets the task-model override; `null` clears it. */
@@ -125,6 +134,7 @@ const INITIAL: WebuiBunnySnapshot = {
   panelOpen: true,
   viewStateRestored: false,
   plansStatus: "idle",
+  detailStatus: "idle",
 };
 
 function messageOf(error: unknown, fallback: string): string {
@@ -268,6 +278,24 @@ export function createWebuiBunnyOwner(
     return workbenchInFlight;
   };
 
+  const loadSpaceDetail = (spaceId: string): Promise<void> => {
+    const read = port.getBunnySpace;
+    if (!read) {
+      publish({ ...snapshot, detailStatus: "error" });
+      return Promise.resolve();
+    }
+    publish({ ...snapshot, detailStatus: "loading" });
+    return (async () => {
+      try {
+        const detail = await read({ spaceId });
+        publish({ ...snapshot, detailStatus: "ready", spaceDetail: { spaceId, detail } });
+      } catch {
+        // The list keeps whatever it has; the detail page says it could not read.
+        publish({ ...snapshot, detailStatus: "error" });
+      }
+    })();
+  };
+
   const restoreViewState = async (): Promise<void> => {
     const read = port.getBunnyViewState;
     if (!read) {
@@ -399,6 +427,7 @@ export function createWebuiBunnyOwner(
       report(snapshot.panelOpen, spaceId);
     },
     loadModelPlans,
+    loadSpaceDetail,
     applyPreset: async (presetId) => {
       const write = port.applyBunnyModelPreset;
       const root = await ensureRoot();
