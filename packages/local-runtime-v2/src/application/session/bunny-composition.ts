@@ -943,7 +943,20 @@ function composeBunnyService(
   const logger = resolvePluginServiceLogger(options.logger);
   const taskModelCheck = withTaskModelCheck(owners, logger);
   const roots = bunnyRoots(sessionSystem, owners);
-  return initializeBunny({
+  // === pair-lab: hoisted so the composition can also hand the model plans to an external host. ===
+  const modelPlans = createBunnyModelPlans({
+    config: () => owners.modelConfig?.(),
+    policy: () => options.getBunnyModelDefaults?.(),
+    activeRoot: async () => {
+      if (!(await roots.hasRoot(BUNNY_AGENT_NAME))) return undefined;
+      const root = await roots.getRootSessionByAgent(BUNNY_AGENT_NAME);
+      return sessionSystem.sessions.records.requireSession(root.sessionId);
+    },
+    records: sessionSystem.sessions.records,
+    validate: taskModelCheck.validateTaskModel,
+    publish,
+  });
+  const bunny = initializeBunny({
     bunnyDb: options.bunnyDb,
     dataDir: options.dataDir,
     agents: {
@@ -956,23 +969,13 @@ function composeBunnyService(
       },
     },
     roots,
-    modelPlans: createBunnyModelPlans({
-      config: () => owners.modelConfig?.(),
-      policy: () => options.getBunnyModelDefaults?.(),
-      activeRoot: async () => {
-        if (!(await roots.hasRoot(BUNNY_AGENT_NAME))) return undefined;
-        const root = await roots.getRootSessionByAgent(BUNNY_AGENT_NAME);
-        return sessionSystem.sessions.records.requireSession(root.sessionId);
-      },
-      records: sessionSystem.sessions.records,
-      validate: taskModelCheck.validateTaskModel,
-      publish,
-    }),
+    modelPlans,
     withMemoryLock: options.withMemoryLock,
     resetData: composeBunnyResetData(options, sessionSystem, owners),
     logger,
     ...taskModelCheck,
   });
+  return { bunny, modelPlans };
 }
 
 export function composeBunnyOwners(
@@ -1010,7 +1013,7 @@ export function composeBunnyOwners(
       },
     }),
   );
-  const bunny = composeBunnyService(options, sessionSystem, owners, publish);
+  const { bunny, modelPlans } = composeBunnyService(options, sessionSystem, owners, publish);
   const worklines = new BunnyWorklineService(sessionSystem.artifactCatalog.library, (workline) =>
     publish({
       type: 'workline.updated',
@@ -1151,6 +1154,8 @@ export function composeBunnyOwners(
     services: {
       bunny,
       worklines,
+      // === pair-lab: the model plans an external host (WebUI) drives through CliService. ===
+      modelPlans,
       assignments: assignments.service,
       /** The materialized task state Bunny's handoff headers read (spec 9.6, 12.9). */
       stateView: assignments.stateView,

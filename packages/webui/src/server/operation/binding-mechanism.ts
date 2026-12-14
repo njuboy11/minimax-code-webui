@@ -180,6 +180,16 @@ export type WebuiOperationPort = Pick<
   | "updateChannelMessageFilter"
   | "startChannelWechatBind"
   | "getChannelWechatBindStatus"
+  | "getBunnyRoot"
+  | "listBunnySpaces"
+  | "listBunnyAssignments"
+  | "getBunnyViewState"
+  | "reportBunnyViewState"
+  | "getBunnyModelPlans"
+  | "applyBunnyModelPreset"
+  | "changeBunnyTaskModel"
+  | "createBunnySpace"
+  | "updateBunnySpace"
   | "getRemoteControlStatus"
   | "watchRemoteControlStatus"
   | "connectRemoteControl"
@@ -243,6 +253,20 @@ export interface RuntimeGroups {
   readonly goal: Pick<
     WebuiHarnessPort,
     "isGoalEnabled" | "getGoal" | "createGoal" | "patchGoal" | "clearGoal"
+  >;
+  /** Bunny (AI Chief): its root, Spaces, tasks, workbench state and model plans. */
+  readonly bunny: Pick<
+    WebuiHarnessPort,
+    | "getBunnyRoot"
+    | "listBunnySpaces"
+    | "listBunnyAssignments"
+    | "getBunnyViewState"
+    | "reportBunnyViewState"
+    | "getBunnyModelPlans"
+    | "applyBunnyModelPreset"
+    | "changeBunnyTaskModel"
+    | "createBunnySpace"
+    | "updateBunnySpace"
   >;
   readonly workspace: Pick<
     WebuiHarnessPort,

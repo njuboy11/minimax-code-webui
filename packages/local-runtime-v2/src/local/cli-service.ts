@@ -169,6 +169,12 @@ import type {
   ListCronRunsQuery,
   UpdateCronDefinitionCommand,
 } from "../service/cron/index.js";
+// === pair-lab: Bunny's model plans and workline writes, as thin passthroughs. ===
+import type {
+  BunnyOptions,
+  BunnyTaskModel,
+  BunnyWorklineService,
+} from "../service/bunny/index.js";
 
 export interface CliBunnyViewState {
   readonly panelOpen: boolean;
@@ -182,9 +188,10 @@ interface CliBunnyPort {
   reportViewState(input: Omit<CliBunnyViewState, "reportedAtMs">): void;
 }
 
-interface CliBunnyWorklinePort {
-  list(): Promise<readonly { id: string; name: string }[]>;
-}
+interface CliBunnyWorklinePort extends Pick<BunnyWorklineService, "list" | "create" | "update"> {}
+
+/** Bunny's model plans: the presets a root may take, and the task model it dispatches with. */
+type CliBunnyModelPlansPort = NonNullable<BunnyOptions["modelPlans"]>;
 
 export interface CliServiceOptions {
   readonly applications: RuntimeApplications;
@@ -193,6 +200,7 @@ export interface CliServiceOptions {
   readonly bunny?: CliBunnyPort;
   readonly worklines?: CliBunnyWorklinePort;
   readonly assignments?: CliBunnyAssignmentPort;
+  readonly bunnyModelPlans?: CliBunnyModelPlansPort;
   readonly sessionSystem?: CliSessionSystemPort;
   readonly sessionActivity?: SessionActivityApplication;
   // === pair-lab: dependencies for the members restored below. ===
@@ -1129,6 +1137,38 @@ export class CliService {
       }));
   }
 
+  // === pair-lab: thin passthroughs for the Bunny surfaces an external host drives. ===
+
+  /** The presets Bunny offers this root, and the one the root currently matches. */
+  async getBunnyModelPlans(
+    sessionId: string,
+  ): Promise<Awaited<ReturnType<CliBunnyModelPlansPort["view"]>>> {
+    return this.requireBunnyModelPlans().view(sessionId);
+  }
+
+  /** Applies a preset (coordinator + task model); an empty id clears the preset, keeping the task model. */
+  async applyBunnyModelPreset(sessionId: string, presetId: string): Promise<void> {
+    await this.requireBunnyModelPlans().apply(sessionId, presetId);
+  }
+
+  /** The task model the next dispatched task takes; `undefined` clears the override. */
+  async changeBunnyTaskModel(model?: BunnyTaskModel): Promise<boolean> {
+    return this.requireBunnyModelPlans().changeTask(model);
+  }
+
+  async createBunnySpace(
+    input: Parameters<BunnyWorklineService["create"]>[0],
+  ): Promise<Awaited<ReturnType<BunnyWorklineService["create"]>>> {
+    return this.requireWorklines().create(input);
+  }
+
+  async updateBunnySpace(
+    spaceId: string,
+    input: Parameters<BunnyWorklineService["update"]>[1],
+  ): Promise<Awaited<ReturnType<BunnyWorklineService["update"]>>> {
+    return this.requireWorklines().update(spaceId, input);
+  }
+
   async getDispatchedTaskAssigner(sessionId: string): Promise<string | undefined> {
     const assignments = this.options.assignments;
     if (!assignments) return undefined;
@@ -1179,6 +1219,18 @@ export class CliService {
     const bunny = this.options.bunny;
     if (!bunny) throw new Error("Runtime does not expose Bunny.");
     return bunny;
+  }
+
+  private requireBunnyModelPlans(): CliBunnyModelPlansPort {
+    const plans = this.options.bunnyModelPlans;
+    if (!plans) throw new Error("Runtime does not expose Bunny model plans.");
+    return plans;
+  }
+
+  private requireWorklines(): CliBunnyWorklinePort {
+    const worklines = this.options.worklines;
+    if (!worklines) throw new Error("Runtime does not expose Bunny spaces.");
+    return worklines;
   }
 
   private requireQuestionnaires(): NonNullable<

@@ -563,6 +563,90 @@ export interface WebuiRuntimeCliService {
     readonly thinking?: { readonly effort?: string } | null;
     readonly sessionId?: string;
   }): Promise<boolean>;
+  // === Bunny (AI Chief). Optional as a group: a kernel without Bunny has none
+  // of these members, and the adapter says so in one place. ===
+  getBunnyRoot?(): Promise<{
+    readonly agentName: string;
+    readonly mainSessionId: string;
+  }>;
+  listBunnySpaces?(): Promise<readonly { readonly id: string; readonly name: string }[]>;
+  listBunnyOpenAssignments?(
+    agentName: string,
+    limit?: number,
+  ): Promise<
+    readonly {
+      readonly sessionId: string;
+      readonly title: string;
+      readonly state: string;
+      readonly spaceId?: string;
+    }[]
+  >;
+  getBunnyViewState?():
+    | {
+        readonly panelOpen: boolean;
+        readonly spaceId?: string;
+        readonly reportedAtMs: number;
+      }
+    | undefined;
+  reportBunnyViewState?(input: {
+    readonly panelOpen: boolean;
+    readonly spaceId?: string;
+  }): void;
+  getBunnyModelPlans?(sessionId: string): Promise<{
+    readonly modelPresets?: readonly {
+      readonly id: string;
+      readonly labels: Readonly<Record<string, string>>;
+      readonly coordinator: {
+        readonly providerId: string;
+        readonly modelId: string;
+        readonly effort?: string;
+        readonly contextLimit?: number;
+      };
+      readonly task: {
+        readonly providerId: string;
+        readonly modelId: string;
+        readonly effort?: string;
+        readonly contextLimit?: number;
+      };
+      readonly available: boolean;
+    }[];
+    readonly modelPresetId?: string;
+    readonly taskModel?: {
+      readonly providerId: string;
+      readonly modelId: string;
+      readonly variant?: string;
+      readonly effort?: string;
+      readonly contextLimit?: number;
+    } | null;
+  }>;
+  applyBunnyModelPreset?(sessionId: string, presetId: string): Promise<void>;
+  changeBunnyTaskModel?(model?: {
+    readonly providerId: string;
+    readonly modelId: string;
+    readonly variant?: string;
+    readonly effort?: string;
+    readonly contextLimit?: number;
+  }): Promise<boolean>;
+  createBunnySpace?(input: {
+    readonly name: string;
+    readonly goal?: string;
+  }): Promise<{
+    readonly id: string;
+    readonly name: string;
+    readonly goal?: string;
+    readonly createdAt: number;
+    readonly updatedAt: number;
+  }>;
+  updateBunnySpace?(
+    spaceId: string,
+    input: { readonly name?: string; readonly goal?: string },
+  ): Promise<{
+    readonly id: string;
+    readonly name: string;
+    readonly goal?: string;
+    readonly createdAt: number;
+    readonly updatedAt: number;
+  }>;
   /**
    * === pair-host: 顾问（advisor）读接口。
    *

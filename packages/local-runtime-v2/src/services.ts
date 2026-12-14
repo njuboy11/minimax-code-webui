@@ -268,6 +268,8 @@ export interface RuntimeServices extends RuntimeMiniAppServices {
   readonly bunny?: any;
   readonly worklines?: any;
   readonly assignments?: any;
+  /** === pair-lab: Bunny's model plans (presets + task model), forwarded to CliService. === */
+  readonly modelPlans?: any;
   /** V2 Agent owner and cross-capability Agent workflows. */
   readonly agent: AgentApplication;
   readonly safety: ContentSafetyService;

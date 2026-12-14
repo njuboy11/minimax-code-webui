@@ -467,6 +467,8 @@ function pairLabCliServiceOptions(
     ...(services.bunny ? { bunny: services.bunny } : {}),
     ...(services.worklines ? { worklines: services.worklines } : {}),
     ...(services.assignments ? { assignments: services.assignments } : {}),
+    // === pair-lab: Bunny's model plans (presets + task model) for an external host. ===
+    ...(services.modelPlans ? { bunnyModelPlans: services.modelPlans } : {}),
     ...(services.sessionSystem ? { sessionSystem: services.sessionSystem } : {}),
     ...(services.sessionActivity
       ? { sessionActivity: services.sessionActivity }

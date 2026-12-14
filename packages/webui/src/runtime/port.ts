@@ -24,6 +24,15 @@ import type {
   WebuiCronTaskUpdateRequest,
 } from "../shared/contracts/cron.js";
 import type {
+  WebuiBunnyAssignment,
+  WebuiBunnyModelPlans,
+  WebuiBunnyModelRef,
+  WebuiBunnyRoot,
+  WebuiBunnySpace,
+  WebuiBunnySpaceInput,
+  WebuiBunnyViewState,
+} from "../shared/contracts/bunny.js";
+import type {
   WebuiChannelConfigCheckRequest,
   WebuiChannelConfigCheckResult,
   WebuiChannelConnectRequest,
@@ -488,6 +497,45 @@ export interface WebuiHarnessPort {
     readonly contextLimit?: number;
     readonly sessionId?: string;
   }): Promise<WebuiAdvisorView>;
+  // === Bunny (AI Chief). Optional as a group: a kernel without Bunny answers
+  // nothing here, and the client hides the whole surface rather than drawing
+  // controls that could only fail. ===
+  /** Bunny's root conversation; the runtime ensures it exists. */
+  getBunnyRoot?(): Promise<WebuiBunnyRoot>;
+  /** The Spaces (事项) Bunny keeps. */
+  listBunnySpaces?(): Promise<readonly WebuiBunnySpace[]>;
+  /** The tasks Bunny dispatched that are still open, newest first. */
+  listBunnyAssignments?(request?: {
+    readonly agentName?: string;
+    readonly limit?: number;
+  }): Promise<readonly WebuiBunnyAssignment[]>;
+  /** Whether the workbench panel is open, and which Space it shows. */
+  getBunnyViewState?(): Promise<WebuiBunnyViewState | undefined>;
+  /** Records the panel's own state, so a reopened surface lands where it was. */
+  reportBunnyViewState?(request: {
+    readonly panelOpen: boolean;
+    readonly spaceId?: string;
+  }): Promise<{ readonly success: true }>;
+  /** The presets a root may take, the one it matches, and its task-model override. */
+  getBunnyModelPlans?(request: {
+    readonly sessionId: string;
+  }): Promise<WebuiBunnyModelPlans>;
+  /** Applies a preset; an empty id clears it and keeps the task model. */
+  applyBunnyModelPreset?(request: {
+    readonly sessionId: string;
+    readonly presetId: string;
+  }): Promise<{ readonly success: true }>;
+  /** The task model the next dispatched task takes; `null` clears the override. */
+  changeBunnyTaskModel?(request: {
+    readonly model?: WebuiBunnyModelRef | null;
+  }): Promise<{ readonly success: boolean }>;
+  createBunnySpace?(request: {
+    readonly name: string;
+    readonly goal?: string;
+  }): Promise<WebuiBunnySpace>;
+  updateBunnySpace?(
+    request: WebuiBunnySpaceInput & { readonly spaceId: string },
+  ): Promise<WebuiBunnySpace>;
   /**
    * What the sessions delivered (交付物), newest first.
    *

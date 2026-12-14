@@ -22,6 +22,7 @@ import { createWorkspaceAdapter } from "./workspace.js";
 import { createArtifactsAdapter } from "./artifacts.js";
 import { createSettingsAdapter } from "./settings.js";
 import { createModelsPluginsAdapter } from "./models-plugins.js";
+import { createBunnyAdapter } from "./bunny.js";
 import { createMiniAppAdapter } from "./miniapp.js";
 import { createMiniAppAgentAdapter } from "./miniapp-agent.js";
 import { createAccountAdapter } from "./account.js";
@@ -91,6 +92,7 @@ export function createHarnessPortFromHost(
     ...createDesignAdapter(host),
     ...createSettingsAdapter(host),
     ...createModelsPluginsAdapter(host),
+    ...createBunnyAdapter(host),
     ...createMiniAppAdapter(host),
     ...createMiniAppAgentAdapter(host),
     ...createAccountAdapter(host),

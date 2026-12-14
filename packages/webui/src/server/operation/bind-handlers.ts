@@ -83,6 +83,18 @@ import {
   listArtifactsOperation,
 } from "./queue.js";
 import {
+  getBunnyRootOperation,
+  listBunnySpacesOperation,
+  listBunnyAssignmentsOperation,
+  getBunnyViewStateOperation,
+  reportBunnyViewStateOperation,
+  getBunnyModelPlansOperation,
+  applyBunnyModelPresetOperation,
+  changeBunnyTaskModelOperation,
+  createBunnySpaceOperation,
+  updateBunnySpaceOperation,
+} from "./bunny.js";
+import {
   createCronTaskOperation,
   deleteCronTaskOperation,
   listCronTaskRunsOperation,
@@ -201,6 +213,9 @@ export type {
 // ---------------------------------------------------------------------------
 
 const identity = <T>(value: T): T => value;
+
+/** What a host without the Bunny adapter answers, once, for every Bunny operation. */
+const BUNNY_MISSING = "runtime host does not expose Bunny";
 
 export const WEBUI_OPERATION_BINDINGS = {
   // version
@@ -499,6 +514,69 @@ export const WEBUI_OPERATION_BINDINGS = {
     operation: selectAdvisorOperation,
     args: (body) => [body],
     result: identity,
+  }),
+
+  // bunny (AI Chief). The adapter owns the "this kernel has no Bunny" refusal;
+  // the policy here answers a host that assembled the port without the adapter.
+  getBunnyRoot: bind("bunny")("getBunnyRoot")("getBunnyRoot")({
+    operation: getBunnyRootOperation,
+    args: () => [],
+    result: identity,
+    missing: optionalPolicy("getBunnyRoot", BUNNY_MISSING),
+  }),
+  listBunnySpaces: bind("bunny")("listBunnySpaces")("listBunnySpaces")({
+    operation: listBunnySpacesOperation,
+    args: () => [],
+    result: identity,
+    missing: optionalPolicy("listBunnySpaces", BUNNY_MISSING),
+  }),
+  listBunnyAssignments: bind("bunny")("listBunnyAssignments")("listBunnyAssignments")({
+    operation: listBunnyAssignmentsOperation,
+    args: (body) => [body],
+    result: identity,
+    missing: optionalPolicy("listBunnyAssignments", BUNNY_MISSING),
+  }),
+  getBunnyViewState: bind("bunny")("getBunnyViewState")("getBunnyViewState")({
+    operation: getBunnyViewStateOperation,
+    args: () => [],
+    result: identity,
+    missing: optionalPolicy("getBunnyViewState", BUNNY_MISSING),
+  }),
+  reportBunnyViewState: bind("bunny")("reportBunnyViewState")("reportBunnyViewState")({
+    operation: reportBunnyViewStateOperation,
+    args: (body) => [body],
+    result: identity,
+    missing: optionalPolicy("reportBunnyViewState", BUNNY_MISSING),
+  }),
+  getBunnyModelPlans: bind("bunny")("getBunnyModelPlans")("getBunnyModelPlans")({
+    operation: getBunnyModelPlansOperation,
+    args: (body) => [body],
+    result: identity,
+    missing: optionalPolicy("getBunnyModelPlans", BUNNY_MISSING),
+  }),
+  applyBunnyModelPreset: bind("bunny")("applyBunnyModelPreset")("applyBunnyModelPreset")({
+    operation: applyBunnyModelPresetOperation,
+    args: (body) => [body],
+    result: identity,
+    missing: optionalPolicy("applyBunnyModelPreset", BUNNY_MISSING),
+  }),
+  changeBunnyTaskModel: bind("bunny")("changeBunnyTaskModel")("changeBunnyTaskModel")({
+    operation: changeBunnyTaskModelOperation,
+    args: (body) => [body],
+    result: identity,
+    missing: optionalPolicy("changeBunnyTaskModel", BUNNY_MISSING),
+  }),
+  createBunnySpace: bind("bunny")("createBunnySpace")("createBunnySpace")({
+    operation: createBunnySpaceOperation,
+    args: (body) => [body],
+    result: identity,
+    missing: optionalPolicy("createBunnySpace", BUNNY_MISSING),
+  }),
+  updateBunnySpace: bind("bunny")("updateBunnySpace")("updateBunnySpace")({
+    operation: updateBunnySpaceOperation,
+    args: (body) => [body],
+    result: identity,
+    missing: optionalPolicy("updateBunnySpace", BUNNY_MISSING),
   }),
   // artifacts
   listArtifacts: bind("artifacts")("listArtifacts")("listArtifacts")({

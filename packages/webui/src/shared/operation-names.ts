@@ -114,6 +114,17 @@ export const LIST_MODELS_OPERATION_NAME = "listModels" as const;
 export const SELECT_MODEL_OPERATION_NAME = "selectModel" as const;
 export const GET_ADVISOR_OPERATION_NAME = "getAdvisor" as const;
 export const SELECT_ADVISOR_OPERATION_NAME = "selectAdvisor" as const;
+// === Bunny (AI Chief): its root, Spaces, tasks, workbench state and model plans. ===
+export const GET_BUNNY_ROOT_OPERATION_NAME = "getBunnyRoot" as const;
+export const LIST_BUNNY_SPACES_OPERATION_NAME = "listBunnySpaces" as const;
+export const LIST_BUNNY_ASSIGNMENTS_OPERATION_NAME = "listBunnyAssignments" as const;
+export const GET_BUNNY_VIEW_STATE_OPERATION_NAME = "getBunnyViewState" as const;
+export const REPORT_BUNNY_VIEW_STATE_OPERATION_NAME = "reportBunnyViewState" as const;
+export const GET_BUNNY_MODEL_PLANS_OPERATION_NAME = "getBunnyModelPlans" as const;
+export const APPLY_BUNNY_MODEL_PRESET_OPERATION_NAME = "applyBunnyModelPreset" as const;
+export const CHANGE_BUNNY_TASK_MODEL_OPERATION_NAME = "changeBunnyTaskModel" as const;
+export const CREATE_BUNNY_SPACE_OPERATION_NAME = "createBunnySpace" as const;
+export const UPDATE_BUNNY_SPACE_OPERATION_NAME = "updateBunnySpace" as const;
 export const LIST_SKILLS_OPERATION_NAME = "listSkills" as const;
 export const PLUGIN_MANAGEMENT_OPERATION_NAME = "pluginManagement" as const;
 export const GET_PERMISSION_MODE_OPERATION_NAME = "getPermissionMode" as const;
@@ -376,6 +387,15 @@ import type {
   WebuiWorkspaceReviewSummary,
 } from "./contracts/review.js";
 import type { WebuiCanvasDocument } from "./contracts/canvas.js";
+import type {
+  WebuiBunnyAssignment,
+  WebuiBunnyModelPlans,
+  WebuiBunnyModelRef,
+  WebuiBunnyRoot,
+  WebuiBunnySpace,
+  WebuiBunnySpaceInput,
+  WebuiBunnyViewState,
+} from "./contracts/bunny.js";
 import type { WebuiArtifactPage } from "./contracts/artifacts.js";
 import type { GetDesignStateRequest, ApplyDesignActionRequest, DesignState } from "./contracts/design.js";
 import type {
@@ -872,6 +892,54 @@ export interface OperationSpec {
       readonly sessionId?: string;
     };
     response: WebuiAdvisorView;
+  };
+  /**
+   * Bunny's root conversation. The runtime ensures it exists, so this is also
+   * how a host learns which Session the "AI Chief" talks in.
+   */
+  getBunnyRoot: { request: undefined; response: WebuiBunnyRoot };
+  /** The Spaces (事项) Bunny keeps; the workbench lists them. */
+  listBunnySpaces: { request: undefined; response: readonly WebuiBunnySpace[] };
+  /** The tasks Bunny dispatched that are still open, newest first. */
+  listBunnyAssignments: {
+    request: { readonly agentName?: string; readonly limit?: number };
+    response: readonly WebuiBunnyAssignment[];
+  };
+  /** Whether the workbench panel is open, and which Space it shows. */
+  getBunnyViewState: {
+    request: undefined;
+    response: WebuiBunnyViewState | undefined;
+  };
+  /** Records the panel's own state, so a reopened surface lands where it was. */
+  reportBunnyViewState: {
+    request: { readonly panelOpen: boolean; readonly spaceId?: string };
+    response: { readonly success: true };
+  };
+  /** The model presets a root may take, the one it matches, and its task-model override. */
+  getBunnyModelPlans: {
+    request: { readonly sessionId: string };
+    response: WebuiBunnyModelPlans;
+  };
+  /**
+   * Applies a preset (coordinator + task model). An empty `presetId` clears the
+   * preset and keeps the task model, which is the runtime's own rule.
+   */
+  applyBunnyModelPreset: {
+    request: { readonly sessionId: string; readonly presetId: string };
+    response: { readonly success: true };
+  };
+  /** The task model the next dispatched task takes; `null` clears the override. */
+  changeBunnyTaskModel: {
+    request: { readonly model?: WebuiBunnyModelRef | null };
+    response: { readonly success: boolean };
+  };
+  createBunnySpace: {
+    request: { readonly name: string; readonly goal?: string };
+    response: WebuiBunnySpace;
+  };
+  updateBunnySpace: {
+    request: WebuiBunnySpaceInput & { readonly spaceId: string };
+    response: WebuiBunnySpace;
   };
   listSkills: {
     request: { readonly agentName?: string };
