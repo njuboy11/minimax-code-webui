@@ -253,58 +253,70 @@
   }
 
   /* The composer's model readout, where the model picker would be in a Bunny
-   * conversation. It is text, not a control: no chevron, no hover, nothing to
-   * press and nothing to focus.
+   * conversation: the word 模型, and the two models on hover.
    *
-   * Two lines, one per model, inside the picker's own 36px height: a single
-   * line carrying both labels and both names does not fit beside the send
-   * control, and a readout that truncated the second model would be answering
-   * half the question it exists for. The names are the variable-length part, so
-   * they give up their width first — a long name truncates from the right
-   * rather than pushing the send control off a row that cannot wrap. */
+   * It is text, not a control: nothing to press, and the answer lives in the
+   * bubble so the toolbar keeps the room the picker used to take. Focus answers
+   * too — the two models are not only for a pointer. */
   .webui-bunny-model-readout {
-    display: flex;
-    min-width: 0;
-    max-width: 100%;
-    flex: 0 1 auto;
-    flex-direction: column;
-    justify-content: center;
-    gap: 2px;
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
     height: 36px;
-    padding: 0 var(--spacing_8);
-    color: var(--text_default_secondary);
+    padding: 0 var(--spacing_4);
+    color: var(--text_default_tertiary);
     font-size: var(--size_12);
     line-height: var(--line_height_16);
     white-space: nowrap;
   }
 
-  .webui-bunny-model-readout-item {
+  .webui-bunny-model-readout:hover {
+    color: var(--text_default_secondary);
+  }
+
+  .webui-bunny-model-readout:focus-visible {
+    border-radius: var(--radius_4);
+    outline: 2px solid var(--border_accent);
+    outline-offset: 2px;
+  }
+
+  /* The bubble's own box: where it sits and how wide it may grow. The shape —
+   * the dark fill, the radius, the type and the arrow — is the shared tooltip
+   * contract's (`styles/tooltip.css`), which this renders through
+   * `WebuiTooltip`. It is centred on the word, so a long pair of names wraps
+   * rather than running off the composer's right edge. */
+  .webui-bunny-model-readout-bubble {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    z-index: 60;
     display: flex;
-    min-width: 0;
+    flex-direction: column;
+    gap: 2px;
+    max-width: min(280px, calc(100vw - 32px));
+    padding: 6px 10px;
+    transform: translateX(-50%);
+    line-height: var(--line_height_18);
+    text-align: left;
+    white-space: normal;
+  }
+
+  .webui-bunny-model-readout-row {
+    display: flex;
     align-items: baseline;
-    gap: var(--spacing_4);
+    gap: var(--spacing_8);
   }
 
-  .webui-bunny-model-readout-label,
-  .webui-bunny-model-readout-effort,
-  .webui-bunny-model-readout-unset {
+  /* The bubble is black under both themes, so the key is dimmed rather than
+   * given a token colour that would be wrong on it. */
+  .webui-bunny-model-readout-key {
     flex: none;
-    color: var(--text_default_tertiary);
+    opacity: 0.7;
   }
 
-  .webui-bunny-model-readout-name {
+  .webui-bunny-model-readout-value {
     min-width: 0;
-    overflow: hidden;
-    color: var(--text_default_primary);
-    text-overflow: ellipsis;
-  }
-
-  /* The composer's own narrow threshold — the one the model picker's trigger
-   * collapses at. Below it the level goes first: the two names and their
-   * labels are what the readout is for. */
-  @container webui-composer (max-width: 359px) {
-    .webui-bunny-model-readout-effort {
-      display: none;
-    }
+    font-weight: var(--weight_medium);
   }
 }

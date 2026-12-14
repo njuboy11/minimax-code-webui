@@ -403,6 +403,21 @@ describe("the composer's model readout", () => {
     expect(markup).not.toContain('role="combobox"');
   });
 
+  it("shows the word alone, and keeps the two models for the hover bubble", () => {
+    const markup = readout({
+      plans: {
+        modelPresets: [],
+        taskModel: { providerId: "p", modelId: "m", effort: "high" },
+      },
+    });
+    // The toolbar shows the word; the answer is one hover away, so it is hidden
+    // until the pointer (or the keyboard) lands on it.
+    expect(markup).toContain('class="webui-bunny-model-readout-word">模型<');
+    expect(markup).toContain('data-webui-tooltip-visible="false"');
+    // The same answer is named for anyone who is not looking at the bubble.
+    expect(markup).toContain('aria-label="主模型 M4 max，任务模型 m high"');
+  });
+
   it("names the task model the way the catalogue does, when it has a name", () => {
     const markup = readout({
       plans: {

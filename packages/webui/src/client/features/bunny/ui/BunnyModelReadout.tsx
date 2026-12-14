@@ -1,13 +1,13 @@
-// The composer's read-only model readout, where the model picker would be in a
-// Bunny conversation.
+// The composer's model readout, where the model picker would be in a Bunny
+// conversation.
 //
 // A Bunny turn does not run on a model the composer chooses. Bunny's own
 // conversation runs on the **root session's** model — applying a preset writes
 // it there, and Bunny's settings pick it directly — and the tasks Bunny
 // dispatches run on the root's **task model**. Both are chosen in Bunny's own
 // settings, so where the composer would draw a picker that writes *this*
-// session's model, it draws what the two actually are. There is nothing to
-// press.
+// session's model, it draws the word 模型 and says what the two are when the
+// pointer (or the keyboard) lands on it. There is nothing to press.
 //
 // Both halves are live, which is the whole point of drawing them: the task
 // model is the Bunny owner's plan, which republishes after every write the
@@ -18,15 +18,15 @@
 // `BunnyModelReadoutView` is a pure render of the two, so every branch is
 // assertable through `renderToStaticMarkup`; this package has no jsdom.
 // `BunnyModelReadout` is the thin part that reads the two owners.
-import { useEffect, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 
+import { WebuiTooltip } from "../../../ui/page.js";
 import type { WebuiBunnyLoadStatus, WebuiBunnyOwner } from "../application/bunny-owner.js";
 import { useWebuiBunnySnapshot } from "../bindings/use-bunny-snapshot.js";
 import type { WebuiBunnyModelPlans } from "../../../../shared/contracts/bunny.js";
 import {
   webuiBunnyEffortLabel,
   webuiBunnyModelName,
-  webuiBunnyModelSummary,
   webuiBunnyTaskModel,
 } from "../projection/bunny-view.js";
 import { useWebuiModelsWorkflows, useWebuiModelsWorkflowsState } from "../../../bindings/use-query-state.js";
@@ -43,20 +43,14 @@ export const WEBUI_BUNNY_READOUT_UNREADABLE = "读不到模型方案";
 export const WEBUI_BUNNY_TASK_FOLLOWS_DEFAULT = "跟随默认";
 /** What a slot says while its model is not known yet. */
 export const WEBUI_BUNNY_MODEL_UNKNOWN = "—";
-
-/** One model, as the readout names it. */
-export interface WebuiBunnyReadoutModel {
-  /** The model's name; empty while it is not known yet. */
-  readonly name: string;
-  /** The level it runs at, in the scale's own words; empty when it has none. */
-  readonly level: string;
-}
+/** The word the composer shows; the two models are one hover away. */
+export const WEBUI_BUNNY_READOUT_WORD = "模型";
 
 export interface BunnyModelReadoutViewProps {
   readonly status: WebuiBunnyLoadStatus;
   readonly plans?: WebuiBunnyModelPlans;
   /** The root session's own model — Bunny's assistant model. */
-  readonly coordinator: WebuiBunnyReadoutModel;
+  readonly coordinator: { readonly name: string; readonly level: string };
   /**
    * The catalogue's own name for the task model, when it has one. The wire
    * carries the model id, and the settings picker shows the catalogue's name;
@@ -65,29 +59,12 @@ export interface BunnyModelReadoutViewProps {
   readonly taskName?: string;
 }
 
-/** One slot: the label, then the model and its level — or why there is none. */
-function ModelSlot({
-  label,
-  name,
-  level,
-  placeholder,
-}: {
-  readonly label: string;
-  readonly name: string;
-  readonly level: string;
-  readonly placeholder: string;
-}): ReactElement {
+/** One line of the bubble: what the slot is, and what it runs. */
+function ReadoutRow({ label, value }: { readonly label: string; readonly value: string }): ReactElement {
   return (
-    <span className="webui-bunny-model-readout-item">
-      <span className="webui-bunny-model-readout-label">{label}</span>
-      {name ? (
-        <>
-          <span className="webui-bunny-model-readout-name">{name}</span>
-          {level ? <span className="webui-bunny-model-readout-effort">{level}</span> : null}
-        </>
-      ) : (
-        <span className="webui-bunny-model-readout-unset">{placeholder}</span>
-      )}
+    <span className="webui-bunny-model-readout-row">
+      <span className="webui-bunny-model-readout-key">{label}</span>
+      <span className="webui-bunny-model-readout-value">{value}</span>
     </span>
   );
 }
@@ -99,36 +76,43 @@ export function BunnyModelReadoutView({
   coordinator,
   taskName,
 }: BunnyModelReadoutViewProps): ReactElement {
+  const [hovered, setHovered] = useState(false);
   const task = webuiBunnyTaskModel(plans);
   const taskKnown = webuiBunnyModelName(task);
-  const taskDisplay = taskKnown ? (taskName ?? taskKnown) : "";
-  const taskPlaceholder =
-    status === "error"
+  const taskText = taskKnown
+    ? [taskName ?? taskKnown, webuiBunnyEffortLabel(task)].filter(Boolean).join(" ")
+    : status === "error"
       ? WEBUI_BUNNY_READOUT_UNREADABLE
       : plans === undefined && (status === "idle" || status === "loading")
         ? WEBUI_BUNNY_READOUT_LOADING
         : WEBUI_BUNNY_TASK_FOLLOWS_DEFAULT;
-  const taskText = taskKnown ? webuiBunnyModelSummary(task) : taskPlaceholder;
+  const coordinatorText = coordinator.name
+    ? [coordinator.name, coordinator.level].filter(Boolean).join(" ")
+    : WEBUI_BUNNY_MODEL_UNKNOWN;
   return (
     <span
       className="webui-bunny-model-readout"
       data-testid="bunny-model-readout"
-      // The names truncate from the right on a narrow composer; the hover text
-      // keeps the whole answer reachable.
-      title={`主模型 ${coordinator.name || WEBUI_BUNNY_MODEL_UNKNOWN} · 任务模型 ${taskText}`}
+      // Hover answers, and so does focus: the answer is not only for a pointer.
+      tabIndex={0}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setHovered(true)}
+      onBlur={() => setHovered(false)}
+      // The bubble is the visible answer; this is the same answer for anyone
+      // who is not looking at it.
+      aria-label={`主模型 ${coordinatorText}，任务模型 ${taskText}`}
     >
-      <ModelSlot
-        label="主模型"
-        name={coordinator.name}
-        level={coordinator.level}
-        placeholder={WEBUI_BUNNY_MODEL_UNKNOWN}
-      />
-      <ModelSlot
-        label="任务模型"
-        name={taskDisplay}
-        level={webuiBunnyEffortLabel(task)}
-        placeholder={taskPlaceholder}
-      />
+      <span className="webui-bunny-model-readout-word">{WEBUI_BUNNY_READOUT_WORD}</span>
+      <WebuiTooltip
+        as="span"
+        visible={hovered}
+        className="webui-bunny-model-readout-bubble"
+        aria-hidden="true"
+      >
+        <ReadoutRow label="主模型" value={coordinatorText} />
+        <ReadoutRow label="任务模型" value={taskText} />
+      </WebuiTooltip>
     </span>
   );
 }
@@ -162,15 +146,14 @@ export function BunnyModelReadout({ owner }: BunnyModelReadoutProps): ReactEleme
         (model) => model.providerId === task.providerId && model.modelId === task.modelId,
       )
     : undefined;
-  const coordinator: WebuiBunnyReadoutModel = {
-    name: entry ? (entry.displayName ?? `${entry.providerId}/${entry.modelId}`) : "",
-    level: entry ? chipLevelLabel(resolveEffortOptions(entry), entry.thinking?.effort) : "",
-  };
   return (
     <BunnyModelReadoutView
       status={snapshot.plansStatus}
       {...(snapshot.plans === undefined ? {} : { plans: snapshot.plans })}
-      coordinator={coordinator}
+      coordinator={{
+        name: entry ? (entry.displayName ?? `${entry.providerId}/${entry.modelId}`) : "",
+        level: entry ? chipLevelLabel(resolveEffortOptions(entry), entry.thinking?.effort) : "",
+      }}
       {...(taskEntry?.displayName === undefined ? {} : { taskName: taskEntry.displayName })}
     />
   );
