@@ -11,8 +11,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import {
+  webuiBunnyContextSection,
   webuiBunnyCoordinatorModel,
   webuiBunnyEffortLabel,
+  webuiBunnyLatestProgress,
+  webuiBunnyTaskStatusLabel,
+  webuiBunnyTimeLabel,
   webuiBunnyModelKey,
   webuiBunnyModelSummary,
   webuiBunnyPresetLabel,
@@ -37,6 +41,7 @@ import {
   BunnyWorkbenchView,
   type BunnyWorkbenchViewProps,
 } from "../../src/client/features/bunny/ui/BunnyWorkbenchPanel.js";
+import type { WebuiBunnySpaceRow } from "../../src/client/features/bunny/projection/bunny-view.js";
 import {
   BunnyGeneralSettingsView,
   webuiBunnyTaskModelForPick,
@@ -55,16 +60,52 @@ import type {
   WebuiBunnyModelPlans,
   WebuiBunnyModelPreset,
 } from "../../src/shared/contracts/bunny.js";
+import type { WebuiArtifact } from "../../src/shared/contracts/artifacts.js";
 
 const assignments: readonly WebuiBunnyAssignment[] = [
-  { sessionId: "a1", title: "写发布说明", state: "running", spaceId: "s1" },
-  { sessionId: "a2", title: "约面试", state: "queued", spaceId: "s1" },
+  { sessionId: "a1", title: "写发布说明", state: "running", spaceId: "s1", updatedAtMs: 3 },
+  { sessionId: "a2", title: "约面试", state: "queued", spaceId: "s1", updatedAtMs: 2 },
+  {
+    sessionId: "a4",
+    title: "查资料",
+    state: "completed",
+    spaceId: "s1",
+    updatedAtMs: 1,
+    completion: { state: "completed", by: "assigner", at: 5, artifacts: ["notes.md"] },
+  },
   { sessionId: "a3", title: "没有归类", state: "queued" },
 ];
 
 const spaces = [
-  { id: "s1", name: "发布" },
+  { id: "s1", name: "发布", updatedAt: 10 },
   { id: "s2", name: "招聘" },
+];
+
+const assets: readonly WebuiArtifact[] = [
+  {
+    id: "f1",
+    name: "发布说明",
+    path: "/work/notes.md",
+    extension: "md",
+    category: "document",
+    sessionId: "a4",
+    sessionTitle: "查资料",
+    workspaceDir: "/work",
+    deliveredAtMs: 5,
+    spaceId: "s1",
+  },
+  {
+    id: "f2",
+    name: "官方文档",
+    path: "https://example.com/doc",
+    extension: "",
+    category: "link",
+    sessionId: "a4",
+    sessionTitle: "查资料",
+    workspaceDir: "/work",
+    deliveredAtMs: 6,
+    spaceId: "s1",
+  },
 ];
 
 const preset = (
@@ -80,21 +121,78 @@ const preset = (
 });
 
 describe("the 我的事项 rows", () => {
-  it("counts the open tasks each Space holds", () => {
+  it("counts the tasks each Space holds", () => {
     expect([...webuiBunnyTaskCountBySpace(assignments).entries()]).toEqual([
-      ["s1", 2],
+      ["s1", 3],
     ]);
-    expect(webuiBunnySpaceRows(spaces, assignments, "")).toEqual([
-      { id: "s1", name: "发布", taskCount: 2 },
-      { id: "s2", name: "招聘", taskCount: 0 },
+  });
+
+  it("carries the three task lists and what the Space delivered", () => {
+    const [row] = webuiBunnySpaceRows(spaces, assignments, assets, "");
+    expect(row?.id).toBe("s1");
+    expect(row?.updatedAt).toBe(10);
+    expect(row?.taskCount).toBe(3);
+    expect(row?.todoTasks.map((task) => task.title)).toEqual(["约面试"]);
+    expect(row?.runningTasks.map((task) => task.title)).toEqual(["写发布说明"]);
+    expect(row?.finishedTasks.map((task) => task.title)).toEqual(["查资料"]);
+    expect(row?.assets.map((asset) => asset.id)).toEqual(["f2", "f1"]);
+  });
+
+  it("names what a task is doing, and times it by when it closed", () => {
+    const [row] = webuiBunnySpaceRows(spaces, assignments, assets, "");
+    const finished = row?.finishedTasks[0];
+    expect(finished?.statusLabel).toBe("已完成");
+    expect(finished?.at).toBe(5);
+    expect(row?.todoTasks[0]?.statusLabel).toBe("待办");
+    expect(row?.runningTasks[0]?.statusLabel).toBe("进行中");
+  });
+
+  it("gives a task the chips of what it delivered, and only a link one is clickable", () => {
+    const [row] = webuiBunnySpaceRows(spaces, assignments, assets, "");
+    expect(row?.finishedTasks[0]?.links).toEqual([
+      { id: "f1", label: "发布说明" },
+      { id: "f2", label: "官方文档", href: "https://example.com/doc" },
     ]);
   });
 
   it("filters by name, ignoring case and the edges of the query", () => {
-    expect(webuiBunnySpaceRows(spaces, assignments, "  招 ")).toEqual([
-      { id: "s2", name: "招聘", taskCount: 0 },
+    expect(webuiBunnySpaceRows(spaces, assignments, assets, "  招 ").map((row) => row.id)).toEqual([
+      "s2",
     ]);
-    expect(webuiBunnySpaceRows(spaces, assignments, "没有这个")).toEqual([]);
+    expect(webuiBunnySpaceRows(spaces, assignments, assets, "没有这个")).toEqual([]);
+  });
+
+  it("says a task waits for Bunny's own conclusion before its bare state", () => {
+    expect(
+      webuiBunnyTaskStatusLabel({ sessionId: "x", title: "x", state: "running", awaitingConclusion: true }),
+    ).toBe("等 Bunny 核对");
+    expect(
+      webuiBunnyTaskStatusLabel({ sessionId: "x", title: "x", state: "waiting_approval" }),
+    ).toBe("等待授权");
+  });
+
+  it("reads the 最新进展 section out of a Space's own context document", () => {
+    const summary = [
+      "## 最新进展",
+      "",
+      "模型切换入口已查清：设置 → 通用 → 模型。",
+      "",
+      "## 推进建议",
+      "先做详情页。",
+    ].join("\n");
+    expect(webuiBunnyLatestProgress(summary)).toBe("模型切换入口已查清：设置 → 通用 → 模型。");
+    expect(webuiBunnyContextSection(summary, "推进建议")).toBe("先做详情页。");
+    expect(webuiBunnyContextSection(summary, "没有这一节")).toBe("");
+    expect(webuiBunnyLatestProgress("")).toBe("");
+  });
+
+  it("writes a row's time the way the workbench does", () => {
+    const now = new Date(2026, 11, 15, 10, 0, 0).getTime();
+    expect(webuiBunnyTimeLabel(now - 30_000, now)).toBe("刚刚");
+    expect(webuiBunnyTimeLabel(now - 3 * 3_600_000, now)).toBe("3小时前");
+    expect(webuiBunnyTimeLabel(new Date(2026, 11, 14, 21, 7, 0).getTime(), now)).toBe("昨天 21:07");
+    expect(webuiBunnyTimeLabel(new Date(2026, 11, 10, 9, 5, 0).getTime(), now)).toBe("12月10日 09:05");
+    expect(webuiBunnyTimeLabel(undefined, now)).toBe("");
   });
 });
 
@@ -206,6 +304,19 @@ describe("the layout preferences", () => {
   });
 });
 
+/** One list row, as the projection hands the panel one. */
+function row(id: string, name: string, taskCount: number): WebuiBunnySpaceRow {
+  return {
+    id,
+    name,
+    taskCount,
+    todoTasks: [],
+    runningTasks: [],
+    finishedTasks: [],
+    assets: [],
+  };
+}
+
 function workbench(overrides: Partial<BunnyWorkbenchViewProps> = {}): string {
   return renderToStaticMarkup(
     createElement(BunnyWorkbenchView, {
@@ -221,9 +332,7 @@ function workbench(overrides: Partial<BunnyWorkbenchViewProps> = {}): string {
       onStartCreate: () => undefined,
       onCancelCreate: () => undefined,
       onCreate: async () => true,
-      onStartRename: () => undefined,
-      onCancelRename: () => undefined,
-      onRename: async () => true,
+      now: 0,
       ...overrides,
     }),
   );
@@ -243,22 +352,21 @@ describe("the workbench panel", () => {
 
   it("shows each Space with the tasks it holds, and names the one selected", () => {
     const markup = workbench({
-      rows: [
-        { id: "s1", name: "发布", taskCount: 2 },
-        { id: "s2", name: "招聘", taskCount: 0 },
-      ],
+      rows: [row("s1", "发布", 2), row("s2", "招聘", 0)],
       selectedSpaceId: "s1",
     });
     expect(markup).toContain("发布");
-    expect(markup).toContain("2 个任务");
-    expect(markup).toContain("0 个任务");
+    expect(markup).toContain("招聘");
+    // The count is the row's own chip; a Space with none carries no chip.
+    expect(markup).toContain('title="2 个任务"');
+    expect(markup).not.toContain('title="0 个任务"');
     expect(markup).toContain('aria-current="page"');
-    expect(markup).toContain('aria-label="改名：发布"');
-    expect(markup).not.toContain("暂无动态");
+    // Renaming lives on the Space's own page now; the row carries its menu.
+    expect(markup).toContain('data-testid="bunny-space-menu"');
   });
 
   it("keeps its header and drops its body when it is collapsed", () => {
-    const markup = workbench({ open: false, rows: [{ id: "s1", name: "发布", taskCount: 1 }] });
+    const markup = workbench({ open: false, rows: [row("s1", "发布", 1)] });
     expect(markup).toContain('data-webui-bunny-open="false"');
     expect(markup).toContain('aria-label="展开工作台"');
     expect(markup).toContain('aria-expanded="false"');
@@ -272,18 +380,11 @@ describe("the workbench panel", () => {
     expect(markup).not.toContain("暂无动态");
   });
 
-  it("opens a name field for a new Space, and for a rename in place", () => {
+  it("opens a name field for a new Space", () => {
     const creating = workbench({ creating: true });
     expect(creating).toContain('aria-label="新建事项"');
     expect(creating).toContain("创建");
     expect(creating).toContain("取消");
-    const renaming = workbench({
-      rows: [{ id: "s1", name: "发布", taskCount: 0 }],
-      renamingId: "s1",
-    });
-    expect(renaming).toContain('aria-label="改名：发布"');
-    expect(renaming).toContain('value="发布"');
-    expect(renaming).toContain("保存");
   });
 });
 

@@ -130,11 +130,26 @@
     list-style: none;
   }
 
+  /* A Space row is a column: its own line, then what expanding it shows. */
   .webui-bunny-space-row {
     display: flex;
     min-width: 0;
+    flex-direction: column;
+    border-radius: var(--radius_12);
+  }
+
+  /* An expanded Space is a card: the groups inside it are cards of their own,
+   * so the reader can tell where one Space ends and the next begins. */
+  .webui-bunny-space-row--expanded {
+    background: var(--bg_default_secondary);
+  }
+
+  .webui-bunny-space-head {
+    display: flex;
+    min-width: 0;
     align-items: center;
-    gap: var(--spacing_2);
+    gap: var(--spacing_4);
+    padding: 0 var(--spacing_4);
   }
 
   .webui-bunny-space-select {
@@ -142,8 +157,8 @@
     min-width: 0;
     flex: 1 1 auto;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--spacing_8);
+    justify-content: flex-start;
+    gap: var(--spacing_4);
     text-align: left;
   }
 
@@ -152,6 +167,7 @@
     overflow: hidden;
     color: var(--text_default_primary);
     font-size: var(--size_14);
+    font-weight: var(--weight_medium);
     line-height: var(--line_height_20);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -164,8 +180,438 @@
     line-height: var(--line_height_16);
   }
 
-  .webui-bunny-space-rename {
+  .webui-bunny-space-chevron,
+  .webui-bunny-group-chevron {
     flex: none;
+    color: var(--icon_default_tertiary);
+    transition: transform 120ms ease;
+  }
+
+  .webui-bunny-space-chevron--open,
+  .webui-bunny-group-chevron--open {
+    transform: rotate(180deg);
+  }
+
+  .webui-bunny-space-time {
+    flex: none;
+    color: var(--text_default_tertiary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+
+  .webui-bunny-row-menu {
+    flex: none;
+  }
+
+  .webui-bunny-space-body {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--spacing_8);
+    padding: 0 var(--spacing_8) var(--spacing_8);
+  }
+
+  /* What the Space itself says about where it stands: one line, the way the
+   * official workbench reads it. */
+  .webui-bunny-space-progress {
+    margin: 0;
+    overflow: hidden;
+    color: var(--text_default_secondary);
+    font-size: var(--size_14);
+    line-height: var(--line_height_20);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The quiet line: what there is nothing to say about yet. */
+  .webui-bunny-quiet {
+    margin: 0;
+    padding: 0 var(--spacing_4);
+    color: var(--text_default_tertiary);
+    font-size: var(--size_14);
+    line-height: var(--line_height_20);
+  }
+
+  .webui-bunny-group {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--spacing_4);
+    border: 0.5px solid var(--border_light);
+    border-radius: var(--radius_12);
+    background: var(--bg_default_primary);
+    padding: var(--spacing_8);
+  }
+
+  .webui-bunny-group-head {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing_8);
+  }
+
+  .webui-bunny-group-toggle {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--spacing_4);
+    color: var(--text_default_secondary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+
+  .webui-bunny-group-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .webui-bunny-group-all {
+    flex: none;
+    color: var(--text_default_tertiary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+
+  .webui-bunny-task-list,
+  .webui-bunny-asset-list {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--spacing_6);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* A task row: its mark at the left in a group, its own line in the detail
+   * page's list. */
+  .webui-bunny-task-row {
+    display: flex;
+    min-width: 0;
+    align-items: flex-start;
+    gap: var(--spacing_8);
+  }
+
+  .webui-bunny-task-row--detail {
+    padding: var(--spacing_4) 0;
+  }
+
+  .webui-bunny-task-status {
+    display: inline-flex;
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .webui-bunny-task-status--todo {
+    color: var(--icon_default_tertiary);
+  }
+
+  .webui-bunny-task-status--running {
+    color: var(--icon_default_accent);
+  }
+
+  .webui-bunny-task-status--finished {
+    color: var(--icon_status_success);
+  }
+
+  .webui-bunny-task-body {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--spacing_2);
+  }
+
+  .webui-bunny-task-head {
+    display: flex;
+    min-width: 0;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--spacing_8);
+  }
+
+  .webui-bunny-task-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: var(--text_default_primary);
+    font-size: var(--size_14);
+    line-height: var(--line_height_20);
+  }
+
+  .webui-bunny-task-time {
+    flex: none;
+    color: var(--text_default_tertiary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+
+  .webui-bunny-task-meta {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--spacing_4);
+    color: var(--text_default_tertiary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+
+  .webui-bunny-task-meta-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .webui-bunny-task-note {
+    margin: 0;
+    color: var(--text_default_tertiary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+
+  .webui-bunny-task-error {
+    margin: 0;
+    color: var(--text_label_danger_secondary_default);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+
+  .webui-bunny-task-links {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--spacing_2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .webui-bunny-task-link {
+    min-width: 0;
+  }
+
+  .webui-bunny-task-link-anchor,
+  .webui-bunny-task-link-label {
+    display: inline-flex;
+    max-width: 100%;
+    align-items: center;
+    gap: var(--spacing_4);
+    color: var(--text_default_secondary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+
+  .webui-bunny-task-link-anchor {
+    color: var(--text_default_code_link);
+    text-decoration: none;
+  }
+
+  .webui-bunny-task-link-anchor:hover {
+    text-decoration: underline;
+  }
+
+  /* One delivered file or link. */
+  .webui-bunny-asset-row {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing_8);
+  }
+
+  .webui-bunny-asset-open {
+    display: inline-flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: var(--spacing_8);
+    color: var(--text_default_primary);
+    font-size: var(--size_14);
+    line-height: var(--line_height_20);
+    text-align: left;
+  }
+
+  .webui-bunny-asset-icon {
+    display: inline-flex;
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+    align-items: center;
+    justify-content: center;
+    color: var(--icon_default_secondary);
+  }
+
+  .webui-bunny-asset-icon--document {
+    color: var(--icon_default_secondary);
+  }
+
+  .webui-bunny-asset-icon--image {
+    color: var(--icon_default_tertiary);
+  }
+
+  .webui-bunny-asset-icon--link {
+    color: var(--text_default_code_link);
+  }
+
+  .webui-bunny-asset-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .webui-bunny-asset-time {
+    flex: none;
+    color: var(--text_default_tertiary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+
+  /* The row menus: the shared dropdown surface, with the workbench's own
+   * content box inside it. */
+  .webui-bunny-menu {
+    padding: var(--spacing_4);
+  }
+
+  .webui-bunny-menu-item {
+    min-width: 132px;
+  }
+
+  /* The detail page. */
+  .webui-bunny-detail-top {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing_8);
+  }
+
+  .webui-bunny-back {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing_4);
+    color: var(--text_default_secondary);
+    font-size: var(--size_14);
+    line-height: var(--line_height_20);
+  }
+
+  .webui-bunny-status-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing_4);
+    color: var(--text_default_secondary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+
+  .webui-bunny-detail-title {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--spacing_4);
+    padding: 0 var(--spacing_4);
+  }
+
+  .webui-bunny-detail-name {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    color: var(--text_default_primary);
+    font-size: var(--size_16);
+    font-weight: var(--weight_medium);
+    line-height: var(--line_height_22);
+  }
+
+  .webui-bunny-detail-rename {
+    flex: none;
+  }
+
+  .webui-bunny-detail-section {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--spacing_2);
+    padding: 0 var(--spacing_4);
+  }
+
+  .webui-bunny-detail-section h4 {
+    margin: 0;
+    color: var(--text_default_tertiary);
+    font-size: var(--size_12);
+    font-weight: var(--weight_medium);
+    line-height: var(--line_height_16);
+  }
+
+  .webui-bunny-detail-section p {
+    margin: 0;
+    overflow-wrap: anywhere;
+    color: var(--text_default_primary);
+    font-size: var(--size_14);
+    line-height: var(--line_height_20);
+  }
+
+  .webui-bunny-detail-error {
+    margin: 0;
+    padding: 0 var(--spacing_4);
+    color: var(--text_label_danger_secondary_default);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+
+  .webui-bunny-assets {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--spacing_8);
+  }
+
+  .webui-bunny-asset-filters {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing_4);
+  }
+
+  .webui-bunny-filter-chip {
+    border-radius: var(--radius_8);
+    color: var(--text_default_secondary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+
+  .webui-bunny-filter-chip--selected {
+    background: var(--bg_interaction_tertiary_selected);
+    color: var(--text_default_primary);
+  }
+
+  .webui-bunny-asset-group {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--spacing_4);
+  }
+
+  .webui-bunny-asset-group-title {
+    display: flex;
+    min-width: 0;
+    align-items: baseline;
+    gap: var(--spacing_6);
+    margin: 0;
+    color: var(--text_default_secondary);
+    font-size: var(--size_12);
+    font-weight: var(--weight_medium);
+    line-height: var(--line_height_16);
+  }
+
+  .webui-bunny-asset-group-count {
+    flex: none;
+    color: var(--text_default_tertiary);
+    font-weight: var(--weight_medium);
   }
 
   .webui-bunny-space-form {

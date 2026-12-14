@@ -1,114 +1,90 @@
 // The Bunny 工作台: the panel beside a Bunny conversation.
 //
-// The view is a pure render of what it is handed — the rows, the selection and
-// the two forms' visibility — so every branch (the empty 暂无动态, a row with its
-// task count, the collapsed strip) is assertable through `renderToStaticMarkup`;
-// this package has no jsdom. `BunnyWorkbenchPanel` is the thin part that reads
-// the owner and holds the search text.
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ReactElement,
-} from "react";
+// The panel has two views — the 我的事项 list and one Space's own page — and
+// the view is a pure render of what it is handed (the rows, the expansion, the
+// pins, the filters and the brief), so every branch is assertable through
+// `renderToStaticMarkup`; this package has no jsdom. `BunnyWorkbenchPanel` is
+// the thin part: it reads the owner, the workspace business's 资料 catalog and
+// the browser's own pins, and holds what the reader opened.
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import {
   IconLayoutSidebarRightCollapse,
   IconLayoutSidebarRightExpand,
-  IconPencil,
-  IconPlus,
-  IconSearch,
   IconSettings,
 } from "@tabler/icons-react";
 
-import { WebuiButton, WebuiIconButton } from "../../../ui/button.js";
-import { WebuiFieldError, WebuiSearchField, WebuiTextInput } from "../../../ui/field.js";
-import { FeedbackEmpty, FeedbackSkeleton } from "../../../ui/feedback.js";
+import { WebuiIconButton } from "../../../ui/button.js";
 import { useWebuiToast, useWebuiToastError } from "../../../ui/toast.js";
+import { useWebuiBrowserCapabilities } from "../../../bindings/browser-capabilities.js";
+import { useWebuiPortSlice } from "../../../bindings/port-slices-context.js";
+import type { WebuiArtifact, WebuiArtifactPage } from "../../../../shared/contracts/artifacts.js";
 import { useWebuiBunnySnapshot } from "../bindings/use-bunny-snapshot.js";
+import type { WebuiBunnyMutation, WebuiBunnyOwner } from "../application/bunny-owner.js";
 import {
-  WEBUI_BUNNY_NAME_REQUIRED,
-  type WebuiBunnyMutation,
-  type WebuiBunnyOwner,
-} from "../application/bunny-owner.js";
-import {
-  WEBUI_BUNNY_EMPTY_TEXT,
-  WEBUI_BUNNY_NEW_SPACE_LABEL,
-  WEBUI_BUNNY_RENAME_SPACE_LABEL,
-  WEBUI_BUNNY_SEARCH_LABEL,
-  WEBUI_BUNNY_SPACES_TITLE,
   WEBUI_BUNNY_WORKBENCH_TITLE,
+  webuiBunnyLatestProgress,
   webuiBunnySpaceRows,
   type WebuiBunnySpaceRow,
+  type WebuiBunnyTaskRow,
 } from "../projection/bunny-view.js";
 import { BunnyAvatar } from "./BunnyAvatar.js";
+import { BunnySpaceDetailView, type BunnySpaceDetailViewProps } from "./BunnySpaceDetail.js";
+import type { BunnyDetailTab, WebuiBunnyAssetFilter } from "./BunnySpaceDetail.js";
+import {
+  BunnySpaceListView,
+  readWebuiBunnyPinnedIds,
+  writeWebuiBunnyPinnedIds,
+  WEBUI_BUNNY_PINNED_KEY,
+} from "./BunnySpaceList.js";
+import type { WebuiBunnyStatusFilter } from "./BunnyMenus.js";
+import { webuiBunnyTaskQuote } from "./BunnyTaskRow.js";
 
-/** One name, typed. Used for both the create row and a rename in place. */
-function SpaceNameForm({
-  label,
-  initialValue,
-  submitLabel,
-  onSubmit,
-  onCancel,
-}: {
-  readonly label: string;
-  readonly initialValue: string;
-  readonly submitLabel: string;
-  readonly onSubmit: (name: string) => Promise<boolean>;
-  readonly onCancel: () => void;
-}): ReactElement {
-  const [value, setValue] = useState(initialValue);
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const inputId = useId();
-  const errorId = `${inputId}-error`;
-  const submit = async (): Promise<void> => {
-    const name = value.trim();
-    // A field's own validation error stays with the field: it is true until
-    // the reader fixes it, and a toast would have left the row behind.
-    if (!name) {
-      setError(WEBUI_BUNNY_NAME_REQUIRED);
-      return;
-    }
-    setBusy(true);
-    const saved = await onSubmit(name);
-    setBusy(false);
-    if (saved) onCancel();
-  };
+const noop = (): void => undefined;
+const noopDetail = (_spaceId: string, _tab: BunnyDetailTab): void => undefined;
+const NO_PROGRESS: ReadonlyMap<string, string> = new Map();
+
+/** How often the 资料 are re-read while the panel is open. */
+const WEBUI_BUNNY_ASSETS_REFRESH_MS = 30_000;
+/** A page of the catalog, and how many pages one read follows. */
+const WEBUI_BUNNY_ASSETS_PAGE_LIMIT = 200;
+const WEBUI_BUNNY_ASSETS_MAX_PAGES = 5;
+
+type WebuiBunnyArtifactReader = (request?: {
+  readonly limit?: number;
+  readonly cursor?: string;
+  readonly sessionId?: string;
+  readonly spaceId?: string;
+}) => Promise<WebuiArtifactPage>;
+
+/** What the catalog answered, followed to a bounded number of pages. */
+async function readWebuiBunnyAssets(
+  read: WebuiBunnyArtifactReader,
+): Promise<readonly WebuiArtifact[]> {
+  const collected: WebuiArtifact[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < WEBUI_BUNNY_ASSETS_MAX_PAGES; page += 1) {
+    const answer = await read({
+      limit: WEBUI_BUNNY_ASSETS_PAGE_LIMIT,
+      ...(cursor === undefined ? {} : { cursor }),
+    });
+    collected.push(...answer.artifacts);
+    if (!answer.hasMore || !answer.nextCursor) break;
+    cursor = answer.nextCursor;
+  }
+  return collected;
+}
+
+/** Whether a re-read answered with the same deliveries, so the rows can stay. */
+function sameWebuiBunnyAssets(
+  left: readonly WebuiArtifact[],
+  right: readonly WebuiArtifact[],
+): boolean {
   return (
-    <div className="webui-bunny-space-form">
-      <WebuiTextInput
-        id={inputId}
-        controlSize="compact"
-        aria-label={label}
-        {...(error ? { "aria-describedby": errorId, "aria-invalid": true } : {})}
-        value={value}
-        autoFocus
-        onChange={(event) => {
-          setValue(event.target.value);
-          if (error) setError(undefined);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            void submit();
-            return;
-          }
-          if (event.key !== "Escape") return;
-          event.preventDefault();
-          onCancel();
-        }}
-      />
-      {error ? <WebuiFieldError id={errorId} message={error} /> : null}
-      <div className="webui-bunny-space-form-actions">
-        <WebuiButton variant="primary" size="compact" loading={busy} onClick={() => void submit()}>
-          {submitLabel}
-        </WebuiButton>
-        <WebuiButton variant="quiet-secondary" size="compact" onClick={onCancel}>
-          取消
-        </WebuiButton>
-      </div>
-    </div>
+    left.length === right.length &&
+    left.every((asset, index) => {
+      const other = right[index];
+      return other !== undefined && asset.id === other.id && asset.deliveredAtMs === other.deliveredAtMs;
+    })
   );
 }
 
@@ -128,16 +104,25 @@ export interface BunnyWorkbenchViewProps {
   readonly onStartCreate: () => void;
   readonly onCancelCreate: () => void;
   readonly onCreate: (name: string) => Promise<boolean>;
-  /** The Space being renamed, when one is. The row's own name seeds the form. */
-  readonly renamingId?: string;
-  readonly onStartRename: (spaceId: string) => void;
-  readonly onCancelRename: () => void;
-  readonly onRename: (spaceId: string, name: string) => Promise<boolean>;
+  /** The moment the rows' times are read against; the render's own clock by default. */
+  readonly now?: number;
+  readonly expandedIds?: readonly string[];
+  readonly onToggleExpand?: (spaceId: string) => void;
+  readonly collapsedGroups?: readonly string[];
+  readonly onToggleGroup?: (key: string) => void;
+  readonly pinnedIds?: readonly string[];
+  readonly onTogglePin?: (spaceId: string) => void;
+  readonly progressBySpaceId?: ReadonlyMap<string, string>;
+  readonly onOpenDetail?: (spaceId: string, tab: BunnyDetailTab) => void;
+  readonly onOpenArtifact?: (artifact: WebuiArtifact) => void;
+  /** The Space whose own page is showing, when one is. */
+  readonly detail?: BunnySpaceDetailViewProps;
 }
 
 /** The panel, as a pure render of its props. */
 export function BunnyWorkbenchView(props: BunnyWorkbenchViewProps): ReactElement {
   const { open } = props;
+  const now = props.now ?? Date.now();
   return (
     <aside
       className="webui-bunny-panel"
@@ -175,80 +160,32 @@ export function BunnyWorkbenchView(props: BunnyWorkbenchViewProps): ReactElement
         </div>
       </header>
       {open ? (
-        <div className="webui-bunny-panel-body">
-          <div className="webui-bunny-section-head">
-            <h3>{WEBUI_BUNNY_SPACES_TITLE}</h3>
-            <WebuiIconButton
-              tone="bare"
-              size="compact"
-              label={WEBUI_BUNNY_NEW_SPACE_LABEL}
-              data-testid="bunny-space-create"
-              onClick={props.onStartCreate}
-            >
-              <IconPlus aria-hidden="true" size={18} stroke={1.7} />
-            </WebuiIconButton>
-          </div>
-          <WebuiSearchField
-            icon={<IconSearch aria-hidden="true" size={16} stroke={1.7} />}
-            label={WEBUI_BUNNY_SEARCH_LABEL}
-            placeholder={WEBUI_BUNNY_SEARCH_LABEL}
-            value={props.query}
-            onChange={(event) => props.onQueryChange(event.target.value)}
+        props.detail ? (
+          <BunnySpaceDetailView {...props.detail} />
+        ) : (
+          <BunnySpaceListView
+            query={props.query}
+            onQueryChange={props.onQueryChange}
+            rows={props.rows}
+            now={now}
+            loading={props.loading}
+            creating={props.creating}
+            onStartCreate={props.onStartCreate}
+            onCancelCreate={props.onCancelCreate}
+            onCreate={props.onCreate}
+            expandedIds={props.expandedIds ?? []}
+            onToggleExpand={props.onToggleExpand ?? noop}
+            collapsedGroups={props.collapsedGroups ?? []}
+            onToggleGroup={props.onToggleGroup ?? noop}
+            pinnedIds={props.pinnedIds ?? []}
+            onTogglePin={props.onTogglePin ?? noop}
+            progressBySpaceId={props.progressBySpaceId ?? NO_PROGRESS}
+            {...(props.selectedSpaceId === undefined ? {} : { selectedSpaceId: props.selectedSpaceId })}
+            onSelectSpace={props.onSelectSpace}
+            onOpenDetail={props.onOpenDetail ?? noopDetail}
+            {...(props.onOpenArtifact ? { onOpenArtifact: props.onOpenArtifact } : {})}
           />
-          {props.creating ? (
-            <SpaceNameForm
-              label={WEBUI_BUNNY_NEW_SPACE_LABEL}
-              initialValue=""
-              submitLabel="创建"
-              onSubmit={props.onCreate}
-              onCancel={props.onCancelCreate}
-            />
-          ) : null}
-          {props.rows.length > 0 ? (
-            <ul className="webui-bunny-space-list">
-              {props.rows.map((row) => (
-                <li key={row.id} className="webui-bunny-space-row">
-                  {props.renamingId === row.id ? (
-                    <SpaceNameForm
-                      label={`${WEBUI_BUNNY_RENAME_SPACE_LABEL}：${row.name}`}
-                      initialValue={row.name}
-                      submitLabel="保存"
-                      onSubmit={(name) => props.onRename(row.id, name)}
-                      onCancel={props.onCancelRename}
-                    />
-                  ) : (
-                    <>
-                      <WebuiButton
-                        variant="selectable-row"
-                        size="regular"
-                        className="webui-bunny-space-select"
-                        aria-current={props.selectedSpaceId === row.id ? "page" : undefined}
-                        data-testid="bunny-space-row"
-                        onClick={() => props.onSelectSpace(row.id)}
-                      >
-                        <span className="webui-bunny-space-name">{row.name}</span>
-                        <span className="webui-bunny-space-count">{row.taskCount} 个任务</span>
-                      </WebuiButton>
-                      <WebuiIconButton
-                        tone="bare"
-                        size="compact"
-                        className="webui-bunny-space-rename"
-                        label={`${WEBUI_BUNNY_RENAME_SPACE_LABEL}：${row.name}`}
-                        onClick={() => props.onStartRename(row.id)}
-                      >
-                        <IconPencil aria-hidden="true" size={16} stroke={1.7} />
-                      </WebuiIconButton>
-                    </>
-                  )}
-                </li>
-              ))}
-            </ul>
-          ) : props.loading ? (
-            <FeedbackSkeleton rows={3} label="正在加载事项" testId="bunny-spaces-loading" />
-          ) : (
-            <FeedbackEmpty title={WEBUI_BUNNY_EMPTY_TEXT} testId="bunny-spaces-empty" />
-          )}
-        </div>
+        )
       ) : null}
     </aside>
   );
@@ -257,21 +194,53 @@ export function BunnyWorkbenchView(props: BunnyWorkbenchViewProps): ReactElement
 export interface BunnyWorkbenchPanelProps {
   readonly owner: WebuiBunnyOwner;
   readonly onOpenSettings: () => void;
+  /** Hands a quoted task to the composer, which appends it to the draft. */
+  readonly onQuote?: (text: string) => void;
+  /** Opens a delivered file where the host opens files. */
+  readonly onOpenArtifact?: (artifact: WebuiArtifact) => void;
+}
+
+interface WebuiBunnyBrief {
+  readonly goal: string;
+  readonly progress: string;
 }
 
 /** The panel, subscribed to the owner that holds Bunny's state. */
 export function BunnyWorkbenchPanel({
   owner,
   onOpenSettings,
+  onQuote,
+  onOpenArtifact,
 }: BunnyWorkbenchPanelProps): ReactElement | null {
   const snapshot = useWebuiBunnySnapshot(owner);
   const { show } = useWebuiToast();
   // A read that did not come back is said once, through the toast; the rows the
   // panel still has stay on screen.
   useWebuiToastError(snapshot.error, { testId: "bunny-workbench-read-error" });
+  // 资料 belong to the workspace business's catalog, so they are read through
+  // its slice: the Bunny owner holds Spaces and tasks, not deliveries.
+  const listArtifacts = useWebuiPortSlice("workspace")?.listArtifacts;
+  const storage = useWebuiBrowserCapabilities().storage;
+
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
-  const [renaming, setRenaming] = useState<{ readonly id: string }>();
+  const [renamingId, setRenamingId] = useState<string>();
+  const [expandedIds, setExpandedIds] = useState<readonly string[]>([]);
+  const [collapsedGroups, setCollapsedGroups] = useState<readonly string[]>([]);
+  const [pinnedIds, setPinnedIds] = useState<readonly string[]>(() =>
+    readWebuiBunnyPinnedIds(storage.getItem(WEBUI_BUNNY_PINNED_KEY)),
+  );
+  const [detailView, setDetailView] = useState<{
+    readonly spaceId: string;
+    readonly tab: BunnyDetailTab;
+  }>();
+  const [statusFilter, setStatusFilter] = useState<WebuiBunnyStatusFilter>("all");
+  const [assetFilter, setAssetFilter] = useState<WebuiBunnyAssetFilter>("all");
+  const [assets, setAssets] = useState<readonly WebuiArtifact[]>([]);
+  const [assetsError, setAssetsError] = useState<string>();
+  const [briefs, setBriefs] = useState<ReadonlyMap<string, WebuiBunnyBrief>>(new Map());
+  useWebuiToastError(assetsError, { testId: "bunny-assets-read-error" });
+
   // The host's own view state is read once per mount, and before the list: an
   // open panel adopts the first Space it has, and adopting before the restore
   // would record a state the reader never chose.
@@ -292,6 +261,52 @@ export function BunnyWorkbenchPanel({
     wasOpen.current = snapshot.panelOpen;
   }, [owner, snapshot.panelOpen]);
 
+  // What the Spaces delivered, re-read when the panel opens, when the list has
+  // just been re-read, and every so often while it stays open.
+  useEffect(() => {
+    if (!listArtifacts || !snapshot.panelOpen) return;
+    let cancelled = false;
+    const load = (): void => {
+      void readWebuiBunnyAssets(listArtifacts).then(
+        (next) => {
+          if (cancelled) return;
+          setAssetsError(undefined);
+          // A re-read that says the same thing must not re-render the rows: the
+          // scroll position and the folds belong to the reader.
+          setAssets((current) => (sameWebuiBunnyAssets(current, next) ? current : next));
+        },
+        (error: unknown) => {
+          if (cancelled) return;
+          setAssetsError(
+            error instanceof Error && error.message ? error.message : "读取资料失败。",
+          );
+        },
+      );
+    };
+    load();
+    const timer = setInterval(load, WEBUI_BUNNY_ASSETS_REFRESH_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [listArtifacts, snapshot.panelOpen, snapshot.loadedAtMs]);
+
+  // The owner answers one Space's brief at a time; each answer is kept, so two
+  // expanded Spaces can both show their own progress line.
+  useEffect(() => {
+    const answered = snapshot.spaceDetail;
+    if (!answered) return;
+    const goal = answered.detail.context.goal ?? "";
+    const progress = webuiBunnyLatestProgress(answered.detail.context.summary);
+    setBriefs((current) => {
+      const existing = current.get(answered.spaceId);
+      if (existing && existing.goal === goal && existing.progress === progress) return current;
+      const next = new Map(current);
+      next.set(answered.spaceId, { goal, progress });
+      return next;
+    });
+  }, [snapshot.spaceDetail]);
+
   if (snapshot.availability !== "available") return null;
 
   const announce = (outcome: WebuiBunnyMutation): boolean => {
@@ -302,6 +317,115 @@ export function BunnyWorkbenchPanel({
     return false;
   };
 
+  const toggleExpand = (spaceId: string): void => {
+    const opening = !expandedIds.includes(spaceId);
+    setExpandedIds((current) =>
+      current.includes(spaceId)
+        ? current.filter((id) => id !== spaceId)
+        : [...current, spaceId],
+    );
+    if (!opening) return;
+    owner.selectSpace(spaceId);
+    void owner.loadSpaceDetail(spaceId);
+  };
+
+  const openDetail = (spaceId: string, tab: BunnyDetailTab): void => {
+    setDetailView({ spaceId, tab });
+    owner.selectSpace(spaceId);
+    void owner.loadSpaceDetail(spaceId);
+  };
+
+  const toggleGroup = (key: string): void => {
+    setCollapsedGroups((current) =>
+      current.includes(key) ? current.filter((entry) => entry !== key) : [...current, key],
+    );
+  };
+
+  const togglePin = (spaceId: string): void => {
+    const next = pinnedIds.includes(spaceId)
+      ? pinnedIds.filter((id) => id !== spaceId)
+      : [...pinnedIds, spaceId];
+    setPinnedIds(next);
+    // The pin is this browser's own preference; the storage adapter already
+    // keeps a refused write from taking the choice away.
+    storage.setItem(WEBUI_BUNNY_PINNED_KEY, writeWebuiBunnyPinnedIds(next));
+  };
+
+  const quote = (row: WebuiBunnyTaskRow): void => {
+    if (!onQuote) return;
+    onQuote(webuiBunnyTaskQuote(row));
+    show({ tone: "success", message: "已引用到对话框" });
+  };
+
+  const copySessionId = (row: WebuiBunnyTaskRow): void => {
+    const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
+    if (!clipboard?.writeText) {
+      show({ tone: "error", message: "这个浏览器不允许复制。" });
+      return;
+    }
+    void clipboard.writeText(row.sessionId).then(
+      () => show({ tone: "success", message: "已复制会话 ID" }),
+      () => show({ tone: "error", message: "复制会话 ID 失败。" }),
+    );
+  };
+
+  const now = Date.now();
+  const allRows = webuiBunnySpaceRows(snapshot.spaces, snapshot.assignments, assets, "");
+  const rows = query.trim()
+    ? webuiBunnySpaceRows(snapshot.spaces, snapshot.assignments, assets, query)
+    : allRows;
+  const progressBySpaceId = new Map(
+    [...briefs].map(([spaceId, brief]) => [spaceId, brief.progress] as const),
+  );
+  const detailRow = detailView
+    ? allRows.find((row) => row.id === detailView.spaceId)
+    : undefined;
+  const detailBrief = detailRow ? briefs.get(detailRow.id) : undefined;
+  const detail: BunnySpaceDetailViewProps | undefined =
+    detailView && detailRow
+      ? {
+          spaceId: detailRow.id,
+          name: detailRow.name,
+          ...(detailBrief?.goal
+            ? { goal: detailBrief.goal }
+            : detailRow.goal === undefined
+              ? {}
+              : { goal: detailRow.goal }),
+          progress: detailBrief?.progress ?? "",
+          briefStatus:
+            snapshot.detailStatus === "error"
+              ? "error"
+              : !detailBrief && snapshot.detailStatus === "loading"
+                ? "loading"
+                : "ready",
+          tasks: [
+            ...detailRow.runningTasks,
+            ...detailRow.todoTasks,
+            ...detailRow.finishedTasks,
+          ],
+          assets: detailRow.assets,
+          now,
+          tab: detailView.tab,
+          onTabChange: (tab) =>
+            setDetailView((current) => (current ? { ...current, tab } : current)),
+          statusFilter,
+          onStatusFilterChange: setStatusFilter,
+          assetFilter,
+          onAssetFilterChange: setAssetFilter,
+          renaming: renamingId === detailRow.id,
+          onStartRename: () => setRenamingId(detailRow.id),
+          onCancelRename: () => setRenamingId(undefined),
+          onRename: async (name) => announce(await owner.updateSpace(detailRow.id, { name })),
+          onBack: () => {
+            setDetailView(undefined);
+            setRenamingId(undefined);
+          },
+          ...(onQuote ? { onQuote: quote } : {}),
+          onCopySessionId: copySessionId,
+          ...(onOpenArtifact ? { onOpenArtifact } : {}),
+        }
+      : undefined;
+
   return (
     <BunnyWorkbenchView
       open={snapshot.panelOpen}
@@ -309,7 +433,7 @@ export function BunnyWorkbenchPanel({
       onOpenSettings={onOpenSettings}
       query={query}
       onQueryChange={setQuery}
-      rows={webuiBunnySpaceRows(snapshot.spaces, snapshot.assignments, query)}
+      rows={rows}
       {...(snapshot.spaceId === undefined ? {} : { selectedSpaceId: snapshot.spaceId })}
       onSelectSpace={(spaceId) => owner.selectSpace(spaceId)}
       loading={snapshot.status === "loading" || snapshot.status === "idle"}
@@ -317,10 +441,17 @@ export function BunnyWorkbenchPanel({
       onStartCreate={() => setCreating(true)}
       onCancelCreate={() => setCreating(false)}
       onCreate={async (name) => announce(await owner.createSpace(name))}
-      {...(renaming === undefined ? {} : { renamingId: renaming.id })}
-      onStartRename={(id) => setRenaming({ id })}
-      onCancelRename={() => setRenaming(undefined)}
-      onRename={async (spaceId, name) => announce(await owner.updateSpace(spaceId, { name }))}
+      now={now}
+      expandedIds={expandedIds}
+      onToggleExpand={toggleExpand}
+      collapsedGroups={collapsedGroups}
+      onToggleGroup={toggleGroup}
+      pinnedIds={pinnedIds}
+      onTogglePin={togglePin}
+      progressBySpaceId={progressBySpaceId}
+      onOpenDetail={openDetail}
+      {...(onOpenArtifact ? { onOpenArtifact } : {})}
+      {...(detail === undefined ? {} : { detail })}
     />
   );
 }

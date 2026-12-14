@@ -141,6 +141,7 @@ import { BunnySettingsDialog } from "../features/bunny/ui/BunnySettingsDialog.js
 import { BunnyModelReadout } from "../features/bunny/ui/BunnyModelReadout.js";
 import { useWebuiBunnyPreferences } from "../features/bunny/bindings/use-bunny-preferences.js";
 import { useWebuiBunnySnapshot } from "../features/bunny/bindings/use-bunny-snapshot.js";
+import { webuiBunnyTaskGroup } from "../features/bunny/projection/bunny-view.js";
 import { WEBUI_BUNNY_AGENT_NAME } from "../../shared/contracts/bunny.js";
 
 export interface WebuiClientFoundationAppProps {
@@ -1172,6 +1173,11 @@ export function WebuiClientFoundationApp(
   // The rail's Bunny entry, and the tasks under it when the reader asked for
   // them. The shell builds it because it is the one place that holds both the
   // rail's row and Bunny's state.
+  // The preference says "进行中的任务", and the list now answers with the open
+  // and the closed alike, so the closed ones are dropped here.
+  const openBunnyTasks = bunny.assignments.filter(
+    (assignment) => webuiBunnyTaskGroup(assignment) !== "finished",
+  );
   const bunnyRailEntry = bunnyAvailable ? (
     <>
       <RailRow
@@ -1181,10 +1187,10 @@ export function WebuiClientFoundationApp(
         active={isBunnyConversation}
         onSelect={() => void openBunny()}
       />
-      {bunnyPreferences.preferences.showTasksInRail && bunny.assignments.length > 0 ? (
+      {bunnyPreferences.preferences.showTasksInRail && openBunnyTasks.length > 0 ? (
         <div className="webui-rail-bunny-tasks">
           <div className="webui-rail-bunny-tasks-label">Bunny 任务</div>
-          {bunny.assignments.map((assignment) => (
+          {openBunnyTasks.map((assignment) => (
             <RailRow
               key={assignment.sessionId}
               label={assignment.title || assignment.sessionId}
@@ -1219,6 +1225,8 @@ export function WebuiClientFoundationApp(
       <BunnyWorkbenchPanel
         owner={bunnyOwner}
         onOpenSettings={() => setBunnySettingsOpen(true)}
+        onQuote={(text) => setDraft(draft ? `${draft}\n${text}` : text)}
+        onOpenArtifact={handleArtifactClick}
       />
     </WebuiZoneBoundary>
   ) : undefined;
