@@ -90,6 +90,15 @@ import {
 import { BrowserPanel } from "./BrowserPanel.public.js";
 import { WebuiTextInput } from "../../../ui/field.js";
 import { WebuiIconButton } from "../../../ui/button.js";
+import { IconDeviceMobile } from "@tabler/icons-react";
+import { WebuiBrowserDevicePreviewBar } from "./BrowserDevicePreviewBar.js";
+import {
+  readWebuiBrowserDevicePreview,
+  webuiBrowserDeviceViewport,
+  writeWebuiBrowserDevicePreview,
+  type WebuiBrowserDevicePreviewState,
+} from "../projection/device-preview.js";
+import { useWebuiBrowserCapabilities } from "../../../bindings/browser-capabilities.js";
 
 /**
  * The history buttons a web tab's toolbar can send.
@@ -209,6 +218,27 @@ export function BrowserPanelHost({
   // The size the page is shown at. The browser's window takes it, so the page
   // is drawn at the size the panel shows it rather than scaled down into it.
   const [viewport, setViewport] = useState<WebuiBrowserViewport | undefined>(undefined);
+  const { storage: browserStorage } = useWebuiBrowserCapabilities();
+  const [devicePreview, setDevicePreview] = useState<WebuiBrowserDevicePreviewState>(() =>
+    readWebuiBrowserDevicePreview(browserStorage),
+  );
+  const [devicePreviewOpen, setDevicePreviewOpen] = useState(false);
+  const updateDevicePreview = useCallback((next: WebuiBrowserDevicePreviewState) => {
+    setDevicePreview(writeWebuiBrowserDevicePreview(browserStorage, next));
+  }, [browserStorage]);
+  // The device viewport, when a preset asks for one. The stream is opened at
+  // that size so the page renders in the device's own shape, and the panel
+  // scales that picture to fit the available space.
+  const deviceViewport = useMemo(() => webuiBrowserDeviceViewport(devicePreview), [devicePreview]);
+  const streamViewport = deviceViewport ?? viewport;
+  // The subscription key of the viewport the stream was opened at. A device
+  // preset changes the page's window, and a resize of the panel changes it in
+  // the responsive preset: both need a fresh subscription, because the service
+  // only applies the size carried by a subscribe request.
+  const streamViewportKey =
+    streamViewport === undefined
+      ? "auto"
+      : `${Math.max(1, Math.round(streamViewport.width))}x${Math.max(1, Math.round(streamViewport.height))}`;
 
   const settingsState = useWebuiSettingsWorkflowsState();
   const capabilityManifest = settingsState.runtimeVersion.value?.capabilities;
@@ -233,6 +263,9 @@ export function BrowserPanelHost({
   // the run decides what the Agent's commands act on, and the panel decides
   // what it shows.
   const subscribedTarget = useRef<string | undefined>(undefined);
+  // The viewport the open subscription asked the page for. A preset or a
+  // panel resize changes it, and the stream has to be reopened at the new size.
+  const subscribedViewport = useRef<string | undefined>(undefined);
   // The run the panel is on, kept where a read that is still in flight can see
   // it. The effect below is what moves it, so it is current before any read for
   // the new run starts.
@@ -344,16 +377,18 @@ export function BrowserPanelHost({
     }
     if (
       subscribedSurface.current === surface &&
-      subscribedTarget.current === streamTargetKey
+      subscribedTarget.current === streamTargetKey &&
+      subscribedViewport.current === streamViewportKey
     ) {
       return;
     }
     subscribedSurface.current = surface;
     subscribedTarget.current = streamTargetKey;
+    subscribedViewport.current = streamViewportKey;
     let firstFrame = true;
     let lastSequence = -1;
     const stop = port.watchBrowserFrames(
-      { surface, target: streamTarget, ...(viewport ? { viewport } : {}) },
+      { surface, target: streamTarget, ...(streamViewport ? { viewport: streamViewport } : {}) },
       (frame) => {
         if (
           !isSameWebuiBrowserTarget(frame.target, streamTarget) ||
@@ -383,8 +418,9 @@ export function BrowserPanelHost({
       stop();
       subscribedSurface.current = undefined;
       subscribedTarget.current = undefined;
+      subscribedViewport.current = undefined;
     };
-  }, [port, streamTargetKey, streamTarget, surface, viewport]);
+  }, [port, streamTargetKey, streamTarget, surface, streamViewportKey]);
 
   const onSendInput = useCallback(
     async (command: WebuiBrowserInputCommand) => {
@@ -461,6 +497,16 @@ export function BrowserPanelHost({
           onCommand={onToolbarCommand}
           onNavigate={onNavigate}
           onReturnToNewTab={onReturnToNewTab ? onHome : undefined}
+          devicePreviewActive={devicePreviewOpen}
+          onToggleDevicePreview={() => setDevicePreviewOpen((open) => !open)}
+        />
+      ) : null}
+      {targetProp && devicePreviewOpen ? (
+        <WebuiBrowserDevicePreviewBar
+          state={devicePreview}
+          stage={viewport ?? { width: 0, height: 0 }}
+          onChange={updateDevicePreview}
+          onClose={() => setDevicePreviewOpen(false)}
         />
       ) : null}
       <BrowserPanel
@@ -471,6 +517,8 @@ export function BrowserPanelHost({
         frameRef={frameImageRef}
         onSendInput={onSendInput}
         onRejected={onRejected}
+        deviceViewport={deviceViewport}
+        previewZoom={devicePreview.zoom}
       />
     </div>
   );
@@ -578,6 +626,8 @@ export function WebuiBrowserToolbar({
   onReturnToNewTab,
   disabled = false,
   navigationDisabled = false,
+  devicePreviewActive = false,
+  onToggleDevicePreview,
 }: {
   readonly url?: string;
   /** The page the Agent is driving, when it is not the page in front. */
@@ -591,6 +641,9 @@ export function WebuiBrowserToolbar({
   readonly disabled?: boolean;
   /** Disable history, reload and home actions while leaving the address editable. */
   readonly navigationDisabled?: boolean;
+  /** Whether the device preview bar is open. */
+  readonly devicePreviewActive?: boolean;
+  readonly onToggleDevicePreview?: () => void;
 }): ReactElement {
   const [address, setAddress] = useState(url ?? "");
   useEffect(() => setAddress(url ?? ""), [url]);
@@ -632,6 +685,21 @@ export function WebuiBrowserToolbar({
       >
         <WebuiIconHome className="size-3" />
       </WebuiIconButton>
+      {onToggleDevicePreview ? (
+        <WebuiIconButton
+          tone="bare"
+          size="compact"
+          className="webui-browser-toolbar-command"
+          label="设备预览"
+          title="设备预览"
+          aria-pressed={devicePreviewActive}
+          data-testid="browser-toolbar-device"
+          disabled={disabled}
+          onClick={onToggleDevicePreview}
+        >
+          <IconDeviceMobile className="size-3" aria-hidden="true" />
+        </WebuiIconButton>
+      ) : null}
       {/* The URL field is editable in web tabs and on the new tab page. */}
       <form className="webui-browser-omnibox" data-testid="browser-toolbar-omnibox" onSubmit={submitAddress}>
         <WebuiIconGlobe className="webui-browser-omnibox-glyph size-3 shrink-0" />

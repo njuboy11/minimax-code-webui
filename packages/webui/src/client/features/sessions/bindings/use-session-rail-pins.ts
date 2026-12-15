@@ -25,6 +25,8 @@ export type WebuiSessionPinKind = "pins";
 
 /** What the overlays need from browser storage, satisfied by that adapter. */
 export interface WebuiRailPinStorage {
+  readonly getItem: (key: string) => string | null;
+  readonly setItem: (key: string, value: string) => void;
   readonly readSessionPins: (
     kind: WebuiSessionPinKind,
   ) => Record<string, boolean>;

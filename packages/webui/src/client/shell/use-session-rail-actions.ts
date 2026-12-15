@@ -29,6 +29,22 @@ import {
   useSessionRailPins,
   type WebuiRailPinStorage,
 } from "../features/sessions/bindings/use-session-rail-pins.js";
+import {
+  createdWebuiSessionId,
+  type WebuiClientSessionCreator,
+} from "../features/sessions/contracts/session-port.js";
+import { useWebuiToast } from "../ui/toast.js";
+import type { WebuiRailDragItem } from "../features/sessions/projection/rail-drag.js";
+import {
+  createWebuiRailSectionId,
+  readWebuiHiddenProjects,
+  readWebuiPinnedOrder,
+  readWebuiRailSections,
+  writeWebuiHiddenProjects,
+  writeWebuiPinnedOrder,
+  writeWebuiRailSections,
+  type WebuiRailSection,
+} from "../platform/sidebar-preferences.js";
 
 /** The tree page's shape, taken from the selector that builds it. */
 export type WebuiRailTreePage = ReturnType<typeof selectWebuiCatalogTreePage>;
@@ -41,6 +57,8 @@ export type WebuiRailTreePage = ReturnType<typeof selectWebuiCatalogTreePage>;
 export interface WebuiRailWorkflows {
   readonly canMutate: boolean;
   readonly canFork: boolean;
+  /** Session creation, used by 「清空对话」 to open the fresh conversation. */
+  readonly createSession?: WebuiClientSessionCreator;
   rename(sessionId: string, title: string): Promise<unknown>;
   archive(sessionId: string): Promise<unknown>;
   archiveMany(sessionIds: readonly string[]): Promise<unknown>;
@@ -94,6 +112,17 @@ export interface SessionRailActions {
   readonly onRenameSession: (session: WebuiClientSession) => void;
   readonly onToggleSessionPin: (session: WebuiClientSession) => void;
   readonly onArchiveSession: (session: WebuiClientSession) => void;
+  readonly onClearSession: (session: WebuiClientSession) => void;
+  readonly railSections: readonly WebuiRailSection[];
+  readonly pinnedOrder: readonly string[];
+  readonly hiddenProjects: Readonly<Record<string, boolean>>;
+  readonly onCreateRailSection: (name: string) => "created" | "duplicate" | "empty";
+  readonly onRenameRailSection: (section: WebuiRailSection, name: string) => "renamed" | "duplicate" | "empty";
+  readonly onDeleteRailSection: (section: WebuiRailSection) => void;
+  readonly onRemoveSessionFromSection: (sectionId: string, sessionId: string) => void;
+  readonly onDropRailItem: (sectionId: string, item: WebuiRailDragItem, beforeId?: string) => void;
+  readonly onPinSessionToPinnedSection: (sessionId: string, beforeId?: string) => void;
+  readonly onRemoveProjects: (projects: readonly { readonly key: string }[]) => void;
   readonly onForkSession: (session: WebuiClientSession, createIsolatedWorktree: boolean) => void;
   readonly onCopySession: (session: WebuiClientSession, value: "workspaceDir" | "sessionId") => void;
   readonly onExportSession: (session: WebuiClientSession) => void;
@@ -113,8 +142,18 @@ export function useSessionRailActions({
 }: UseSessionRailActionsOptions): SessionRailActions {
   // The overlay state itself belongs to Sessions and is read through that
   // feature's own binding; this hook keeps the rail's UI state and actions.
+  const { show: showToast } = useWebuiToast();
   const overlays = useSessionRailPins(storage);
   const { pinnedSessions, pinnedProjects, projectNames } = overlays;
+  const [railSections, setRailSections] = useState<readonly WebuiRailSection[]>(() =>
+    readWebuiRailSections(storage),
+  );
+  const [pinnedOrder, setPinnedOrder] = useState<readonly string[]>(() =>
+    readWebuiPinnedOrder(storage),
+  );
+  const [hiddenProjects, setHiddenProjects] = useState<Readonly<Record<string, boolean>>>(() =>
+    readWebuiHiddenProjects(storage),
+  );
   const [railCollapsed, setRailCollapsed] = useState(false);
   // Rail session search. `railSearchOpen` mirrors whether the input is
   // showing; `railSearchQuery` is the live filter. The query filters only the
@@ -185,6 +224,153 @@ export function useSessionRailActions({
   };
   const handleArchiveSession = (session: WebuiClientSession) => {
     void workflows.archive(session.sessionId).catch(fail);
+  };
+  const handleCreateRailSection = (name: string): "created" | "duplicate" | "empty" => {
+    const trimmed = name.trim();
+    if (!trimmed) return "empty";
+    if (railSections.some((section) => section.name === trimmed)) {
+      showToast({ tone: "warning", message: "已有同名分区，换一个名字试试" });
+      return "duplicate";
+    }
+    const next = writeWebuiRailSections(storage, [
+      ...railSections,
+      { id: createWebuiRailSectionId(), name: trimmed, sessionIds: [], projectKeys: [] },
+    ]);
+    setRailSections(next);
+    return "created";
+  };
+  const handleRenameRailSection = (
+    section: WebuiRailSection,
+    name: string,
+  ): "renamed" | "duplicate" | "empty" => {
+    const trimmed = name.trim();
+    if (!trimmed) return "empty";
+    if (railSections.some((entry) => entry.id !== section.id && entry.name === trimmed)) {
+      showToast({ tone: "warning", message: "已有同名分区，换一个名字试试" });
+      return "duplicate";
+    }
+    const next = writeWebuiRailSections(
+      storage,
+      railSections.map((entry) => (entry.id === section.id ? { ...entry, name: trimmed } : entry)),
+    );
+    setRailSections(next);
+    return "renamed";
+  };
+  const handleDeleteRailSection = (section: WebuiRailSection) => {
+    const next = writeWebuiRailSections(
+      storage,
+      railSections.filter((entry) => entry.id !== section.id),
+    );
+    setRailSections(next);
+    showToast({
+      tone: "success",
+      message: "分区已移除，其中的对话已回到原来的位置",
+      testId: "rail-section-deleted-toast",
+    });
+  };
+  const handleRemoveSessionFromSection = (sectionId: string, sessionId: string) => {
+    const next = writeWebuiRailSections(
+      storage,
+      railSections.map((section) =>
+        section.id === sectionId
+          ? { ...section, sessionIds: section.sessionIds.filter((id) => id !== sessionId) }
+          : section,
+      ),
+    );
+    setRailSections(next);
+    showToast({ tone: "info", message: "已移出分区" });
+  };
+  const handleDropRailItem = (
+    sectionId: string,
+    item: WebuiRailDragItem,
+    beforeId?: string,
+  ) => {
+    const target = railSections.find((section) => section.id === sectionId);
+    if (!target) return;
+    const next = writeWebuiRailSections(
+      storage,
+      railSections.map((section) => {
+        const stripped: WebuiRailSection = {
+          ...section,
+          sessionIds:
+            item.kind === "session"
+              ? section.sessionIds.filter((id) => id !== item.id)
+              : section.sessionIds,
+          projectKeys:
+            item.kind === "project"
+              ? section.projectKeys.filter((key) => key !== item.id)
+              : section.projectKeys,
+        };
+        if (section.id !== sectionId) return stripped;
+        if (item.kind === "session") {
+          const ids = [...stripped.sessionIds];
+          const index = beforeId ? ids.indexOf(beforeId) : -1;
+          if (index >= 0) ids.splice(index, 0, item.id);
+          else ids.push(item.id);
+          return { ...stripped, sessionIds: ids };
+        }
+        const keys = [...stripped.projectKeys];
+        const index = beforeId ? keys.indexOf(beforeId) : -1;
+        if (index >= 0) keys.splice(index, 0, item.id);
+        else keys.push(item.id);
+        return { ...stripped, projectKeys: keys };
+      }),
+    );
+    setRailSections(next);
+    showToast({ tone: "info", message: `已移到「${target.name}」` });
+  };
+  const handlePinSessionToPinnedSection = (sessionId: string, beforeId?: string) => {
+    if (!pinnedSessions[sessionId]) overlays.toggleSessionPins("pins", sessionId);
+    const next = pinnedOrder.filter((id) => id !== sessionId);
+    const index = beforeId ? next.indexOf(beforeId) : -1;
+    if (beforeId && index >= 0) next.splice(index, 0, sessionId);
+    else next.push(sessionId);
+    setPinnedOrder(writeWebuiPinnedOrder(storage, next));
+  };
+  const handleRemoveProjects = (projects: readonly { readonly key: string }[]) => {
+    if (projects.length === 0) return;
+    const next = { ...hiddenProjects };
+    for (const project of projects) next[project.key] = true;
+    setHiddenProjects(writeWebuiHiddenProjects(storage, next));
+    showToast({
+      tone: "success",
+      message: `已移除 ${projects.length} 个项目`,
+      testId: "rail-projects-removed-toast",
+    });
+  };
+  const handleClearSession = (session: WebuiClientSession) => {
+    if (!workflows.createSession) {
+      setPageError("当前 WebUI 未连接会话创建服务");
+      return;
+    }
+    const createSession = workflows.createSession;
+    void (async () => {
+      try {
+        const created = await createSession({
+          name: "main",
+          ...(session.workspaceDir && !session.isDefaultWorkspace
+            ? { workspaceDir: session.workspaceDir }
+            : {}),
+        });
+        const nextId = createdWebuiSessionId(created);
+        if (!nextId) throw new Error("createSession response did not include a session id");
+        await workflows.archive(session.sessionId);
+        await workflows.refresh();
+        selectSession(nextId);
+        showToast({
+          tone: "success",
+          message: "默认对话已清空，旧对话已自动归档",
+          testId: "session-cleared-toast",
+        });
+      } catch (reason: unknown) {
+        fail(reason);
+        showToast({
+          tone: "error",
+          message: "清空对话失败，请稍后重试",
+          testId: "session-clear-failed-toast",
+        });
+      }
+    })();
   };
   const handleArchiveProject = (project: WebuiProjectGroup) => {
     const ids = new Set(project.sessionIds);
@@ -281,6 +467,17 @@ export function useSessionRailActions({
     onRenameSession: handleRenameSession,
     onToggleSessionPin: handleToggleSessionPin,
     onArchiveSession: handleArchiveSession,
+    onClearSession: handleClearSession,
+    railSections,
+    pinnedOrder,
+    hiddenProjects,
+    onCreateRailSection: handleCreateRailSection,
+    onRenameRailSection: handleRenameRailSection,
+    onDeleteRailSection: handleDeleteRailSection,
+    onRemoveSessionFromSection: handleRemoveSessionFromSection,
+    onDropRailItem: handleDropRailItem,
+    onPinSessionToPinnedSection: handlePinSessionToPinnedSection,
+    onRemoveProjects: handleRemoveProjects,
     onForkSession: handleForkSession,
     onCopySession: handleCopySession,
     onExportSession: handleExportSession,

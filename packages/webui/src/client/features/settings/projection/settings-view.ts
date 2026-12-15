@@ -8,7 +8,7 @@
 // The text below is the declaration as it stood in the source module — no
 // behaviour change.
 
-export type SettingsTabKey = "general" | "shortcuts" | "custom-instructions" | "browser" | "usage" | "connection" | "account" | "coding" | "worktree" | "archived";
+export type SettingsTabKey = "general" | "shortcuts" | "custom-instructions" | "browser" | "notifications" | "usage" | "connection" | "account" | "coding" | "worktree" | "archived";
 
 export interface SettingsTabDefinition { readonly key: SettingsTabKey; readonly group: "preferences" | "management" | "coding" | "archived"; readonly label: string; readonly icon: string; readonly disabled?: boolean; }
 
@@ -22,6 +22,7 @@ export const WEBUI_SETTINGS_TABS: readonly SettingsTabDefinition[] = [
   // that panel first, so they are a page of their own — under 偏好, next to
   // the other preferences.
   { key: "browser", group: "preferences", label: "浏览器", icon: "browser" },
+  { key: "notifications", group: "preferences", label: "通知", icon: "notifications" },
   { key: "usage", group: "management", label: "用量与模型", icon: "chart" },
   // The 远程 page's SSH link opens this surface too.
   { key: "connection", group: "management", label: "连接", icon: "link" },

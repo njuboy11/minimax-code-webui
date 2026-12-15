@@ -115,4 +115,4 @@ export type WebuiWorkspaceOpenTabKind =
  */
 export type WebuiWorkspaceTileOpen =
   | { readonly type: "open-workspace-review" }
-  | { readonly type: "open-tab"; readonly kind: "files" | "canvas" | "terminal" | "miniapp-picker" };
+  | { readonly type: "open-tab"; readonly kind: "files" | "workspace-canvas" | "canvas" | "terminal" | "miniapp-picker" };

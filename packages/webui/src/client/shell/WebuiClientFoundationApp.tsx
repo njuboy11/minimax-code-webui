@@ -83,6 +83,7 @@ import type {
 import type { WebuiProjectGroup } from "../features/sessions/projection/rail-groups.js";
 import { selectWebuiCatalogFlatPage, selectWebuiCatalogTreePage } from "../features/sessions/application/session-catalog.public.js";
 import { WebuiPortSlicesProvider } from "../bindings/port-slices-context.js";
+import { registerWebuiEmbeddedLinkOpener } from "../platform/link-open-preferences.js";
 import { WebuiSshOwnerProvider } from "../bindings/ssh-owner-context.js";
 import { WebuiRemoteControlOwnerProvider } from "../bindings/remote-control-owner-context.js";
 import { createPortal } from "react-dom";
@@ -133,6 +134,7 @@ import { SchedulingPanel } from "../features/scheduling/ui/SchedulingPanel.publi
 import { RemotePage } from "../features/remote/ui/RemotePage.public.js";
 import { renderRemoteBody } from "../features/remote/ui/remote-tabs.js";
 import { useSessionRailActions } from "./use-session-rail-actions.js";
+import { useWebuiNotifications } from "./use-webui-notifications.js";
 import { WebuiZoneBoundary } from "./WebuiZoneBoundary.js";
 import { RailRow } from "../features/sessions/ui/RailRow.js";
 import { BunnyRemotePanelGate } from "./BunnyRemotePanelGate.js";
@@ -349,6 +351,13 @@ export function WebuiClientFoundationApp(
   }, []);
   const [selectedSessionId, setSelectedSessionId] =
     useSelectedSessionId(locationHash);
+  // Browser notifications for task completion, errors, pending approvals and
+  // background progress; gated by the 通知 preferences in browser storage.
+  useWebuiNotifications({
+    store: application.store,
+    storage: browserStorage,
+    selectedSessionId,
+  });
   /**
    * Selecting a session is ONE action.
    *
@@ -669,9 +678,20 @@ export function WebuiClientFoundationApp(
     onRenameProject: handleRenameProject,
     onToggleProjectPin: handleToggleProjectPin,
     onArchiveProject: handleArchiveProject,
+    onRemoveProjects: handleRemoveProjects,
+    railSections,
+    pinnedOrder,
+    hiddenProjects,
+    onCreateRailSection: handleCreateRailSection,
+    onRenameRailSection: handleRenameRailSection,
+    onDeleteRailSection: handleDeleteRailSection,
+    onRemoveSessionFromSection: handleRemoveSessionFromSection,
+    onDropRailItem: handleDropRailItem,
+    onPinSessionToPinnedSection: handlePinSessionToPinnedSection,
     onRenameSession: handleRenameSession,
     onToggleSessionPin: handleToggleSessionPin,
     onArchiveSession: handleArchiveSession,
+    onClearSession: handleClearSession,
     onForkSession: handleForkSession,
     onCopySession: handleCopySession,
     onExportSession: handleExportSession,
@@ -957,6 +977,26 @@ export function WebuiClientFoundationApp(
     queries: workspaceQueries.files,
     selectedSessionId,
   });
+  // Links in the transcript that the reader chose to open in the built-in
+  // browser are carried out here, where both the browser port and the
+  // workspace panel are in reach.
+  const openEmbeddedBrowserTab = portSlices.browser?.openBrowserWebTab;
+  useEffect(() => {
+    if (!openEmbeddedBrowserTab) return undefined;
+    return registerWebuiEmbeddedLinkOpener(async (url) => {
+      const opened = await openEmbeddedBrowserTab({
+        url,
+        ...(selectedSessionId ? { runId: selectedSessionId } : {}),
+      });
+      dispatchWorkspacePanel({
+        type: "open-web-tab",
+        target: opened.target,
+        title: "",
+        url,
+      });
+      dispatchWorkspacePanel({ type: "open-panel" });
+    });
+  }, [dispatchWorkspacePanel, openEmbeddedBrowserTab, selectedSessionId]);
   /**
    * A Bunny conversation starts with the 进度 panel retracted.
    *
@@ -1369,9 +1409,18 @@ export function WebuiClientFoundationApp(
                 now: activityNow, onCreateTaskInProject: createTaskInProject,
                 error: pageError, pinnedSessions, pinnedProjects, projectNames,
                 onRenameProject: handleRenameProject, onToggleProjectPin: handleToggleProjectPin,
-                onArchiveProject: handleArchiveProject, onRenameSession: handleRenameSession,
+                onArchiveProject: handleArchiveProject, onRemoveProjects: handleRemoveProjects,
+                railSections, pinnedOrder, hiddenProjects,
+                onCreateRailSection: handleCreateRailSection,
+                onRenameRailSection: handleRenameRailSection,
+                onDeleteRailSection: handleDeleteRailSection,
+                onRemoveSessionFromSection: handleRemoveSessionFromSection,
+                onDropRailItem: handleDropRailItem,
+                onPinSessionToPinnedSection: handlePinSessionToPinnedSection,
+                onRenameSession: handleRenameSession,
                 onToggleSessionPin: handleToggleSessionPin,
-                onArchiveSession: handleArchiveSession, onForkSession: handleForkSession,
+                onArchiveSession: handleArchiveSession, onClearSession: handleClearSession,
+                onForkSession: handleForkSession,
                 onCopySession: handleCopySession, onExportSession: handleExportSession,
                 onDeleteSession: handleDeleteSession,
               }}

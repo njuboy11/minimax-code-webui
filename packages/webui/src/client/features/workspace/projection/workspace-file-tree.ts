@@ -55,3 +55,23 @@ export function getWorkspaceFileParentPaths(path: string): string[] {
   const segments = path.replace(/\\/gu, "/").split("/").filter(Boolean);
   return segments.slice(0, -1).map((_, index) => segments.slice(0, index + 1).join("/"));
 }
+
+/** Every file (not directory) in a tree, in display order. */
+export function flattenWebuiWorkspaceFiles(
+  files: readonly WebuiWorkspaceFile[],
+): WebuiWorkspaceFile[] {
+  return files.flatMap((file) => {
+    if (file.type === "directory") {
+      return file.children ? flattenWebuiWorkspaceFiles(file.children) : [];
+    }
+    return [file];
+  });
+}
+
+/** Resolve selected file paths against a tree, preserving the tree's order. */
+export function selectWebuiWorkspaceFiles(
+  files: readonly WebuiWorkspaceFile[],
+  selectedPaths: ReadonlySet<string>,
+): WebuiWorkspaceFile[] {
+  return flattenWebuiWorkspaceFiles(files).filter((file) => selectedPaths.has(file.path));
+}

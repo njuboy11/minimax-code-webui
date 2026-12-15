@@ -28,7 +28,7 @@ import { absoluteFileLocation, basenamePath, isAbsolutePath } from "../../../pro
  */
 export type WebuiWorkspaceTabContent =
   | {
-      readonly kind: "files" | "canvas" | "terminal";
+      readonly kind: "files" | "workspace-canvas" | "canvas" | "terminal";
       readonly sessionId?: string;
       readonly workspaceDir?: string;
     }
@@ -237,6 +237,7 @@ export const WEBUI_WORKSPACE_TAB_KINDS: Readonly<
   files: { label: "查看文件", tile: { type: "open-tab", kind: "files" } },
   "file-preview": { label: "文件", tile: null },
   review: { label: "变更", tile: { type: "open-workspace-review" } },
+  "workspace-canvas": { label: "画布", tile: { type: "open-tab", kind: "workspace-canvas" } },
   canvas: { label: "Design", tile: { type: "open-tab", kind: "canvas" } },
   terminal: { label: "终端", tile: { type: "open-tab", kind: "terminal" } },
   /**
@@ -287,6 +288,7 @@ export const WEBUI_WORKSPACE_LAUNCHER_TILE_ORDER: readonly WebuiWorkspaceTabKind
   "miniapp-picker",
   "review",
   "terminal",
+  "workspace-canvas",
   "canvas",
   "files",
 ];
@@ -471,7 +473,7 @@ function openNewTab(
  */
 function isSameInstance(
   content: WebuiWorkspaceTabContent,
-  kind: "files" | "canvas" | "terminal",
+  kind: "files" | "workspace-canvas" | "canvas" | "terminal",
   sessionId?: string,
   workspaceDir?: string,
 ): boolean {

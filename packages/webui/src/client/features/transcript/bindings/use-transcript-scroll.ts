@@ -85,15 +85,29 @@ function observeTranscriptHeight(
  * A layout effect reads it while the layout is still dirty, which forces the
  * browser to lay the whole transcript out again on every streamed frame.
  */
+/** Browser-local reading-position memory the binding writes through. */
+export interface WebuiTranscriptScrollMemory {
+  readonly read: (sessionId: string) => number | undefined;
+  readonly write: (sessionId: string, scrollTop: number | undefined) => void;
+}
+
 export function useWebuiTranscriptScroll(input: {
   readonly transcriptRef: RefObject<HTMLElement | null>;
   readonly sessionId: string;
   readonly turnLive: boolean;
+  /** Remembered reading positions; absent means the binding does not persist. */
+  readonly memory?: WebuiTranscriptScrollMemory;
 }): { readonly releaseAutoFollow: () => void } {
   const { transcriptRef, sessionId, turnLive } = input;
+  const memoryRef = useRef<WebuiTranscriptScrollMemory | undefined>(input.memory);
+  memoryRef.current = input.memory;
   const autoFollowRef = useRef(true);
   const lastScrollTopRef = useRef(0);
   const previousTurnStateRef = useRef({ sessionId, turnLive });
+  // A non-bottom position the reader left the session at. While it is set and
+  // auto-follow is disarmed, the content growing in (history loads, markdown
+  // layout) re-applies the target until the full height is there.
+  const restoreRef = useRef<{ readonly top: number } | undefined>(undefined);
 
   useLayoutEffect(() => {
     const transcript = transcriptRef.current;
@@ -101,22 +115,85 @@ export function useWebuiTranscriptScroll(input: {
     if (!transcript || !viewport) return undefined;
     const previous = previousTurnStateRef.current;
     previousTurnStateRef.current = { sessionId, turnLive };
-    if (previous.sessionId !== sessionId || (turnLive && !previous.turnLive)) {
+    const memory = memoryRef.current;
+    const sessionChanged = previous.sessionId !== sessionId;
+    const turnBecameLive = turnLive && !previous.turnLive;
+    if (sessionChanged || turnBecameLive) {
       autoFollowRef.current = true;
+      restoreRef.current = undefined;
     }
+    if (sessionChanged && memory) {
+      const saved = memory.read(sessionId);
+      if (saved !== undefined && saved > 0) {
+        restoreRef.current = { top: saved };
+        autoFollowRef.current = false;
+      } else if (saved === 0) {
+        restoreRef.current = { top: 0 };
+        autoFollowRef.current = false;
+      }
+    }
+    const applyRestore = () => {
+      const restore = restoreRef.current;
+      if (!restore) return;
+      const maxScrollTop = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+      const target = Math.min(restore.top, maxScrollTop);
+      if (Math.abs(viewport.scrollTop - target) >= 1) viewport.scrollTop = target;
+      lastScrollTopRef.current = viewport.scrollTop;
+      if (maxScrollTop >= restore.top - 1) restoreRef.current = undefined;
+    };
+    const followBottom = () => {
+      if (restoreRef.current && !autoFollowRef.current) {
+        applyRestore();
+        return;
+      }
+      pinTranscriptToBottom(viewport, autoFollowRef.current);
+    };
+    let saveTimer: ReturnType<typeof setTimeout> | undefined;
+    let pendingTop: number | undefined;
+    const flushSave = () => {
+      if (saveTimer !== undefined) {
+        clearTimeout(saveTimer);
+        saveTimer = undefined;
+      }
+      const memoryNow = memoryRef.current;
+      if (!memoryNow) return;
+      if (autoFollowRef.current) memoryNow.write(sessionId, undefined);
+      else memoryNow.write(sessionId, pendingTop ?? lastScrollTopRef.current);
+      pendingTop = undefined;
+    };
+    const scheduleSave = () => {
+      if (!memoryRef.current || restoreRef.current) return;
+      pendingTop = viewport.scrollTop;
+      if (saveTimer !== undefined) return;
+      saveTimer = setTimeout(() => {
+        saveTimer = undefined;
+        const memoryNow = memoryRef.current;
+        if (!memoryNow || restoreRef.current) return;
+        if (autoFollowRef.current) memoryNow.write(sessionId, undefined);
+        else memoryNow.write(sessionId, pendingTop ?? viewport.scrollTop);
+        pendingTop = undefined;
+      }, 150);
+    };
     lastScrollTopRef.current = viewport.scrollTop;
-    const followBottom = () => pinTranscriptToBottom(viewport, autoFollowRef.current);
     const onScroll = () => {
       const previousTop = lastScrollTopRef.current;
       const currentTop = viewport.scrollTop;
       lastScrollTopRef.current = currentTop;
       // 还在跟随时，滚动不改任何状态：贴底跟随自己的 pin 也是一次滚动。
-      if (autoFollowRef.current) return;
+      if (autoFollowRef.current) {
+        scheduleSave();
+        return;
+      }
+      if (restoreRef.current) {
+        // The restore's own scroll write is not the reader moving.
+        return;
+      }
       // 释放之后，只有读者自己走回末尾才重新跟随。
       const movedTowardEnd = webuiScrollMovedTowardEnd(previousTop, currentTop);
       if (webuiScrollFollowsAgain({ metrics: viewport, movedTowardEnd })) {
         autoFollowRef.current = true;
       }
+      scheduleSave();
     };
     const onIntent = (event: "wheel" | "touchmove", deltaY: number) => {
       if (webuiScrollIntent({ event, deltaY, metrics: viewport }) === "ignore") return;
@@ -125,6 +202,8 @@ export function useWebuiTranscriptScroll(input: {
       // resize 步骤里就会先跑贴底 pin；等 scroll 事件到达时，视口已经被拽回
       // 底部，事件报告的仍是「读者在底部」，手势就白滚了。
       autoFollowRef.current = false;
+      // A reader gesture during a restore means they want control of where they are.
+      restoreRef.current = undefined;
     };
     const onWheel = (event: WheelEvent) => {
       onIntent("wheel", event.deltaY);
@@ -147,6 +226,7 @@ export function useWebuiTranscriptScroll(input: {
     const stopObserving = observeTranscriptHeight(transcript, followBottom);
     followBottom();
     return () => {
+      flushSave();
       stopObserving?.();
       viewport.removeEventListener("scroll", onScroll);
       viewport.removeEventListener("wheel", onWheel);
@@ -159,6 +239,7 @@ export function useWebuiTranscriptScroll(input: {
    *  the older messages arriving would drag the viewport to the bottom. */
   const releaseAutoFollow = useCallback(() => {
     autoFollowRef.current = false;
+    restoreRef.current = undefined;
   }, []);
 
   return { releaseAutoFollow };

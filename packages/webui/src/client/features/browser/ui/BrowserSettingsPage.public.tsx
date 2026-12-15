@@ -20,6 +20,12 @@ import { useCallback, useEffect, useState, type ReactElement } from "react";
 
 import { SettingsPage, SettingsRow, SettingsSection } from "../../../ui/settings-layout.js";
 import { WebuiButton, WebuiButtonLink } from "../../../ui/button.js";
+import { WebuiSegmentedControl } from "../../../ui/segmented-control.js";
+import {
+  readWebuiLinkOpenPreference,
+  writeWebuiLinkOpenPreference,
+  type WebuiLinkOpenDestination,
+} from "../../../platform/link-open-preferences.js";
 import { WebuiDialog, WebuiDialogActions } from "../../../ui/dialog.js";
 import { useWebuiPortSlice } from "../../../bindings/port-slices-context.js";
 import { useWebuiBrowserCapabilities } from "../../../bindings/browser-capabilities.js";
@@ -85,7 +91,17 @@ export function BrowserSettingsPage(): ReactElement {
   const state = useWebuiBrowserAuthorizationState();
   const port = useWebuiPortSlice("browser");
   const toast = useWebuiToast();
-  const { dom } = useWebuiBrowserCapabilities();
+  const { dom, storage: browserStorage } = useWebuiBrowserCapabilities();
+  const [linkWeb, setLinkWeb] = useState<WebuiLinkOpenDestination>(() =>
+    readWebuiLinkOpenPreference("web", browserStorage),
+  );
+  const [linkLocal, setLinkLocal] = useState<WebuiLinkOpenDestination>(() =>
+    readWebuiLinkOpenPreference("local", browserStorage),
+  );
+  const linkOpenOptions: readonly { readonly value: WebuiLinkOpenDestination; readonly label: string }[] = [
+    { value: "embedded", label: "内置浏览器" },
+    { value: "system", label: "系统默认浏览器" },
+  ];
   // The package is the host's, and the host knows where it is: the port builds
   // the URL because only it knows the token the route checks.
   const packageUrl = port?.browserExtensionPackageUrl?.();
@@ -247,6 +263,42 @@ export function BrowserSettingsPage(): ReactElement {
         </SettingsRow>
       </SettingsSection>
       <BrowserExtensionPackage packageUrl={packageUrl} />
+      <SettingsSection
+        title="链接"
+        testId="link-open-section"
+        hint="对话里的链接从哪里打开；选择内置浏览器时会打开右侧浏览器标签页。"
+      >
+        <SettingsRow
+          title="网页链接打开位置"
+          description="公开网页链接默认打开位置"
+          testId="link-open-web-row"
+        >
+          <WebuiSegmentedControl
+            options={linkOpenOptions}
+            value={linkWeb}
+            onChange={(value) => setLinkWeb(writeWebuiLinkOpenPreference("web", value, browserStorage))}
+            ariaLabel="网页链接打开位置"
+            mode="radio"
+            testId="link-open-web"
+            itemTestIdPrefix="link-open-web-option"
+          />
+        </SettingsRow>
+        <SettingsRow
+          title="本地链接打开位置"
+          description="本地开发页面默认打开位置"
+          testId="link-open-local-row"
+        >
+          <WebuiSegmentedControl
+            options={linkOpenOptions}
+            value={linkLocal}
+            onChange={(value) => setLinkLocal(writeWebuiLinkOpenPreference("local", value, browserStorage))}
+            ariaLabel="本地链接打开位置"
+            mode="radio"
+            testId="link-open-local"
+            itemTestIdPrefix="link-open-local-option"
+          />
+        </SettingsRow>
+      </SettingsSection>
       {confirmUninstall ? (
         <WebuiDialog
           id="browser-extension-uninstall-dialog"

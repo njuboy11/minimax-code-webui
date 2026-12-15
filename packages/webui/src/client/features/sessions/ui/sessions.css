@@ -513,4 +513,131 @@
   .webui-session-feedback-note { margin: 0; color: var(--text_default_tertiary); font-size: var(--size_12); line-height: var(--line_height_20); }
   .webui-session-feedback-status { margin: 0; color: var(--text_status_success); font-size: var(--size_12); line-height: var(--line_height_20); }
 
+  /* ------------------------------------------------- rail sections & manage */
+
+  .webui-rail-section-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: var(--spacing_4);
+    padding: var(--spacing_2) var(--spacing_2) var(--spacing_4);
+  }
+  .webui-rail-toolbar-button {
+    height: 24px;
+    min-width: 0;
+    padding: 0 var(--spacing_6);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+    white-space: nowrap;
+  }
+  .webui-rail-manage-bar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing_4);
+    margin-bottom: var(--spacing_4);
+    border-radius: var(--radius_8);
+    background: var(--bg_grouped_secondary);
+    padding: var(--spacing_6) var(--spacing_8);
+  }
+  .webui-rail-manage-count {
+    color: var(--text_default_secondary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+  .webui-rail-manage-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--spacing_4);
+  }
+  .webui-rail-project-checkbox {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+    margin: 0 var(--spacing_2) 0 0;
+    accent-color: var(--icon_default_accent);
+  }
+  .webui-project-row[data-webui-project-managing="true"] {
+    align-items: flex-start;
+  }
+  .webui-project-row[data-webui-project-managing="true"] .webui-project-card {
+    height: auto;
+    min-height: 32px;
+    align-items: flex-start;
+    padding-top: var(--spacing_6);
+    padding-right: var(--spacing_8);
+    padding-bottom: var(--spacing_6);
+  }
+  .webui-project-row[data-webui-project-managing="true"] .webui-project-folder-icon {
+    margin-top: 2px;
+  }
+  .webui-project-row[data-webui-project-managing="true"] .webui-rail-project-checkbox {
+    margin-top: 7px;
+  }
+  .webui-project-row-labels {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    text-align: left;
+  }
+  .webui-project-name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .webui-project-row-path {
+    max-width: 100%;
+    color: var(--text_default_tertiary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .webui-rail-drop-hint {
+    margin: 0;
+    border-radius: var(--radius_8);
+    padding: var(--spacing_4) var(--spacing_8);
+    color: var(--text_default_tertiary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+  .webui-rail-custom-section {
+    margin-bottom: var(--spacing_4);
+    min-width: 0;
+  }
+  .webui-rail-custom-header {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--spacing_4);
+  }
+  .webui-rail-custom-header .webui-project-section-toggle {
+    min-width: 0;
+    flex: 1;
+  }
+  .webui-rail-custom-section-name {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+  }
+  .webui-rail-custom-section-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--spacing_2);
+    padding-right: var(--spacing_2);
+  }
+  .webui-rail-custom-section-body {
+    min-height: 28px;
+    padding-bottom: var(--spacing_2);
+  }
+
 }

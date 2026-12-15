@@ -8,6 +8,8 @@ import {
   WebuiBrowserService,
   type WebuiBrowserServiceOptions,
 } from "../../src/runtime/browser/browser-service.js";
+import { createBrowserAdapter } from "../../src/runtime/harness/browser.js";
+import type { WebuiRuntimeHostHandle } from "../../src/runtime/harness/host-contract.js";
 import { WebuiBrowserOperationError } from "../../src/runtime/browser/errors.js";
 import type { WebuiBrowserSurfaceProvider } from "../../src/runtime/browser/isolated-chromium/provider.js";
 import type {
@@ -40,6 +42,8 @@ class RecordingProvider implements WebuiBrowserSurfaceProvider {
   readonly commands: { command: string; params: Record<string, unknown> }[] = [];
   readonly startedStreams: string[] = [];
   readonly stoppedStreams: string[] = [];
+  /** The viewports the service asked this provider to give a page. */
+  readonly viewports: { targetId: string; width: number; height: number }[] = [];
   readonly targetChangeListeners = new Set<
     (change: { targetId: string; generation: number }) => void
   >();
@@ -145,6 +149,13 @@ class RecordingProvider implements WebuiBrowserSurfaceProvider {
     this.startedStreams.push(targetId);
     this.frameHandlers.set(targetId, onFrame);
     this.frameHandler = onFrame;
+  }
+
+  async setViewport(
+    targetId: string,
+    viewport: { readonly width: number; readonly height: number },
+  ): Promise<void> {
+    this.viewports.push({ targetId, width: viewport.width, height: viewport.height });
   }
 
   /**
@@ -966,6 +977,32 @@ describe("browser service", () => {
 
     expect(received).toHaveLength(1);
     expect(received[0]?.target.generation).toBe(1);
+    await service.close();
+  });
+
+  it("gives the page the viewport the panel asked for", async () => {
+    const { service, provider } = createService({
+      ...ALL_OFF,
+      isolatedChromium: true,
+    });
+    await service.listTargets("isolated-chromium");
+
+    const controller = new AbortController();
+    const stream = service.watchFrames("isolated-chromium", tab("tab-1"), controller.signal, {
+      width: 414,
+      height: 896,
+    });
+    const consumer = (async () => {
+      for await (const frame of stream) {
+        if (frame) break;
+      }
+    })();
+
+    await waitUntil(() => provider.startedStreams.includes("tab-1"));
+    expect(provider.viewports).toEqual([{ targetId: "tab-1", width: 414, height: 896 }]);
+
+    controller.abort();
+    await consumer.catch(() => undefined);
     await service.close();
   });
 
@@ -1931,6 +1968,48 @@ describe("the browser session's diagnostics", () => {
     // The count is not a number nobody can reach: it is written down.
     const artifact = await readArtifact(directory);
     expect(artifact.droppedFrames["isolated-chromium"]).toBe(1);
+  });
+});
+
+describe("the browser adapter's wire port", () => {
+  it("forwards the viewport when the frame stream is opened", async () => {
+    const provider = new RecordingProvider();
+    const authorization = { ...ALL_OFF, isolatedChromium: true };
+    const binding = createBrowserAdapter({
+      dataDir: "/tmp/webui-browser-adapter-test",
+      overrides: { createIsolatedProvider: async () => provider },
+    });
+    binding.attachHost({
+      cliService: {
+        getBrowserAuthorization: async () => authorization,
+        setBrowserAuthorization: async () => authorization,
+      },
+    } as unknown as WebuiRuntimeHostHandle);
+    const port = binding.port;
+    expect(port).toBeDefined();
+    if (!port) {
+      await binding.close();
+      return;
+    }
+    await port.listTargets("isolated-chromium");
+
+    const controller = new AbortController();
+    const stream = port.watchFrames("isolated-chromium", tab("tab-1"), controller.signal, {
+      width: 390,
+      height: 844,
+    });
+    const consumer = (async () => {
+      for await (const frame of stream) {
+        if (frame) break;
+      }
+    })();
+
+    await waitUntil(() => provider.startedStreams.includes("tab-1"));
+    expect(provider.viewports).toEqual([{ targetId: "tab-1", width: 390, height: 844 }]);
+
+    controller.abort();
+    await consumer.catch(() => undefined);
+    await binding.close();
   });
 });
 

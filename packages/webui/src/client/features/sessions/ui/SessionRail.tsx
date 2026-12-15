@@ -28,6 +28,9 @@ import {
   WebuiIconFolder,
 } from "../../../shell/icons.js";
 import { type WebuiContextMenuItem } from "../../../ui/ContextMenu.js";
+import { WebuiButton } from "../../../ui/button.js";
+import { WebuiDialog, WebuiDialogActions } from "../../../ui/dialog.js";
+import { useWebuiBrowserCapabilities } from "../../../bindings/browser-capabilities.js";
 import type {
   WebuiClientSession,
   WebuiClientSessionPage,
@@ -55,6 +58,8 @@ import {
 import { type WebuiSessionActivityMap } from "../projection/session-activity.js";
 import { useRailContextMenu } from "../bindings/use-rail-context-menu.js";
 import { SessionFeedbackDialog } from "./SessionFeedbackDialog.js";
+import type { WebuiRailSection } from "../../../platform/sidebar-preferences.js";
+import type { WebuiRailDragItem } from "../projection/rail-drag.js";
 
 /**
  * What the rail-menu wiring needs, gathered from the component's props and the
@@ -71,6 +76,7 @@ interface RailMenuHandlers {
   readonly onToggleSessionPin?: (session: WebuiClientSession) => void;
   readonly onRenameSession?: (session: WebuiClientSession) => void;
   readonly onArchiveSession?: (session: WebuiClientSession) => void;
+  readonly onClearSession?: (session: WebuiClientSession) => void;
   readonly onForkSession?: (
     session: WebuiClientSession,
     worktree: boolean,
@@ -85,6 +91,7 @@ interface RailMenuHandlers {
   readonly onRenameProject?: (project: WebuiProjectGroup) => void;
   readonly onToggleProjectPin?: (project: WebuiProjectGroup) => void;
   readonly onArchiveProject?: (project: WebuiProjectGroup) => void;
+  readonly onRemoveProject?: (project: WebuiProjectGroup) => void;
 }
 
 function WebuiProjectListView({
@@ -106,9 +113,20 @@ function WebuiProjectListView({
   onRenameProject,
   onToggleProjectPin,
   onArchiveProject,
+  onRemoveProjects,
+  railSections = [],
+  pinnedOrder = [],
+  hiddenProjects,
+  onCreateRailSection,
+  onRenameRailSection,
+  onDeleteRailSection,
+  onRemoveSessionFromSection,
+  onDropRailItem,
+  onPinSessionToPinnedSection,
   onRenameSession,
   onToggleSessionPin,
   onArchiveSession,
+  onClearSession,
   onForkSession,
   onCopySession,
   onExportSession,
@@ -133,9 +151,28 @@ function WebuiProjectListView({
   readonly onRenameProject?: (project: WebuiProjectGroup) => void;
   readonly onToggleProjectPin?: (project: WebuiProjectGroup) => void;
   readonly onArchiveProject?: (project: WebuiProjectGroup) => void;
+  readonly onRemoveProjects?: (projects: readonly WebuiProjectGroup[]) => void;
+  /** Self-made rail sections, pinned order and hidden projects (browser-local). */
+  readonly railSections?: readonly WebuiRailSection[];
+  readonly pinnedOrder?: readonly string[];
+  readonly hiddenProjects?: Readonly<Record<string, boolean>>;
+  readonly onCreateRailSection?: (name: string) => "created" | "duplicate" | "empty";
+  readonly onRenameRailSection?: (
+    section: WebuiRailSection,
+    name: string,
+  ) => "renamed" | "duplicate" | "empty";
+  readonly onDeleteRailSection?: (section: WebuiRailSection) => void;
+  readonly onRemoveSessionFromSection?: (sectionId: string, sessionId: string) => void;
+  readonly onDropRailItem?: (
+    sectionId: string,
+    item: WebuiRailDragItem,
+    beforeId?: string,
+  ) => void;
+  readonly onPinSessionToPinnedSection?: (sessionId: string, beforeId?: string) => void;
   readonly onRenameSession?: (session: WebuiClientSession) => void;
   readonly onToggleSessionPin?: (session: WebuiClientSession) => void;
   readonly onArchiveSession?: (session: WebuiClientSession) => void;
+  readonly onClearSession?: (session: WebuiClientSession) => void;
   readonly onForkSession?: (
     session: WebuiClientSession,
     createIsolatedWorktree: boolean,
@@ -170,6 +207,7 @@ function WebuiProjectListView({
     return map;
   }, [treePage]);
   const projects = useMemo(() => {
+    const hidden = hiddenProjects ?? {};
     const grouped = projectRecords
       ? (() => {
           const sessionsByWorkspace = new Map<string, WebuiClientSession[]>();
@@ -182,7 +220,11 @@ function WebuiProjectListView({
             sessionsByWorkspace.set(key, values);
           }
           return projectRecords
-            .filter((project) => !project.hidden)
+            .filter(
+              (project) =>
+                !project.hidden &&
+                !hidden[project.workspaceDir ?? "__webui_unassigned_project__"],
+            )
             .map((project) => {
               const key =
                 project.workspaceDir ?? "__webui_unassigned_project__";
@@ -200,11 +242,13 @@ function WebuiProjectListView({
               };
             });
         })()
-      : groupWebuiSessionsByWorkspace(page.sessions);
+      : groupWebuiSessionsByWorkspace(page.sessions).filter(
+          (project) => !hidden[project.key],
+        );
     return [...filterWebuiProjectsByQuery(grouped, query ?? "")].sort(
       (left, right) => right.updatedAt - left.updatedAt,
     );
-  }, [page.sessions, projectRecords, query]);
+  }, [page.sessions, projectRecords, query, hiddenProjects]);
   const pinnedProjectGroups = useMemo(
     () => projects.filter((project) => Boolean(pinnedProjects?.[project.key] ?? project.pinned)),
     [projects, pinnedProjects],
@@ -213,14 +257,35 @@ function WebuiProjectListView({
     () => projects.filter((project) => !Boolean(pinnedProjects?.[project.key] ?? project.pinned)),
     [projects, pinnedProjects],
   );
-  const pinnedSessionRows = useMemo(
-    () =>
-      [...filterWebuiSessionsByQuery(
-        page.sessions.filter((session) => Boolean(pinnedSessions?.[session.sessionId])),
-        query ?? "",
-      )].sort((left, right) => right.updatedAt - left.updatedAt),
-    [page.sessions, pinnedSessions, query],
-  );
+  const pinnedSessionRows = useMemo(() => {
+    const order = new Map(pinnedOrder.map((sessionId, index) => [sessionId, index]));
+    return [...filterWebuiSessionsByQuery(
+      page.sessions.filter((session) => Boolean(pinnedSessions?.[session.sessionId])),
+      query ?? "",
+    )].sort((left, right) => {
+      const leftOrder = order.get(left.sessionId);
+      const rightOrder = order.get(right.sessionId);
+      if (leftOrder !== undefined && rightOrder !== undefined) {
+        return leftOrder - rightOrder;
+      }
+      if (leftOrder !== undefined) return -1;
+      if (rightOrder !== undefined) return 1;
+      return right.updatedAt - left.updatedAt;
+    });
+  }, [page.sessions, pinnedSessions, pinnedOrder, query]);
+  const recentTasks = useMemo(() => {
+    const hidden = hiddenProjects ?? {};
+    return [...filterWebuiSessionsByQuery(
+      page.sessions.filter((session) => {
+        if (pinnedSessions?.[session.sessionId]) return false;
+        const key = session.isDefaultWorkspace
+          ? "__webui_unassigned_project__"
+          : session.workspaceDir?.trim() || "__webui_unassigned_project__";
+        return !hidden[key];
+      }),
+      query ?? "",
+    )].sort((left, right) => right.updatedAt - left.updatedAt);
+  }, [page.sessions, pinnedSessions, query, hiddenProjects]);
   const [pinnedSectionExpanded, setPinnedSectionExpanded] = useState(true);
   const [projectSectionExpanded, setProjectSectionExpanded] = useState(true);
   const [expandedProjects, setExpandedProjects] = useState<ReadonlySet<string>>(
@@ -266,11 +331,27 @@ function WebuiProjectListView({
   }, []);
   const menuAttachment = useRailContextMenu();
   const [feedbackSession, setFeedbackSession] = useState<WebuiClientSession | null>(null);
+  const [clearSession, setClearSession] = useState<WebuiClientSession | null>(null);
+  const [projectsToRemove, setProjectsToRemove] = useState<
+    readonly WebuiProjectGroup[] | null
+  >(null);
+  const requestRemoveProjects = useCallback(
+    (targets: readonly WebuiProjectGroup[]) => {
+      if (targets.length > 0) setProjectsToRemove(targets);
+    },
+    [],
+  );
+  const closeRemoveProjects = useCallback(() => setProjectsToRemove(null), []);
   const openFeedbackSession = useCallback(
     (session: WebuiClientSession) => setFeedbackSession(session),
     [],
   );
   const closeFeedbackSession = useCallback(() => setFeedbackSession(null), []);
+  const openClearSession = useCallback(
+    (session: WebuiClientSession) => setClearSession(session),
+    [],
+  );
+  const closeClearSession = useCallback(() => setClearSession(null), []);
   const sessionsById = useMemo(
     () => new Map(page.sessions.map((session) => [session.sessionId, session])),
     [page.sessions],
@@ -305,6 +386,12 @@ function WebuiProjectListView({
       enabled: (h) => Boolean(h.onArchiveSession),
       select: (h) => () =>
         h.onArchiveSession?.(h.session as WebuiClientSession),
+    },
+    "clear-conversation": {
+      icon: () => <WebuiIconContextTrash />,
+      enabled: (h) => Boolean(h.onClearSession),
+      select: (h) => () =>
+        h.onClearSession?.(h.session as WebuiClientSession),
     },
     "fork-current": {
       icon: () => <WebuiIconContextFork />,
@@ -369,7 +456,8 @@ function WebuiProjectListView({
     },
     "remove-project": {
       icon: () => <WebuiIconContextTrash />,
-      enabled: () => false,
+      enabled: (h) => Boolean(h.onRemoveProject),
+      select: (h) => () => h.onRemoveProject?.(h.project as WebuiProjectGroup),
     },
   };
 
@@ -413,13 +501,17 @@ function WebuiProjectListView({
     menuAttachment, buildRailMenu, pinnedSessions, pinnedProjects,
     onToggleSessionPin, onRenameSession, onArchiveSession, onForkSession,
     onCopySession, onExportSession, onFeedbackSession: openFeedbackSession,
+    onClearSession: openClearSession,
     onDeleteSession, onRenameProject, onToggleProjectPin, onArchiveProject,
+    onRemoveProject: requestRemoveProjects,
   });
   railMenuContext.current = {
     menuAttachment, buildRailMenu, pinnedSessions, pinnedProjects,
     onToggleSessionPin, onRenameSession, onArchiveSession, onForkSession,
     onCopySession, onExportSession, onFeedbackSession: openFeedbackSession,
+    onClearSession: openClearSession,
     onDeleteSession, onRenameProject, onToggleProjectPin, onArchiveProject,
+    onRemoveProject: requestRemoveProjects,
   };
   const openSessionMenu = useCallback((
     event: MouseEvent<HTMLElement>,
@@ -437,6 +529,7 @@ function WebuiProjectListView({
         onToggleSessionPin: context.onToggleSessionPin,
         onRenameSession: context.onRenameSession,
         onArchiveSession: context.onArchiveSession,
+        onClearSession: context.onClearSession,
         onForkSession: context.onForkSession,
         onCopySession: context.onCopySession,
         onExportSession: context.onExportSession,
@@ -461,6 +554,7 @@ function WebuiProjectListView({
         onRenameProject: context.onRenameProject,
         onToggleProjectPin: context.onToggleProjectPin,
         onArchiveProject: context.onArchiveProject,
+        onRemoveProject: (project) => context.onRemoveProject?.([project]),
       }),
     );
   }, []);
@@ -597,6 +691,15 @@ function WebuiProjectListView({
         onRenameProject={onRenameProject}
         onToggleProjectPin={onToggleProjectPin}
         onArchiveProject={onArchiveProject}
+        railSections={railSections}
+        recentTasks={recentTasks}
+        onCreateRailSection={onCreateRailSection}
+        onRenameRailSection={onRenameRailSection}
+        onDeleteRailSection={onDeleteRailSection}
+        onRemoveSessionFromSection={onRemoveSessionFromSection}
+        onDropRailItem={onDropRailItem}
+        onPinSessionToPinnedSection={onPinSessionToPinnedSection}
+        onRequestRemoveProjects={requestRemoveProjects}
         error={error}
         projectLoadError={projectLoadError}
       />
@@ -604,7 +707,113 @@ function WebuiProjectListView({
         <RailContextMenu menu={contextMenu} onClose={menuAttachment.close} />
       ) : null}
       <SessionFeedbackDialog session={feedbackSession} onClose={closeFeedbackSession} />
+      <SessionClearDialog
+        session={clearSession}
+        onClose={closeClearSession}
+        onConfirm={() => {
+          const target = clearSession;
+          closeClearSession();
+          if (target) onClearSession?.(target);
+        }}
+      />
+      <SessionRemoveProjectsDialog
+        projects={projectsToRemove}
+        onClose={closeRemoveProjects}
+        onConfirm={(targets) => {
+          closeRemoveProjects();
+          onRemoveProjects?.(targets);
+        }}
+      />
     </section>
+  );
+}
+
+function SessionRemoveProjectsDialog({
+  projects,
+  onClose,
+  onConfirm,
+}: {
+  readonly projects: readonly WebuiProjectGroup[] | null;
+  readonly onClose: () => void;
+  readonly onConfirm: (projects: readonly WebuiProjectGroup[]) => void;
+}): ReactElement | null {
+  const { dom } = useWebuiBrowserCapabilities();
+  if (!projects || projects.length === 0) return null;
+  const count = projects.length;
+  const title =
+    count === 1
+      ? `移除项目「${projects[0]!.name}」？`
+      : `移除 ${count} 个项目？`;
+  const description =
+    count === 1
+      ? "此项目将从 MiniMax Code 中移除，文件和对话数据依然会保留在本地"
+      : `以下 ${count} 个项目将从 MiniMax Code 中移除，文件和对话数据依然会保留在本地：${projects
+          .map((project) => project.name)
+          .join("、")}`;
+  return (
+    <WebuiDialog
+      id="session-remove-projects"
+      open
+      title={title}
+      description={description}
+      portalTarget={dom.portalTarget()}
+      onClose={onClose}
+      dismissOnEscape
+      width="compact"
+      testId="rail-remove-projects-dialog"
+      footer={
+        <WebuiDialogActions>
+          <WebuiButton variant="secondary" type="button" onClick={onClose}>取消</WebuiButton>
+          <WebuiButton
+            variant="danger"
+            type="button"
+            data-testid="rail-remove-projects-confirm"
+            onClick={() => onConfirm(projects)}
+          >
+            移除项目
+          </WebuiButton>
+        </WebuiDialogActions>
+      }
+    />
+  );
+}
+
+function SessionClearDialog({
+  session,
+  onClose,
+  onConfirm,
+}: {
+  readonly session: WebuiClientSession | null;
+  readonly onClose: () => void;
+  readonly onConfirm: () => void;
+}): ReactElement | null {
+  const { dom } = useWebuiBrowserCapabilities();
+  if (!session) return null;
+  return (
+    <WebuiDialog
+      id="session-clear"
+      open
+      title="清空对话"
+      description="确认清空当前对话？我们会自动归档现有对话历史并打开一个全新的对话，新对话不再包含此前的上下文。"
+      portalTarget={dom.portalTarget()}
+      onClose={onClose}
+      dismissOnEscape
+      width="compact"
+      testId="session-clear-dialog"
+      footer={
+        <WebuiDialogActions>
+          <WebuiButton variant="secondary" type="button" onClick={onClose}>取消</WebuiButton>
+          <WebuiButton
+            variant="primary"
+            type="button"
+            data-testid="session-clear-confirm"
+            onClick={onConfirm}
+          >
+            清空对话
+          </WebuiButton>
+        </WebuiDialogActions>
+      }
+    />
   );
 }
 

@@ -12,7 +12,7 @@
 // unchanged, and every other settings surface stays in the private sibling.
 
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
-import { IconArchive, IconArrowLeft, IconBraces, IconBrowser, IconChartBar, IconCode, IconGitBranch, IconLayoutDashboard, IconLink, IconMessageCircle, IconSearch, IconTrash, IconUserCircle, IconX, IconBook, IconCircle, IconCircleDot } from "@tabler/icons-react";
+import { IconArchive, IconArrowLeft, IconBell, IconBraces, IconBrowser, IconChartBar, IconCode, IconGitBranch, IconLayoutDashboard, IconLink, IconMessageCircle, IconSearch, IconTrash, IconUserCircle, IconX, IconBook, IconCircle, IconCircleDot } from "@tabler/icons-react";
 import { WebuiField, WebuiSearchField, WebuiSelectMenu, WebuiTextInput } from "../../../ui/field.js";
 import { WebuiSegmentedControl } from "../../../ui/segmented-control.js";
 import { WebuiInline } from "../../../ui/layout-primitives.js";
@@ -36,6 +36,7 @@ import { useWebuiSessionStoreContext } from "../../../bindings/application-conte
 import { useWebuiBrowserCapabilities } from "../../../bindings/browser-capabilities.js";
 import { selectWebuiCatalogFlatPage } from "../../../features/sessions/application/session-catalog.public.js";
 import { BrowserSettingsPage } from "../../browser/ui/BrowserSettingsPage.public.js";
+import { NotificationsSettings } from "./NotificationsSettings.js";
 import { ConnectionSettingsPage } from "./ConnectionSettingsPage.js";
 import { WEBUI_SETTINGS_TABS, resolveThemePreference, filterSettingsTabs, HIDDEN_SETTINGS_GROUPS, SETTINGS_GROUPS } from "../projection/settings-view.js";
 import type { SettingsTabKey } from "../projection/settings-view.js";
@@ -84,6 +85,7 @@ import { FeedbackEmpty } from "../../../ui/feedback.js";
 const ICONS = {
   general: IconLayoutDashboard,
   browser: IconBrowser,
+  notifications: IconBell,
   shortcuts: IconBraces,
   "custom-instructions": IconBook,
   chart: IconChartBar,
@@ -332,6 +334,7 @@ export function SettingsModal({ open, onClose, initialTab, dataDir, version, ses
               {active === "custom-instructions" ? <PersonalizationSettings {...(onCreateMemorySession ? { onCreateInSession: onCreateMemorySession } : {})} /> : null}
               {active === "shortcuts" ? <ShortcutsSettings bindings={shortcuts} onChange={setShortcuts} onReset={() => setShortcuts(DEFAULT_SHORTCUT_BINDINGS)} /> : null}
               {active === "browser" ? <BrowserSettingsPage /> : null}
+              {active === "notifications" ? <NotificationsSettings /> : null}
               {active === "usage" ? <UsageModelSettings sessionId={sessionId} /> : null}
               {active === "connection" ? <ConnectionSettingsPage /> : null}
               {active === "account" ? <AccountUsageSettings /> : null}
@@ -351,7 +354,7 @@ export function SettingsModal({ open, onClose, initialTab, dataDir, version, ses
               ) : null}
               {active === "coding" ? <ReviewSettingsPage workspaceDir={workspaceDir} onOpenFileLine={onOpenFileLine} /> : null}
               {active === "worktree" ? <SettingsWorktreePage /> : null}
-              {active !== "general" && active !== "usage" && active !== "account" && active !== "archived" && active !== "coding" && active !== "worktree" && active !== "custom-instructions" && active !== "browser" && active !== "shortcuts" && active !== "connection" ? <div className="webui-settings-empty-panel" aria-label="空设置面板" /> : null}
+              {active !== "general" && active !== "usage" && active !== "account" && active !== "archived" && active !== "coding" && active !== "worktree" && active !== "custom-instructions" && active !== "browser" && active !== "notifications" && active !== "shortcuts" && active !== "connection" ? <div className="webui-settings-empty-panel" aria-label="空设置面板" /> : null}
               {active === "general" && dataDir ? <p className="webui-settings-data-dir">{dataDir}</p> : null}
             </WebuiZoneBoundary>
           </WebuiPage>

@@ -87,6 +87,7 @@ describe("the rail menu is declared once", () => {
     expect(webuiRailMenuFor("session", state()).map((entry) => entry.key)).toEqual([
       "rename",
       "archive",
+      "clear-conversation",
       "fork-divider",
       "fork-current",
       "fork-worktree",

@@ -91,6 +91,108 @@
     color: var(--text_default_primary);
   }
 
+  .webui-browser-toolbar-command[aria-pressed="true"] {
+    background: var(--bg_interaction_secondary_default);
+    color: var(--icon_default_accent);
+  }
+
+  /* The device preview controls, on their own row under the toolbar. They take
+   * room from the stage rather than floating over it, so the stage the preview
+   * is fitted into is the same box the pointer coordinates are measured from. */
+  .webui-browser-device-bar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing_4);
+    min-width: 0;
+    padding: var(--spacing_6) 10px;
+    background: var(--bg_grouped_secondary);
+    border-bottom: 1px solid var(--border_default);
+  }
+
+  .webui-browser-device-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing_6);
+    min-width: 0;
+  }
+
+  .webui-browser-device-label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing_4);
+    color: var(--text_default_secondary);
+    font-size: var(--size_12);
+    white-space: nowrap;
+  }
+
+  .webui-browser-device-presets {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing_2);
+    min-width: 0;
+  }
+
+  .webui-browser-device-preset {
+    white-space: nowrap;
+  }
+
+  .webui-browser-device-preset[aria-pressed="true"] {
+    background: var(--bg_interaction_secondary_default);
+    color: var(--text_default_primary);
+    box-shadow: inset 0 0 0 1px var(--icon_default_accent);
+  }
+
+  .webui-browser-device-size-row {
+    gap: var(--spacing_8);
+  }
+
+  .webui-browser-device-size-field {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing_4);
+    color: var(--text_default_secondary);
+    font-size: var(--size_12);
+    white-space: nowrap;
+  }
+
+  .webui-browser-device-size-field input {
+    width: 72px;
+  }
+
+  .webui-browser-device-error {
+    color: var(--text_label_danger_secondary_default);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+
+  .webui-browser-device-tools {
+    gap: var(--spacing_8);
+  }
+
+  .webui-browser-device-dimensions {
+    color: var(--text_default_tertiary);
+    font-size: var(--size_12);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .webui-browser-device-zoom {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing_2);
+    color: var(--text_default_secondary);
+    font-size: var(--size_12);
+    white-space: nowrap;
+  }
+
+  .webui-browser-device-zoom-value {
+    min-width: 44px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
   /* The address bar. A rounded, quiet field with the url in it — the shape
    * every browser draws, and the shape that says "this is where the page
    * lives" without a label. */
@@ -264,6 +366,114 @@
   .webui-browser-frame:focus-visible {
     outline: 2px solid var(--icon_default_accent);
     outline-offset: -2px;
+  }
+
+  /* A device preset draws the page at the device's own aspect ratio and scales
+   * it into the stage. The box is the size the picture is drawn at, and the
+   * picture fills it without cropping — the page is the device's, not the
+   * stage's. Auto margins center it while there is room and fall back to
+   * scrollable overflow when a zoomed preview is larger than the stage. */
+  .webui-browser-stage.is-device-preview {
+    align-items: flex-start;
+    justify-content: flex-start;
+    padding: 12px;
+    overflow: auto;
+  }
+
+  .webui-browser-frame-box {
+    position: relative;
+    flex: none;
+    margin: auto;
+    overflow: hidden;
+    border-radius: 6px;
+    background: var(--bg_default_primary);
+    box-shadow: 0 0 0 1px var(--border_default), var(--elevation_sm);
+  }
+
+  /* The cursor trail: where pointer input sent to the page landed. The layer
+   * takes no input; it is a picture over the picture, so the image remains the
+   * input surface. */
+  .webui-browser-cursor-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .webui-browser-cursor-point {
+    position: absolute;
+    display: block;
+    width: 10px;
+    height: 10px;
+    margin: -5px 0 0 -5px;
+    border-radius: 50%;
+    background: var(--icon_default_accent);
+    box-shadow: 0 0 0 2px var(--bg_default_primary);
+    animation: webui-browser-cursor-fade 1.1s ease-out forwards;
+  }
+
+  .webui-browser-cursor-point[data-cursor-kind="press"] {
+    width: 20px;
+    height: 20px;
+    margin: -10px 0 0 -10px;
+    background: transparent;
+    box-shadow: inset 0 0 0 2px var(--icon_default_accent);
+  }
+
+  .webui-browser-cursor-point[data-cursor-kind="click"] {
+    width: 24px;
+    height: 24px;
+    margin: -12px 0 0 -12px;
+    background: transparent;
+    box-shadow: inset 0 0 0 2px var(--icon_default_accent);
+    animation: webui-browser-cursor-ripple 0.6s ease-out forwards;
+  }
+
+  @keyframes webui-browser-cursor-fade {
+    from {
+      opacity: 0.9;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+
+  @keyframes webui-browser-cursor-ripple {
+    from {
+      opacity: 0.9;
+      transform: scale(0.4);
+    }
+    to {
+      opacity: 0;
+      transform: scale(1.6);
+    }
+  }
+
+  /* The page the Agent drives is the page in front: the panel says so quietly
+   * in the stage's corner, never as a control. */
+  .webui-browser-agent-activity {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing_6);
+    padding: 2px var(--spacing_8);
+    border-radius: var(--radius_full);
+    background: var(--bg_interaction_secondary_default);
+    color: var(--text_default_secondary);
+    font-size: var(--font-size_11, 11px);
+    line-height: 16px;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .webui-browser-agent-activity::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    flex: 0 0 6px;
+    border-radius: 50%;
+    background: var(--icon_default_accent);
   }
 
   .webui-browser-empty {

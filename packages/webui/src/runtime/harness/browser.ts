@@ -29,6 +29,7 @@ import type {
   WebuiBrowserTargetId,
   WebuiBrowserTargetList,
   WebuiBrowserTargetState,
+  WebuiBrowserViewport,
   WebuiBrowserWebTabClose,
   WebuiBrowserWebTabSnapshot,
 } from "../../shared/contracts/browser.js";
@@ -247,8 +248,12 @@ function createBrowserPort(service: WebuiBrowserService): WebuiBrowserPort {
       params?: Record<string, unknown>,
       signal?: AbortSignal,
     ) => service.sendCommandToTarget(surface, target, command, params ?? {}, signal),
-    watchFrames: (surface: WebuiBrowserSurface, target: WebuiBrowserTargetId, signal?: AbortSignal) =>
-      service.watchFrames(surface, target, signal),
+    watchFrames: (
+      surface: WebuiBrowserSurface,
+      target: WebuiBrowserTargetId,
+      signal?: AbortSignal,
+      viewport?: WebuiBrowserViewport,
+    ) => service.watchFrames(surface, target, signal, viewport),
     closeWebTab: (target: WebuiBrowserTargetId) => service.closeWebTab(target),
     // `runId` is optional on the port because the person is not a run: the
     // service reads an absent run as the panel's own cell.

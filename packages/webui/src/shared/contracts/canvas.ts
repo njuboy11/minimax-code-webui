@@ -29,6 +29,24 @@ export interface CanvasNodeLayout {
   readonly zIndex: number;
 }
 
+/** A rectangle in a node's own 0..1 space, as the runtime stores annotations. */
+export interface CanvasNormalizedRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** One image annotation on a file node (JPEG/PNG), mirroring the runtime. */
+export interface CanvasImageAnnotation {
+  readonly id: string;
+  readonly number: number;
+  readonly normalizedRect: CanvasNormalizedRect;
+  readonly comment: string;
+  readonly action: "comment" | "erase";
+  readonly createdAtMs: number;
+}
+
 /**
  * A node drag, a node resize and a canvas pan all start from one pointer and
  * one gesture, so the marker on the pointerdown target picks the winner once.
@@ -38,7 +56,10 @@ export type CanvasMutation =
   | { readonly kind: "add_file"; readonly nodeId: string; readonly layout: CanvasNodeLayout; readonly relativePath: string }
   | { readonly kind: "add_file"; readonly nodeId: string; readonly layout: CanvasNodeLayout; readonly assetId: string }
   | { readonly kind: "update_layout"; readonly nodeId: string; readonly layout: CanvasNodeLayout }
-  | { readonly kind: "remove_node"; readonly nodeId: string };
+  | { readonly kind: "remove_node"; readonly nodeId: string }
+  | { readonly kind: "add_annotation"; readonly nodeId: string; readonly annotation: CanvasImageAnnotation }
+  | { readonly kind: "update_annotation"; readonly nodeId: string; readonly annotation: CanvasImageAnnotation }
+  | { readonly kind: "remove_annotation"; readonly nodeId: string; readonly annotationId: string };
 
 export interface CanvasOperation {
   readonly schemaVersion: 1;

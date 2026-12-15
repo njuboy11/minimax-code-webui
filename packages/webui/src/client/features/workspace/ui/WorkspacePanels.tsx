@@ -1,5 +1,5 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement } from "react";
-import { WebuiButton } from "../../../ui/button.js";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement } from "react";
+import { WebuiButton, WebuiIconButton } from "../../../ui/button.js";
 import { WebuiInline } from "../../../ui/layout-primitives.js";
 import { WebuiSearchField, WebuiTextInput } from "../../../ui/field.js";
 import { WebuiDisclosure, WebuiMotion, WebuiPage } from "../../../ui/page.js";
@@ -44,12 +44,15 @@ import type { WebuiWorkspaceSubagent } from "../projection/workspace-progress.js
 import { focusWebuiFileLine, webuiFileLineTargetId } from "../../../bindings/browser-effects.js";
 import type { WebuiTerminalOwner } from "../../terminal/contracts/terminal-owner.js";
 import { WebuiIconChevronRight, WebuiIconClose, WebuiIconFolder, WebuiIconSearch, WebuiIconSidebarToggle, WebuiIconWorkspaceExpand } from "../../../shell/icons.js";
-import { FileTree, filterWorkspaceFiles, findWorkspaceFile, getWorkspaceFileParentPaths, mergeWorkspaceFileChildren } from "./WorkspaceFileTree.js";
+import { FileTree, filterWorkspaceFiles, findWorkspaceFile, flattenWebuiWorkspaceFiles, getWorkspaceFileParentPaths, mergeWorkspaceFileChildren, selectWebuiWorkspaceFiles } from "./WorkspaceFileTree.js";
+import { readWebuiFileFavorites, writeWebuiFileFavorites } from "../../../platform/file-panel-preferences.js";
+import { downloadWebuiFiles } from "../../../platform/file-download.js";
 import { DesignSurface } from "../../design/ui/DesignSurface.public.js";
 import { WebuiWorkspaceLauncher, WebuiWorkspaceTabStrip, webuiWorkspaceLauncherOpenPage, webuiWorkspaceLauncherUrl } from "./WebuiWorkspaceTabStrip.public.js";
 import { WebuiDiffFileSection } from "./WorkspaceDiffFileSection.js";
 import { WebuiFilePreview } from "./WorkspaceFilePreview.js";
 import { WebuiSubagentView } from "./WorkspaceSubagentView.js";
+import { WorkspaceCanvas } from "./WorkspaceCanvas.js";
 import {
   WEBUI_WORKSPACE_REVIEW_DIFF_BATCH_SIZE,
   chunkWebuiWorkspaceReviewFileIds,
@@ -147,7 +150,7 @@ function WebuiWorkspacePanelView({ state, dispatch, sessionId, workspaceDir, wor
   /** The width the person asked for, read the same way. */
   const panelWidthRef = useRef<number>();
   panelWidthRef.current = panelWidth;
-  const { dom, dataDir } = useWebuiBrowserCapabilities();
+  const { dom, dataDir, storage: browserStorage } = useWebuiBrowserCapabilities();
   // Query truth lives in the owner; this component reads its snapshot and
   // submits query commands. Display state — active tab, expansion, search box,
   // code mode — stays here.
@@ -249,6 +252,122 @@ function WebuiWorkspacePanelView({ state, dispatch, sessionId, workspaceDir, wor
   const setMiniAppToolbarTarget = onMiniAppToolbarTarget ?? (() => undefined);
   const setMiniAppMountTarget = onMiniAppMountTarget ?? (() => undefined);
   const activeWorkspace = activeTab && "workspaceDir" in activeTab.content ? activeTab.content.workspaceDir : workspaceDir;
+  // File panel 常用 / 整理 (multi-select download, favourites ordering):
+  // browser-local display state, per workspace.
+  const [organizeMode, setOrganizeMode] = useState(false);
+  const [selectedFilePaths, setSelectedFilePaths] = useState<ReadonlySet<string>>(() => new Set());
+  const [fileFavorites, setFileFavorites] = useState<readonly string[]>(() => readWebuiFileFavorites(browserStorage, activeWorkspace));
+  const [filePanelStatus, setFilePanelStatus] = useState("");
+  const [downloadingFiles, setDownloadingFiles] = useState(false);
+  const dragFilePathRef = useRef<string | undefined>(undefined);
+  const dragFavoriteDragRef = useRef(false);
+  const favoritePaths = useMemo(() => new Set(fileFavorites), [fileFavorites]);
+  const toggleOrganizeMode = () => {
+    setOrganizeMode((current) => !current);
+    setSelectedFilePaths(new Set());
+    setFilePanelStatus("");
+  };
+  const toggleFileSelection = useCallback((file: WebuiWorkspaceFile) => {
+    setSelectedFilePaths((current) => {
+      const next = new Set(current);
+      if (next.has(file.path)) next.delete(file.path);
+      else next.add(file.path);
+      return next;
+    });
+  }, []);
+  const toggleAllVisibleFiles = () => {
+    setSelectedFilePaths((current) => {
+      if (visibleFileList.length > 0 && visibleFileList.every((file) => current.has(file.path))) return new Set();
+      return new Set(visibleFileList.map((file) => file.path));
+    });
+  };
+  const toggleFavoriteFile = useCallback((file: WebuiWorkspaceFile) => {
+    const next = fileFavorites.includes(file.path)
+      ? fileFavorites.filter((path) => path !== file.path)
+      : [...fileFavorites, file.path];
+    setFileFavorites(writeWebuiFileFavorites(browserStorage, activeWorkspace, next));
+  }, [activeWorkspace, browserStorage, fileFavorites]);
+  const reorderFavoriteFiles = (fromPath: string, toPath: string | undefined) => {
+    const next = [...fileFavorites];
+    const fromIndex = next.indexOf(fromPath);
+    if (fromIndex < 0) return;
+    next.splice(fromIndex, 1);
+    if (toPath === undefined) next.push(fromPath);
+    else {
+      const toIndex = next.indexOf(toPath);
+      if (toIndex < 0) next.push(fromPath);
+      else next.splice(toIndex, 0, fromPath);
+    }
+    setFileFavorites(writeWebuiFileFavorites(browserStorage, activeWorkspace, next));
+  };
+  const onFavoriteFileDragStart = (path: string, event: DragEvent<HTMLElement>) => {
+    dragFavoriteDragRef.current = true;
+    dragFilePathRef.current = path;
+    event.dataTransfer?.setData("text/plain", path);
+    if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+  };
+  const onTreeFileDragStart = useCallback((file: WebuiWorkspaceFile, event: DragEvent<HTMLElement>) => {
+    dragFavoriteDragRef.current = false;
+    dragFilePathRef.current = file.path;
+    event.dataTransfer?.setData("text/plain", file.path);
+    if (event.dataTransfer) event.dataTransfer.effectAllowed = "copyMove";
+  }, []);
+  const onFavoritesDrop = (event: DragEvent<HTMLElement>) => {
+    if (!organizeMode) return;
+    event.preventDefault();
+    const path = event.dataTransfer?.getData("text/plain") || dragFilePathRef.current || "";
+    const wasFavoriteDrag = dragFavoriteDragRef.current;
+    dragFavoriteDragRef.current = false;
+    dragFilePathRef.current = undefined;
+    if (!path) return;
+    if (wasFavoriteDrag && fileFavorites.includes(path)) reorderFavoriteFiles(path, undefined);
+    else if (!fileFavorites.includes(path)) {
+      setFileFavorites(writeWebuiFileFavorites(browserStorage, activeWorkspace, [...fileFavorites, path]));
+    }
+  };
+  const onFavoriteItemDrop = (targetPath: string) => (event: DragEvent<HTMLElement>) => {
+    if (!organizeMode) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const path = event.dataTransfer?.getData("text/plain") || dragFilePathRef.current || "";
+    const wasFavoriteDrag = dragFavoriteDragRef.current;
+    dragFavoriteDragRef.current = false;
+    dragFilePathRef.current = undefined;
+    if (!path || path === targetPath) return;
+    if (wasFavoriteDrag && fileFavorites.includes(path)) {
+      reorderFavoriteFiles(path, targetPath);
+    } else if (!fileFavorites.includes(path)) {
+      const next = [...fileFavorites];
+      const index = next.indexOf(targetPath);
+      if (index >= 0) next.splice(index, 0, path);
+      else next.push(path);
+      setFileFavorites(writeWebuiFileFavorites(browserStorage, activeWorkspace, next));
+    }
+  };
+  const downloadSelectedFiles = () => {
+    if (!activeWorkspace || !workspaceFileUrl || downloadingFiles) return;
+    const selected = selectWebuiWorkspaceFiles(fileTree.files, selectedFilePaths);
+    if (selected.length === 0) return;
+    setDownloadingFiles(true);
+    setFilePanelStatus("");
+    const items = selected.map((file) => ({
+      url: workspaceFileUrl({ workspaceDir: activeWorkspace, path: file.path }),
+      filename: basenamePath(file.path) || file.name,
+    }));
+    void downloadWebuiFiles(items)
+      .then((result) => {
+        if (result.failed > 0) {
+          setFilePanelStatus(`部分文件下载失败（${result.failed}/${result.total}），其余文件已下载`);
+        } else {
+          setFilePanelStatus(`已下载 ${result.downloaded} 个文件`);
+        }
+      })
+      .finally(() => setDownloadingFiles(false));
+  };
+  const openFavoriteFile = (path: string) => {
+    const entry = findWorkspaceFile(fileTree.files, path) ?? { path, name: basenamePath(path), type: "file" as const };
+    openWorkspaceTreeFile(entry);
+  };
   // The terminal tab's roster, xterm and resize reporting. The panel says which
   // tab is on screen and where the PTY belongs; the binding owns what the
   // browser and the runtime have to agree on — the read generation, the ready
@@ -278,6 +397,9 @@ function WebuiWorkspacePanelView({ state, dispatch, sessionId, workspaceDir, wor
     () => filterWorkspaceFiles(fileTree.files ?? [], fileSearch),
     [fileSearch, fileTree.files],
   );
+  const visibleFileList = useMemo(() => flattenWebuiWorkspaceFiles(visibleFiles), [visibleFiles]);
+  const allVisibleSelected =
+    visibleFileList.length > 0 && visibleFileList.every((file) => selectedFilePaths.has(file.path));
   const currentPanelState = useRef(state);
   currentPanelState.current = state;
   const filesRef = useRef(fileResults);
@@ -286,7 +408,11 @@ function WebuiWorkspacePanelView({ state, dispatch, sessionId, workspaceDir, wor
     queries?.selectWorkspace(activeWorkspace);
     setFileSearch("");
     setExpandedDirectories(new Set());
-  }, [activeWorkspace, queries]);
+    setOrganizeMode(false);
+    setSelectedFilePaths(new Set());
+    setFilePanelStatus("");
+    setFileFavorites(readWebuiFileFavorites(browserStorage, activeWorkspace));
+  }, [activeWorkspace, browserStorage, queries]);
   useEffect(() => {
     setFileCodeMode(activeTab?.content.kind === "file-preview" && activeTab.content.lineStart !== undefined);
   }, [activeTab?.id]);
@@ -603,6 +729,7 @@ function WebuiWorkspacePanelView({ state, dispatch, sessionId, workspaceDir, wor
         dispatch({ type: "open-file", sessionId: activeTurnReviewSessionId, workspaceDir: normalized.slice(0, separator), path: basenamePath(normalized) });
       }} />)}</div> : <FeedbackEmpty className="webui-turn-review-empty" title={"本轮没有可审查的文件差异。"} />}
     </div> : null}
+    {tab === "workspace-canvas" ? <WorkspaceCanvas sessionId={activeSessionId} workspaceDir={activeWorkspace} workspaceFileUrl={workspaceFileUrl} /> : null}
     {tab === "canvas" ? <DesignSurface sessionId={activeSessionId} openSession={onOpenDesignSession} /> : null}
     {tab === "subagent" && activeTab?.content.kind === "subagent" ? (
       <div
@@ -711,10 +838,62 @@ function WebuiWorkspacePanelView({ state, dispatch, sessionId, workspaceDir, wor
       </div>
       {hasFileWorkspace ? <WebuiDisclosure as="aside" open={fileTreeOpen} axis="horizontal" className="webui-workspace-file-tree-panel" data-webui-page="panel" aria-label="工作区文件树">
         <WebuiSearchField className="webui-workspace-file-search" icon={<WebuiIconSearch className="size-4" />} label="搜索文件" placeholder="搜索" value={fileSearch} onChange={(event) => setFileSearch(event.currentTarget.value)} />
+        <div className="webui-workspace-file-tree-actions" data-testid="file-tree-actions">
+          {organizeMode ? (
+            <>
+              <span className="webui-workspace-file-tree-count" data-testid="file-organize-count">已选 {selectedFilePaths.size} 项</span>
+              <div className="webui-workspace-file-tree-action-buttons">
+                <WebuiButton variant="quiet-action" size="inline" className="webui-file-tree-action-button" data-testid="file-select-all" onClick={toggleAllVisibleFiles}>{allVisibleSelected ? "取消全选" : "全选"}</WebuiButton>
+                <WebuiButton variant="quiet-secondary" size="inline" className="webui-file-tree-action-button" data-testid="file-download-selected" disabled={selectedFilePaths.size === 0 || !workspaceFileUrl || downloadingFiles} title={!workspaceFileUrl ? "当前连接无法下载文件" : undefined} onClick={downloadSelectedFiles}>{downloadingFiles ? "下载中…" : "下载"}</WebuiButton>
+                <WebuiButton variant="quiet-action" size="inline" className="webui-file-tree-action-button" data-testid="file-organize-done" onClick={toggleOrganizeMode}>完成</WebuiButton>
+              </div>
+            </>
+          ) : (
+            <>
+              <span className="webui-workspace-file-tree-label">文件</span>
+              <WebuiButton variant="quiet-action" size="inline" className="webui-file-tree-action-button" data-testid="file-organize-toggle" onClick={toggleOrganizeMode}>整理</WebuiButton>
+            </>
+          )}
+        </div>
+        {filePanelStatus ? <p className="webui-file-panel-status" data-testid="file-panel-status" role="status">{filePanelStatus}</p> : null}
         <div className="webui-workspace-file-tree-scroll" ref={fileTreeScrollRef}>
+          {fileFavorites.length > 0 || organizeMode ? (
+            <section
+              className={`webui-file-favorites${organizeMode ? " is-organizing" : ""}`}
+              data-testid="file-favorites"
+              aria-label="常用文件"
+              onDragOver={organizeMode ? (event) => event.preventDefault() : undefined}
+              onDrop={organizeMode ? onFavoritesDrop : undefined}
+            >
+              <div className="webui-file-favorites-heading">
+                <span>常用</span>
+                {organizeMode ? <span className="webui-file-favorites-hint">拖动可调整排序</span> : null}
+              </div>
+              {fileFavorites.length > 0 ? (
+                <ul className="webui-file-favorites-list" data-testid="file-favorites-list">
+                  {fileFavorites.map((path) => (
+                    <li
+                      key={path}
+                      className="webui-file-favorites-item"
+                      data-webui-file-favorite={path}
+                      draggable={organizeMode}
+                      onDragStart={organizeMode ? (event) => onFavoriteFileDragStart(path, event) : undefined}
+                      onDragOver={organizeMode ? (event) => event.preventDefault() : undefined}
+                      onDrop={organizeMode ? onFavoriteItemDrop(path) : undefined}
+                    >
+                      <WebuiButton variant="selectable-row" size="compact" className="webui-file-favorite-open" title={path} data-testid={`file-favorite-open-${path}`} onClick={() => openFavoriteFile(path)}>{basenamePath(path)}</WebuiButton>
+                      {organizeMode ? <WebuiIconButton tone="bare" size="micro" label={`移除常用：${basenamePath(path)}`} data-testid={`file-favorite-remove-${path}`} onClick={() => toggleFavoriteFile({ path, name: basenamePath(path), type: "file" })}><WebuiIconClose className="size-3" /></WebuiIconButton> : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="webui-file-favorites-empty" data-testid="file-favorites-drop-hint">拖到这里分组</p>
+              )}
+            </section>
+          ) : null}
           {/* 加载中是一条播报；播报通道交给共享契约。契约本身带 role="status"，
               仍是这个滚动容器的直接子元素，`.webui-workspace-file-tree-scroll > [role="status"]` 继续命中。 */}
-          {fileTree.workspaceDir !== activeWorkspace || fileTree.loading ? <FeedbackLiveRegion>正在加载文件…</FeedbackLiveRegion> : fileTree.files.length ? visibleFiles.length ? <FileTree files={visibleFiles} expandedPaths={expandedDirectories} loadingPaths={fileTree.loadingDirectories} directoryErrors={fileTree.directoryErrors} onToggle={toggleWorkspaceDirectory} selectedPath={activeTab?.content.kind === "file-preview" ? selectedFilePath : activeTab?.content.kind === "review" ? selectedReviewPath : undefined} onOpen={openWorkspaceTreeFile} /> : <FeedbackEmpty className="webui-workspace-tree-empty" title={"没有匹配的文件。"} /> : <FeedbackEmpty className="webui-workspace-tree-empty" title={"此工作区没有可显示的文件。"} />}
+          {fileTree.workspaceDir !== activeWorkspace || fileTree.loading ? <FeedbackLiveRegion>正在加载文件…</FeedbackLiveRegion> : fileTree.files.length ? visibleFiles.length ? <FileTree files={visibleFiles} expandedPaths={expandedDirectories} loadingPaths={fileTree.loadingDirectories} directoryErrors={fileTree.directoryErrors} onToggle={toggleWorkspaceDirectory} selectedPath={activeTab?.content.kind === "file-preview" ? selectedFilePath : activeTab?.content.kind === "review" ? selectedReviewPath : undefined} onOpen={openWorkspaceTreeFile} organizeMode={organizeMode} selectedFilePaths={selectedFilePaths} onToggleFileSelection={toggleFileSelection} favoritePaths={favoritePaths} onToggleFavorite={toggleFavoriteFile} onFileDragStart={onTreeFileDragStart} /> : <FeedbackEmpty className="webui-workspace-tree-empty" title={"没有匹配的文件。"} /> : <FeedbackEmpty className="webui-workspace-tree-empty" title={"此工作区没有可显示的文件。"} />}
         </div>
       </WebuiDisclosure> : null}
     </div>

@@ -15,6 +15,7 @@ describe("settings registry", () => {
       ["shortcuts", "preferences", "快捷键"],
       ["custom-instructions", "preferences", "个性化"],
       ["browser", "preferences", "浏览器"],
+      ["notifications", "preferences", "通知"],
       ["usage", "management", "用量与模型"],
       ["connection", "management", "连接"],
       ["account", "management", "账户"],

@@ -3,7 +3,7 @@
 // WebuiQuestionnaireResponse renderer for historical questionnaire answers.
 
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
-import { IconChevronUp } from "@tabler/icons-react";
+import { IconChevronDown, IconChevronUp, IconX } from "@tabler/icons-react";
 import { ChatSkeleton } from "./TranscriptSkeletons.js";
 import { ActivityIndicator, MessageAfterQueryStreamingPlaceholder } from "./ActivityIndicator.js";
 import { TurnNavigator, type TurnNavigatorPreview } from "./TurnNavigator.js";
@@ -33,7 +33,9 @@ import {
   useWebuiTranscriptScroll,
 } from "../bindings/use-transcript-scroll.js";
 import { WebuiWorkspaceFileUrlProvider } from "./markdown.public.js";
-import { WebuiButton } from "../../../ui/button.js";
+import { WebuiButton, WebuiIconButton } from "../../../ui/button.js";
+import { searchWebuiTranscriptGroups } from "../projection/transcript-search.js";
+import { createWebuiTranscriptScrollMemory } from "../../../platform/scroll-memory.js";
 import { buildWebuiQuoteContext } from "../projection/chat-selection.js";
 
 import { FeedbackBusy, FeedbackEmpty, FeedbackLiveRegion } from "../../../ui/feedback.js";
@@ -188,7 +190,7 @@ function WebuiSessionTranscriptView({
   // from it is a state pretending to be a message.
   useWebuiToastError(error === undefined ? undefined : `Unable to load messages: ${error}`);
   const transcriptRef = useRef<HTMLElement | null>(null);
-  const { dom: browserDom } = useWebuiBrowserCapabilities();
+  const { dom: browserDom, storage: browserStorage } = useWebuiBrowserCapabilities();
   const stream = useWebuiSessionStream(sessionId);
   const streamPhase = stream.phase;
   // The plan file is a MESSAGE in the transcript, not a floating card: the
@@ -252,10 +254,15 @@ function WebuiSessionTranscriptView({
   } = view;
   const compactionSummary = compactionOutput?.replace(/\s*\r?\n\s*/gu, " · ").trim();
   // The scroll binding owns the viewport, the auto-follow policy and the pin.
+  const scrollMemory = useMemo(
+    () => createWebuiTranscriptScrollMemory(browserStorage),
+    [browserStorage],
+  );
   const { releaseAutoFollow } = useWebuiTranscriptScroll({
     transcriptRef,
     sessionId,
     turnLive,
+    memory: scrollMemory,
   });
   // The navigator's tick interactions: hover decides which turn the preview
   // card describes, activation jumps the viewport to that turn's message root.
@@ -268,6 +275,85 @@ function WebuiSessionTranscriptView({
         : null,
     [groups, hoveredTurnId],
   );
+  // In-conversation search (⌘/Ctrl+F): find a query across the rendered
+  // messages, step through matches, and bring the active message into sight.
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchIndex, setSearchIndex] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const searchMatches = useMemo(
+    () => searchWebuiTranscriptGroups(groups, searchQuery),
+    [groups, searchQuery],
+  );
+  const activeSearchIndex = searchMatches.length > 0
+    ? Math.min(Math.max(searchIndex, 0), searchMatches.length - 1)
+    : 0;
+  const activeSearchMatch = searchMatches[activeSearchIndex];
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setSearchQuery("");
+    setSearchIndex(0);
+  };
+  const stepSearch = (step: 1 | -1) => {
+    if (searchMatches.length === 0) return;
+    setSearchIndex((current) => {
+      const base = Math.min(Math.max(current, 0), searchMatches.length - 1);
+      return (base + step + searchMatches.length) % searchMatches.length;
+    });
+  };
+  useEffect(() => {
+    setSearchOpen(false);
+    setSearchQuery("");
+    setSearchIndex(0);
+  }, [sessionId]);
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "f") {
+        const active = typeof document !== "undefined" ? document.activeElement : null;
+        const section = transcriptRef.current;
+        const outsideTranscript = active && active !== document.body &&
+          section && !section.contains(active) &&
+          !(active as HTMLElement).closest?.('[data-webui-session-header="true"]');
+        if (outsideTranscript) return;
+        event.preventDefault();
+        setSearchOpen(true);
+        requestAnimationFrame(() => {
+          searchInputRef.current?.focus();
+          searchInputRef.current?.select();
+        });
+        return;
+      }
+      if (event.key === "Escape" && searchOpen) {
+        const active = typeof document !== "undefined" ? document.activeElement : null;
+        const section = transcriptRef.current;
+        if (active === searchInputRef.current || (active && section?.contains(active)) || active === document.body) {
+          event.preventDefault();
+          closeSearch();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [searchOpen]);
+  useEffect(() => {
+    const section = transcriptRef.current;
+    if (!section) return undefined;
+    const token = "webui-transcript-search-active";
+    const clear = () => {
+      section.querySelectorAll(`.${token}`).forEach((element) => element.classList.remove(token));
+    };
+    clear();
+    if (!searchOpen || !activeSearchMatch) return clear;
+    const escaped = activeSearchMatch.groupId.replace(/["\\]/g, "\\$&");
+    const anchor = section.querySelector<HTMLElement>(`[data-message-id="${escaped}"]`);
+    const target = anchor?.closest<HTMLElement>("[data-webui-message-root]") ?? anchor;
+    if (!target) return clear;
+    target.classList.add(token);
+    releaseAutoFollow();
+    scrollWebuiTargetIntoView(target, { block: "center" });
+    return clear;
+  }, [activeSearchMatch?.key, releaseAutoFollow, searchOpen]);
   // Selected-text quoting: a selection inside the transcript raises a small
   // floating toolbar with 「引用到对话」 and 「评论」. The selection text and its
   // viewport rectangle are read on selectionchange/pointerup; the toolbar sits
@@ -420,6 +506,82 @@ function WebuiSessionTranscriptView({
       className="message-container-viewport scrollbar-hide webui-session-transcript-scroll relative flex w-full flex-col"
       data-webui-session-transcript-scroll="true"
     >
+      {searchOpen ? (
+        <div
+          className="webui-transcript-search"
+          data-testid="transcript-search-bar"
+          role="search"
+          aria-label="在对话中搜索"
+        >
+          <div className="webui-transcript-search-row">
+            <input
+              ref={searchInputRef}
+              className="webui-transcript-search-input"
+              data-testid="transcript-search-input"
+              aria-label="在对话中搜索"
+              placeholder="在对话中搜索"
+              value={searchQuery}
+              onChange={(event) => {
+                setSearchQuery(event.target.value);
+                setSearchIndex(0);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  stepSearch(event.shiftKey ? -1 : 1);
+                } else if (event.key === "Escape") {
+                  event.preventDefault();
+                  closeSearch();
+                }
+              }}
+            />
+            <span className="webui-transcript-search-count" data-testid="transcript-search-count">
+              {searchQuery.trim()
+                ? searchMatches.length === 0
+                  ? "无匹配"
+                  : `${activeSearchIndex + 1} / ${searchMatches.length}`
+                : ""}
+            </span>
+            <WebuiIconButton
+              tone="bare"
+              size="micro"
+              label="上一个匹配"
+              data-testid="transcript-search-prev"
+              disabled={searchMatches.length === 0}
+              onClick={() => stepSearch(-1)}
+            >
+              <IconChevronUp aria-hidden="true" size={16} stroke={1.7} />
+            </WebuiIconButton>
+            <WebuiIconButton
+              tone="bare"
+              size="micro"
+              label="下一个匹配"
+              data-testid="transcript-search-next"
+              disabled={searchMatches.length === 0}
+              onClick={() => stepSearch(1)}
+            >
+              <IconChevronDown aria-hidden="true" size={16} stroke={1.7} />
+            </WebuiIconButton>
+            <WebuiIconButton
+              tone="bare"
+              size="micro"
+              label="关闭搜索"
+              data-testid="transcript-search-close"
+              onClick={closeSearch}
+            >
+              <IconX aria-hidden="true" size={16} stroke={1.7} />
+            </WebuiIconButton>
+          </div>
+          {activeSearchMatch ? (
+            <p className="webui-transcript-search-snippet" data-testid="transcript-search-snippet">
+              <span className="webui-transcript-search-snippet-role">
+                {activeSearchMatch.role === "user" ? "你" : activeSearchMatch.role === "assistant" ? "助手" : "消息"}
+              </span>
+              {activeSearchMatch.snippet}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       <WebuiStack
         gap="small"
         className="message-list w-full"

@@ -8,7 +8,7 @@
 // The text below is the declaration as it stood in the source module — no
 // behaviour change.
 
-import type { CanvasMutation, CanvasNodeLayout, CanvasOperation } from "../../../../shared/contracts/canvas.js";
+import type { CanvasImageAnnotation, CanvasMutation, CanvasNodeLayout, CanvasNormalizedRect, CanvasOperation } from "../../../../shared/contracts/canvas.js";
 import type { WebuiCanvasDocument } from "../../../../shared/contracts/canvas.js";
 import { randomId } from "../../../../shared/random-id.js";
 
@@ -26,6 +26,26 @@ export const WEBUI_CANVAS_COPY = {
   canvasBusy: "上一个画布改动还在保存，请稍候。",
   canvasAddRequired: "请先输入工作区相对路径。",
   canvasFailed: "画布改动没有保存。",
+  canvasTextAddLabel: "文字内容",
+  canvasTextAddPlaceholder: "输入文字节点内容",
+  canvasTextAddSubmit: "添加文字",
+  canvasTextDefault: "文字",
+  canvasTextEditLabel: "编辑文字",
+  canvasTextRemove: "删除文字节点",
+  canvasSelectTool: "选择",
+  canvasConnectTool: "连线",
+  canvasAnnotateTool: "标注",
+  canvasConnectHint: "连线：点击起点节点，再点击另一个节点完成连线；点击已有连线可删除。",
+  canvasConnectFrom: "已选择起点，点击另一个节点完成连线。",
+  canvasAnnotateHint: "标注：在 PNG/JPEG 图片节点上拖拽框选区域，松手后填写评论。",
+  canvasAnnotateUnsupported: "仅 PNG 或 JPEG 图片节点支持批注。",
+  canvasAnnotationFormTitle: "添加评论",
+  canvasAnnotationCommentPlaceholder: "添加评论",
+  canvasAnnotationSave: "保存批注",
+  canvasAnnotationCancel: "取消",
+  canvasAnnotationListTitle: "批注",
+  canvasAnnotationRemove: "删除",
+  canvasAnnotationUnsupportedHint: "图片批注保存在画布中；文本节点与连线保存在本机浏览器。",
 } as const;
 
 /** Wheel zoom keeps the clamp and step the panel shipped with. */
@@ -47,9 +67,14 @@ const CANVAS_ADD_GAP_X = 264;
 
 const CANVAS_ADD_GAP_Y = 204;
 
-const CANVAS_ADD_COLUMNS = 5;
+const CANVAS_ADD_COLUMNS = 2;
 
-const CANVAS_ADD_ORIGIN = 32;
+const CANVAS_ADD_ORIGIN_X = 32;
+
+// The add-file form, tool row and text form sit over the canvas' top-left
+// corner; starting below them keeps the first nodes from being covered by
+// those controls (and by the tool hint line under them) at 100% zoom.
+const CANVAS_ADD_ORIGIN_Y = 280;
 
 const CANVAS_ADD_WIDTH = 240;
 
@@ -292,8 +317,8 @@ export function nextCanvasNodeLayout(nodes: readonly CanvasNodeView[]): CanvasNo
   const column = index % CANVAS_ADD_COLUMNS;
   const row = Math.floor(index / CANVAS_ADD_COLUMNS);
   return normalizeCanvasLayout({
-    x: CANVAS_ADD_ORIGIN + column * CANVAS_ADD_GAP_X,
-    y: CANVAS_ADD_ORIGIN + row * CANVAS_ADD_GAP_Y,
+    x: CANVAS_ADD_ORIGIN_X + column * CANVAS_ADD_GAP_X,
+    y: CANVAS_ADD_ORIGIN_Y + row * CANVAS_ADD_GAP_Y,
     width: CANVAS_ADD_WIDTH,
     height: CANVAS_ADD_HEIGHT,
     zIndex: nextCanvasZIndex(nodes),
@@ -372,4 +397,174 @@ export function applyCanvasLayoutPreview(
   return nodes.map((node) =>
     node.id === preview.nodeId ? { ...node, layout: preview.layout } : node,
   );
+}
+
+// ---------------------------------------------------------------------------
+// Annotations (批注)
+//
+// The runtime's canvas wire (0.8.5) carries annotations on JPEG/PNG file
+// nodes: `add_annotation` / `update_annotation` / `remove_annotation`. The
+// payloads below mirror the runtime's `CanvasImageAnnotationV1` so the panel
+// only sends what the authority accepts.
+// ---------------------------------------------------------------------------
+
+export interface CanvasFileMeta {
+  readonly relativePath?: string;
+  readonly fileName?: string;
+  readonly mimeType?: string;
+  /** Whether the runtime accepts annotations on this node (JPEG/PNG). */
+  readonly annotatable: boolean;
+}
+
+export interface CanvasAnnotationView {
+  readonly id: string;
+  readonly number: number;
+  readonly comment: string;
+  readonly action: "comment" | "erase";
+  readonly normalizedRect: CanvasNormalizedRect;
+  readonly createdAtMs: number;
+}
+
+/** The runtime accepts annotations only on JPEG or PNG image file names. */
+export function webuiCanvasFileSupportsAnnotation(
+  fileName: string | undefined,
+  relativePath: string | undefined,
+  mimeType: string | undefined,
+): boolean {
+  const mime = (mimeType ?? "").toLowerCase();
+  if (mime === "image/png" || mime === "image/jpeg") return true;
+  if (mime && mime !== "image/png" && mime !== "image/jpeg" && mime.startsWith("image/")) {
+    // Other image types (GIF/WebP) are previewable but not annotatable.
+    if (!/\.(png|jpe?g)$/iu.test(fileName ?? relativePath ?? "")) return false;
+  }
+  return /\.(png|jpe?g)$/iu.test(fileName ?? relativePath ?? "");
+}
+
+/** File metadata for each node on the canvas, keyed by node id. */
+export function parseCanvasFileMeta(
+  canvasDocument: WebuiCanvasDocument | undefined,
+): Readonly<Record<string, CanvasFileMeta>> {
+  const nodes = Array.isArray(canvasDocument?.nodes) ? canvasDocument?.nodes : [];
+  const meta: Record<string, CanvasFileMeta> = {};
+  for (const raw of nodes ?? []) {
+    const record = readCanvasRecord(raw);
+    const id = typeof record?.id === "string" ? record.id : "";
+    if (!id) continue;
+    const file = readCanvasRecord(record?.file);
+    const relativePath = typeof file?.relativePath === "string" && file.relativePath
+      ? file.relativePath
+      : undefined;
+    const fileName = typeof file?.fileName === "string" && file.fileName ? file.fileName : undefined;
+    const mimeType = typeof file?.mimeType === "string" && file.mimeType ? file.mimeType : undefined;
+    meta[id] = {
+      ...(relativePath ? { relativePath } : {}),
+      ...(fileName ? { fileName } : {}),
+      ...(mimeType ? { mimeType } : {}),
+      annotatable: webuiCanvasFileSupportsAnnotation(fileName, relativePath, mimeType),
+    };
+  }
+  return meta;
+}
+
+/** Annotations per node, read from the canvas document the runtime returned. */
+export function parseCanvasAnnotations(
+  canvasDocument: WebuiCanvasDocument | undefined,
+): Readonly<Record<string, readonly CanvasAnnotationView[]>> {
+  const nodes = Array.isArray(canvasDocument?.nodes) ? canvasDocument?.nodes : [];
+  const parsed: Record<string, readonly CanvasAnnotationView[]> = {};
+  for (const raw of nodes ?? []) {
+    const record = readCanvasRecord(raw);
+    const id = typeof record?.id === "string" ? record.id : "";
+    if (!id || !Array.isArray(record?.annotations)) continue;
+    const annotations: CanvasAnnotationView[] = [];
+    for (const entry of record.annotations) {
+      const annotation = readCanvasRecord(entry);
+      if (!annotation) continue;
+      const annotationId = typeof annotation.id === "string" ? annotation.id : "";
+      const number = typeof annotation.number === "number" ? annotation.number : 0;
+      const comment = typeof annotation.comment === "string" ? annotation.comment : "";
+      const action = annotation.action === "erase" ? "erase" : "comment";
+      const createdAtMs = typeof annotation.createdAtMs === "number" ? annotation.createdAtMs : 0;
+      const rect = readCanvasRecord(annotation.normalizedRect);
+      if (!annotationId || number <= 0) continue;
+      if (
+        !rect ||
+        typeof rect.x !== "number" || !Number.isFinite(rect.x) ||
+        typeof rect.y !== "number" || !Number.isFinite(rect.y) ||
+        typeof rect.width !== "number" || !Number.isFinite(rect.width) ||
+        typeof rect.height !== "number" || !Number.isFinite(rect.height)
+      ) continue;
+      annotations.push({
+        id: annotationId,
+        number,
+        comment,
+        action,
+        normalizedRect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+        createdAtMs,
+      });
+    }
+    if (annotations.length > 0) parsed[id] = annotations;
+  }
+  return parsed;
+}
+
+/** The next free annotation number on a node (the runtime requires > 0, unique). */
+export function nextCanvasAnnotationNumber(
+  annotations: readonly CanvasAnnotationView[],
+): number {
+  return annotations.reduce((highest, annotation) => Math.max(highest, annotation.number), 0) + 1;
+}
+
+export function createCanvasAnnotationId(): string {
+  return randomCanvasId("canvas-annotation");
+}
+
+export function buildCanvasAddAnnotationMutation(
+  nodeId: string,
+  annotation: CanvasImageAnnotation,
+): CanvasMutation {
+  return {
+    kind: "add_annotation",
+    nodeId,
+    annotation: {
+      ...annotation,
+      comment: annotation.comment.trim(),
+      createdAtMs: Math.max(0, Math.trunc(annotation.createdAtMs)),
+    },
+  };
+}
+
+export function buildCanvasRemoveAnnotationMutation(
+  nodeId: string,
+  annotationId: string,
+): CanvasMutation {
+  return { kind: "remove_annotation", nodeId, annotationId };
+}
+
+/**
+ * The normalized rectangle between two points in canvas space, clamped into a
+ * node's 0..1 box. Returns `undefined` when the drag is too small (or the node
+ * has no positive size) so a stray click never becomes an annotation.
+ */
+export function canvasNormalizedRectFromPoints(
+  layout: CanvasNodeLayout,
+  start: { readonly x: number; readonly y: number },
+  end: { readonly x: number; readonly y: number },
+  minimum = 0.02,
+): CanvasNormalizedRect | undefined {
+  if (layout.width <= 0 || layout.height <= 0) return undefined;
+  const clamp01 = (value: number): number => Math.max(0, Math.min(1, value));
+  const left = clamp01((Math.min(start.x, end.x) - layout.x) / layout.width);
+  const right = clamp01((Math.max(start.x, end.x) - layout.x) / layout.width);
+  const top = clamp01((Math.min(start.y, end.y) - layout.y) / layout.height);
+  const bottom = clamp01((Math.max(start.y, end.y) - layout.y) / layout.height);
+  const width = right - left;
+  const height = bottom - top;
+  if (width < minimum || height < minimum) return undefined;
+  return {
+    x: Math.round(left * 10_000) / 10_000,
+    y: Math.round(top * 10_000) / 10_000,
+    width: Math.round(width * 10_000) / 10_000,
+    height: Math.round(height * 10_000) / 10_000,
+  };
 }

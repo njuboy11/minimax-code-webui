@@ -49,6 +49,7 @@ export const WEBUI_RAIL_MENU: Readonly<Record<WebuiRailMenuSubject, readonly Web
   session: [
     { kind: "item", key: "rename", label: "重命名" },
     { kind: "item", key: "archive", label: (state) => (state.archived ? "取消归档" : "归档") },
+    { kind: "item", key: "clear-conversation", label: "清空对话" },
     { kind: "divider", key: "fork-divider" },
     { kind: "item", key: "fork-current", label: "复制为新会话" },
     { kind: "item", key: "fork-worktree", label: "复制到新工作树" },
@@ -77,7 +78,7 @@ export const WEBUI_RAIL_MENU: Readonly<Record<WebuiRailMenuSubject, readonly Web
     },
     { kind: "item", key: "show-project-in-folder", label: "在文件夹中显示", unwired: true },
     { kind: "item", key: "archive-project-sessions", label: "归档对话" },
-    { kind: "item", key: "remove-project", label: "移除", danger: true, unwired: true },
+    { kind: "item", key: "remove-project", label: "移除项目", danger: true },
   ],
 };
 

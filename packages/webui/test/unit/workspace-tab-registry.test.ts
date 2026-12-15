@@ -111,6 +111,7 @@ describe("the registry answers for the whole closed set", () => {
       "miniapp-picker",
       "review",
       "terminal",
+      "workspace-canvas",
       "canvas",
       "files",
     ]);
@@ -118,6 +119,7 @@ describe("the registry answers for the whole closed set", () => {
       "应用",
       "变更",
       "终端",
+      "画布",
       "Design",
       "查看文件",
     ]);
@@ -125,6 +127,7 @@ describe("the registry answers for the whole closed set", () => {
       { type: "open-tab", kind: "miniapp-picker" },
       { type: "open-workspace-review" },
       { type: "open-tab", kind: "terminal" },
+      { type: "open-tab", kind: "workspace-canvas" },
       { type: "open-tab", kind: "canvas" },
       { type: "open-tab", kind: "files" },
     ]);

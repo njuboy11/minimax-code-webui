@@ -34,6 +34,7 @@ import {
 import { parseWebuiMessageFileReference } from "../projection/message-file-reference.js";
 import { useWebuiBrowserCapabilities } from "../../../bindings/browser-capabilities.js";
 import { copyWebuiMessageText, scheduleWebuiCopiedReset } from "../application/message-feedback.js";
+import { openWebuiHttpLink } from "../../../platform/link-open-preferences.js";
 
 // The same `highlight.js/lib/core` registration `components/workspace/WorkspacePanels.tsx`
 // performs for the file viewer — the full `highlight.js` bundle is never
@@ -322,7 +323,16 @@ function inline(tokens: readonly Token[] | undefined, onOpenFile?: (reference: N
       const previousToken = tokens?.[index - 1];
       const hasExistingIcon = previousToken?.type === "text" && (previousToken as Token & { readonly text: string }).text.trim() === fileIcon;
       return fileReference || isSafeWebuiMarkdownHref(token.href) ? (
-        fileReference ? fileReferenceAnchor(key, token.href, fileReference, onOpenFile!, !hasExistingIcon) : <a key={key} href={token.href} rel="noreferrer">
+        fileReference ? fileReferenceAnchor(key, token.href, fileReference, onOpenFile!, !hasExistingIcon) : <a
+          key={key}
+          href={token.href}
+          rel="noreferrer"
+          onClick={(event) => {
+            if (!/^https?:\/\//iu.test(token.href)) return;
+            event.preventDefault();
+            void openWebuiHttpLink(token.href);
+          }}
+        >
           {/* The label was tokenized by marked already. Re-lexing it here would
               re-emit an autolink inside this anchor — `<a>` inside `<a>`. */}
           {inline(token.tokens, onOpenFile, workspaceDir, false)}

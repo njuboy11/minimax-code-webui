@@ -998,6 +998,10 @@ describe("W0 · at-rules and animations W5/W6 must not remove", () => {
     expect(names.sort()).toEqual([
       "message-appear",
       "signin-day-claimed",
+      // The browser panel's cursor trail: the trail dot fades, and a click
+      // leaves one ripple where the pointer landed.
+      "webui-browser-cursor-fade",
+      "webui-browser-cursor-ripple",
       "webui-dropdown-in",
       // The shared surface's slide, and the slide for a popup that opened on
       // the other side: one slide cannot be right for a panel that comes down

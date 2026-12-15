@@ -1,6 +1,11 @@
 /* settings — settings pages, dialogs and account surfaces. */
 @layer components {
 
+  .webui-notification-blocked { margin: 0; color: var(--color-warning, var(--text_default_primary)); font-size: var(--size_12); line-height: var(--line_height_20); }
+  .webui-notification-status { margin: 0; color: var(--text_default_secondary); font-size: var(--size_12); line-height: var(--line_height_20); }
+  .webui-notification-hint { margin: var(--spacing_16) 0 0; color: var(--text_default_tertiary); font-size: var(--size_12); line-height: var(--line_height_20); }
+  .webui-notification-control { display: inline-flex; align-items: center; gap: var(--spacing_8); }
+
   /* One scrim for every role="dialog" surface: this host is page-like in its
    * geometry, but it sits over the live shell like the shared dialog shell, so
    * it dims the app with the same token rather than the lighter utility wash. */

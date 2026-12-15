@@ -106,6 +106,14 @@
       "disposition": "managed",
       "note": "the session feedback form uses WebuiDialog with shared scrim, overlay registration and Escape dismissal"
     },
+    "features/sessions/ui/SessionRail.tsx": {
+      "disposition": "managed",
+      "note": "the 清空对话 and 移除项目 confirmations use WebuiDialog with shared scrim, overlay registration and Escape dismissal"
+    },
+    "features/sessions/ui/ProjectList.tsx": {
+      "disposition": "managed",
+      "note": "the 新建分区/重命名分区 dialog uses WebuiDialog with shared scrim, overlay registration and Escape dismissal"
+    },
     "features/settings/ui/MemoryManagerDialog.tsx": {
       "disposition": "managed",
       "note": "the parent and nested confirmation use the shared WebuiDialog shell; the menu names the parent directly, so dialog, menu and confirmation stay one nested path"

@@ -37,6 +37,8 @@ import {
   useCallback,
   useEffect,
   useRef,
+  useState,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
@@ -50,9 +52,15 @@ import { readWebuiCapability, type WebuiCapabilityView } from "../../../../share
 import type { BrowserPort } from "../contracts/browser-port.js";
 import {
   WEBUI_BROWSER_CAPABILITY_NAME,
+  isSameWebuiBrowserTargetSlot,
   type WebuiBrowserInputIntent,
   type WebuiBrowserPanelState,
 } from "../contracts/browser-panel.js";
+import {
+  webuiBrowserPreviewScale,
+  type WebuiBrowserDeviceViewport,
+  type WebuiBrowserPreviewZoom,
+} from "../projection/device-preview.js";
 import {
   prepareWebuiBrowserInputCommand,
   webuiBrowserModifierFlags,
@@ -108,6 +116,16 @@ export interface BrowserPanelProps {
   readonly onSendInput?: (command: WebuiBrowserInputCommand) => Promise<void>;
   /** Receives every refusal, so a gesture that went nowhere is visible. */
   readonly onRejected?: (error: WebuiBrowserError) => void;
+  /** A device preview viewport: the frame is drawn at this logical size and scaled to fit. */
+  readonly deviceViewport?: WebuiBrowserDeviceViewport;
+  readonly previewZoom?: WebuiBrowserPreviewZoom;
+}
+
+interface WebuiBrowserCursorPoint {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  readonly kind: "move" | "press" | "click";
 }
 
 export function BrowserPanel({
@@ -118,6 +136,8 @@ export function BrowserPanel({
   frameRef: hostFrameRef,
   onSendInput,
   onRejected,
+  deviceViewport,
+  previewZoom = "fit",
 }: BrowserPanelProps): ReactElement {
   const surface = state?.surface ?? "isolated-chromium";
   const frame = state ? selectWebuiBrowserFrame(state) : undefined;
@@ -142,6 +162,23 @@ export function BrowserPanel({
   const inputEnabled = Boolean(viewed) && authorized && Boolean(port?.sendBrowserInput);
   const inputQueueRef = useRef(new Map<string, WebuiBrowserInputCommand[]>());
   const inputDrainingRef = useRef(new Set<string>());
+  const [stageBox, setStageBox] = useState({ width: 0, height: 0 });
+  const [cursorTrail, setCursorTrail] = useState<readonly WebuiBrowserCursorPoint[]>([]);
+  const cursorIdRef = useRef(0);
+  const cursorTimersRef = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const pushCursorPoint = useCallback((x: number, y: number, kind: WebuiBrowserCursorPoint["kind"]) => {
+    const id = ++cursorIdRef.current;
+    setCursorTrail((current) => [...current.slice(-15), { id, x, y, kind }]);
+    const timer = setTimeout(() => {
+      cursorTimersRef.current.delete(timer);
+      setCursorTrail((current) => current.filter((point) => point.id !== id));
+    }, 1100);
+    cursorTimersRef.current.add(timer);
+  }, []);
+  useEffect(() => () => {
+    for (const timer of cursorTimersRef.current) clearTimeout(timer);
+    cursorTimersRef.current.clear();
+  }, []);
 
   const drainInputQueue = useCallback(async (targetKey: string) => {
     if (inputDrainingRef.current.has(targetKey)) return;
@@ -181,6 +218,16 @@ export function BrowserPanel({
         return;
       }
       const command = result.command;
+      // The visible cursor trail follows the same coordinates the browser is
+      // given: points are kept in the page's own space and drawn through the
+      // frame's scale, so a trail dot lands where the click landed.
+      if (intent.kind === "pointer" && (intent.action === "move" || intent.action === "press" || intent.action === "release")) {
+        pushCursorPoint(
+          intent.x,
+          intent.y,
+          intent.action === "move" ? "move" : intent.action === "press" ? "press" : "click",
+        );
+      }
       const targetKey = [
         command.target.surface,
         command.target.browserId,
@@ -227,7 +274,7 @@ export function BrowserPanel({
       }
       void drainInputQueue(targetKey);
     },
-    [drainInputQueue, onRejected, state],
+    [drainInputQueue, onRejected, pushCursorPoint, state],
   );
 
   // The picture's own size, which is the browser's viewport: a click is mapped
@@ -266,6 +313,27 @@ export function BrowserPanel({
       observer.disconnect();
     };
   }, [onSurfaceSize]);
+
+  // The stage's own box, which the device preview scales the picture into and
+  // the cursor overlay maps page coordinates through. Kept apart from the
+  // reported surface size above: that one is debounced for the browser window,
+  // this one follows every resize so the frame does not lag the stage.
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const rect = stage.getBoundingClientRect();
+      setStageBox((current) =>
+        Math.abs(current.width - rect.width) < 0.5 && Math.abs(current.height - rect.height) < 0.5
+          ? current
+          : { width: rect.width, height: rect.height },
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLImageElement>) => {
@@ -383,6 +451,82 @@ export function BrowserPanel({
     [inputEnabled, submit],
   );
 
+  // The device preview draws the picture at the device's own size and scales
+  // it into the stage; the responsive preset leaves the picture covering the
+  // stage exactly as before.
+  const deviceScale = deviceViewport
+    ? webuiBrowserPreviewScale(deviceViewport, stageBox, previewZoom)
+    : 1;
+  const deviceBoxStyle: CSSProperties | undefined = deviceViewport
+    ? {
+        width: `${deviceViewport.width * deviceScale}px`,
+        height: `${deviceViewport.height * deviceScale}px`,
+      }
+    : undefined;
+  // The runtime marks the page the Agent works on. When that is the page in
+  // front, the panel says so — the browser is shared with the Agent, and the
+  // mark is the one thing on screen that says which page it is.
+  const agentActive = Boolean(
+    state?.viewedPage &&
+      state.runSelection &&
+      isSameWebuiBrowserTargetSlot(state.viewedPage, state.runSelection),
+  );
+
+  const frameImage = frameSrc ? (
+    <img
+      ref={frameRef}
+      className="webui-browser-frame"
+      data-testid="browser-panel-frame"
+      data-format={frame?.format}
+      data-frame-sequence={frame?.sequence}
+      data-target-generation={frame?.target.generation}
+      src={frameSrc}
+      alt={viewed ? `${viewed.title || viewed.url} 的浏览器画面` : PANEL_COPY.frameLabel}
+      draggable={false}
+      role="application"
+      aria-label={PANEL_COPY.inputLabel}
+      tabIndex={inputEnabled ? 0 : -1}
+      onPointerDown={onPointerDown}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      onPointerMove={onPointerMove}
+      onKeyDown={onKeyDown}
+    />
+  ) : null;
+
+  // The visible cursor trail. Points are kept in the page's own coordinate
+  // space; the device preview places them by percentage of the device viewport,
+  // the responsive preset by the cover scale the picture is drawn at.
+  const cursorDots = cursorTrail.map((point) => {
+    let style: CSSProperties;
+    if (deviceViewport) {
+      style = {
+        left: `${(point.x / deviceViewport.width) * 100}%`,
+        top: `${(point.y / deviceViewport.height) * 100}%`,
+      };
+    } else {
+      const image = frameRef.current;
+      const sourceWidth = image?.naturalWidth || stageBox.width || 1;
+      const sourceHeight = image?.naturalHeight || stageBox.height || 1;
+      const coverScale = Math.max(stageBox.width / sourceWidth, stageBox.height / sourceHeight);
+      style = { left: `${point.x * coverScale}px`, top: `${point.y * coverScale}px` };
+    }
+    return (
+      <span
+        key={point.id}
+        className="webui-browser-cursor-point"
+        data-cursor-kind={point.kind}
+        style={style}
+        aria-hidden="true"
+      />
+    );
+  });
+  const cursorLayer = (
+    <div className="webui-browser-cursor-layer" data-testid="browser-cursor-overlay" aria-hidden="true">
+      {cursorDots}
+    </div>
+  );
+
   return (
     <WebuiStack as="section" gap="none" className="webui-browser-panel" data-testid="browser-panel" role="region" aria-label={PANEL_COPY.title}>
       {/* 面板的这几种状态都要被听到：播报通道（role、aria-live、aria-atomic）
@@ -428,30 +572,39 @@ export function BrowserPanel({
         </FeedbackLiveRegion>
       ) : null}
 
-      <div className="webui-browser-stage" ref={stageRef}>
+      <div
+        className={`webui-browser-stage${deviceViewport ? " is-device-preview" : ""}`}
+        data-device-preview={deviceViewport ? "true" : undefined}
+        ref={stageRef}
+      >
         {frameSrc ? (
-          <img
-            ref={frameRef}
-            className="webui-browser-frame"
-            data-testid="browser-panel-frame"
-            data-format={frame?.format}
-            data-frame-sequence={frame?.sequence}
-            data-target-generation={frame?.target.generation}
-            src={frameSrc}
-            alt={viewed ? `${viewed.title || viewed.url} 的浏览器画面` : PANEL_COPY.frameLabel}
-            draggable={false}
-            role="application"
-            aria-label={PANEL_COPY.inputLabel}
-            tabIndex={inputEnabled ? 0 : -1}
-            onPointerDown={onPointerDown}
-            onPointerUp={onPointerUp}
-            onPointerCancel={onPointerUp}
-            onPointerMove={onPointerMove}
-            onKeyDown={onKeyDown}
-          />
+          deviceViewport ? (
+            <div
+              className="webui-browser-frame-box"
+              data-testid="browser-device-frame-box"
+              style={deviceBoxStyle}
+            >
+              {frameImage}
+              {cursorLayer}
+            </div>
+          ) : (
+            <>
+              {frameImage}
+              {cursorLayer}
+            </>
+          )
         ) : (
           <div data-testid="browser-panel-frame-empty" aria-hidden="true" />
         )}
+        {agentActive ? (
+          <span
+            className="webui-browser-agent-activity"
+            data-testid="browser-agent-activity"
+            role="status"
+          >
+            Agent 正在操作此页面
+          </span>
+        ) : null}
       </div>
     </WebuiStack>
   );

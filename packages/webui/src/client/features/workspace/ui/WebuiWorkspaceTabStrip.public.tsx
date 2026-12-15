@@ -211,7 +211,7 @@ function workspaceTabGlyph(item: WorkspacePanelTab): ReactElement {
   if (item.content.kind === "terminal") {
     return <WebuiIconWorkspaceTerminal className="webui-workspace-tab-file-icon" />;
   }
-  if (item.content.kind === "canvas") {
+  if (item.content.kind === "canvas" || item.content.kind === "workspace-canvas") {
     return <WebuiIconWorkspaceCanvas className="webui-workspace-tab-file-icon" />;
   }
   if (item.content.kind === "files") {
@@ -732,6 +732,7 @@ function launcherTileGlyph(kind: WebuiWorkspaceLauncherTile["kind"]): ReactEleme
       return <WebuiIconSites className="size-6 shrink-0" />;
     case "terminal":
       return <WebuiIconWorkspaceTerminal className="size-6 shrink-0" />;
+    case "workspace-canvas":
     case "canvas":
       return <WebuiIconWorkspaceCanvas className="size-6 shrink-0" />;
     default:

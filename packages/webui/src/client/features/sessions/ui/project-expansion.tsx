@@ -2,7 +2,7 @@
 // The declaration body is verbatim; the `export` keyword, this header and the
 // import specifiers are the only differences.
 
-import { memo, type MouseEvent } from "react";
+import { memo, type DragEvent as ReactDragEvent, type MouseEvent } from "react";
 import {
   WebuiIconContextArchive,
   WebuiIconContextPin,
@@ -47,6 +47,10 @@ interface ProjectExpansionProps {
     session: WebuiClientSession,
     isChild?: boolean,
   ) => void;
+  readonly onSessionDragStart?: (
+    event: ReactDragEvent<HTMLElement>,
+    sessionId: string,
+  ) => void;
 }
 
 function ProjectExpansionView({
@@ -66,6 +70,7 @@ function ProjectExpansionView({
   onToggleSessionPin,
   onArchiveSession,
   onSessionContextMenu,
+  onSessionDragStart,
 }: ProjectExpansionProps) {
   return (
                 <WebuiDisclosure
@@ -92,6 +97,8 @@ function ProjectExpansionView({
                           <div
                             className="webui-project-session-row group/session"
                             data-webui-session-active={sessionActive ? "true" : "false"}
+                            draggable={Boolean(onSessionDragStart)}
+                            onDragStart={(event) => onSessionDragStart?.(event, session.sessionId)}
                           >
                             <span className="webui-session-leading-marker">
                             {children.length > 0 ? (
