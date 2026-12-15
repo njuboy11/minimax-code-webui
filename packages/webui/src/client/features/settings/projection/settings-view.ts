@@ -41,4 +41,4 @@ export const SETTINGS_GROUPS = [{ key: "preferences", label: "偏好" }, { key: 
  * the dialog's `active` branch: this hides a section of the column, it does not
  * retire the feature. Listing a group again means deleting its key here.
  */
-export const HIDDEN_SETTINGS_GROUPS: readonly SettingsTabGroupKey[] = ["coding"];
+export const HIDDEN_SETTINGS_GROUPS: readonly SettingsTabGroupKey[] = [];

@@ -394,4 +394,39 @@
     background-color: var(--bg_grouped_tertiary);
   }
 
+  /* The appearance rows (界面密度 / 对话宽度 / UI 字体 / 代码字体 / 发送快捷键).
+   * The row owns the title/description; these rows carry their controls in
+   * the body slot so a three-field font editor can use the card's width. */
+  .webui-appearance-controls {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--spacing_12);
+    padding: var(--spacing_8) var(--spacing_4) var(--spacing_8) 0;
+  }
+  .webui-appearance-field {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--spacing_8);
+  }
+  .webui-appearance-controls .webui-field {
+    gap: var(--spacing_4);
+  }
+  .webui-appearance-controls .webui-field-label {
+    color: var(--text_default_secondary);
+    font-size: var(--size_12);
+    font-weight: var(--weight_regular);
+    line-height: var(--line_height_16);
+  }
+  .webui-enter-behavior-controls {
+    display: flex;
+    padding: var(--spacing_8) var(--spacing_4) var(--spacing_8) 0;
+  }
+  @media (max-width: 720px) {
+    .webui-appearance-controls {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
 }

@@ -13,7 +13,8 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import { IconArchive, IconArrowLeft, IconBraces, IconBrowser, IconChartBar, IconCode, IconGitBranch, IconLayoutDashboard, IconLink, IconMessageCircle, IconSearch, IconTrash, IconUserCircle, IconX, IconBook, IconCircle, IconCircleDot } from "@tabler/icons-react";
-import { WebuiSearchField, WebuiTextInput } from "../../../ui/field.js";
+import { WebuiField, WebuiSearchField, WebuiSelectMenu, WebuiTextInput } from "../../../ui/field.js";
+import { WebuiSegmentedControl } from "../../../ui/segmented-control.js";
 import { WebuiInline } from "../../../ui/layout-primitives.js";
 import type { WebuiSessionListItem } from "../../../../shared/contracts/session.js";
 import type { WebuiVersionInfo } from "../../../../shared/contracts/version.js";
@@ -53,6 +54,28 @@ import {
   type WebuiAppMode,
 } from "../../../platform/app-mode.js";
 import { WEBUI_BROWSER_AUTO_OPEN_STORAGE_KEY } from "../../../platform/browser-auto-open.js";
+import {
+  parseWebuiFontWeight,
+  readWebuiAppearancePreferences,
+  writeWebuiAppearancePreferences,
+  WEBUI_CHAT_WIDTH_OPTIONS,
+  WEBUI_CODE_FONT_FAMILIES,
+  WEBUI_CODE_FONT_SIZE_OPTIONS,
+  WEBUI_DENSITY_OPTIONS,
+  WEBUI_FONT_WEIGHT_OPTIONS,
+  WEBUI_UI_FONT_FAMILIES,
+  WEBUI_UI_FONT_SIZE_OPTIONS,
+  type WebuiAppearancePreferences,
+  type WebuiChatWidth,
+  type WebuiDensity,
+  type WebuiFontWeightValue,
+} from "../../../platform/appearance-preferences.js";
+import {
+  parseWebuiEnterBehavior,
+  WEBUI_ENTER_BEHAVIOR_OPTIONS,
+  WEBUI_ENTER_BEHAVIOR_STORAGE_KEY,
+  type WebuiEnterBehavior,
+} from "../../../platform/enter-behavior.js";
 import { WebuiMotion, WebuiPage } from "../../../ui/page.js";
 
 import { FeedbackEmpty } from "../../../ui/feedback.js";
@@ -182,6 +205,13 @@ export function SettingsModal({ open, onClose, initialTab, dataDir, version, ses
     () => stored(WEBUI_BROWSER_AUTO_OPEN_STORAGE_KEY, "false", storage) === "true",
   );
   const [shortcuts, setShortcuts] = useState(() => parseShortcutBindings(storage.getItem(SHORTCUT_STORAGE_KEY)));
+  const [appearance, setAppearance] = useState<WebuiAppearancePreferences>(() => readWebuiAppearancePreferences(storage));
+  const [enterBehavior, setEnterBehavior] = useState<WebuiEnterBehavior>(
+    () => parseWebuiEnterBehavior(storage.getItem(WEBUI_ENTER_BEHAVIOR_STORAGE_KEY)),
+  );
+  const updateAppearance = (patch: Partial<WebuiAppearancePreferences>) => {
+    setAppearance((current) => ({ ...current, ...patch }));
+  };
   const actualTheme = resolveThemePreference(theme, systemDark);
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
@@ -201,8 +231,11 @@ export function SettingsModal({ open, onClose, initialTab, dataDir, version, ses
     storage.setItem(WEBUI_APP_MODE_STORAGE_KEY, appMode);
     storage.setItem(WEBUI_BROWSER_AUTO_OPEN_STORAGE_KEY, String(autoOpenBrowser));
     storage.setItem(SHORTCUT_STORAGE_KEY, serializeShortcutBindings(shortcuts));
+    writeWebuiAppearancePreferences(storage, appearance);
+    dom.applyAppearancePreferences(appearance);
+    storage.setItem(WEBUI_ENTER_BEHAVIOR_STORAGE_KEY, enterBehavior);
     dom.dispatchContextWindowUsageChange();
-  }, [actualTheme, appMode, autoOpenBrowser, contextWindow, dom, language, newTab, shortcuts, storage, theme, wrap]);
+  }, [actualTheme, appMode, appearance, autoOpenBrowser, contextWindow, dom, enterBehavior, language, newTab, shortcuts, storage, theme, wrap]);
   useEffect(() => {
     if (!open) return;
     void modelsWorkflows?.loadModels(sessionId);
@@ -293,7 +326,7 @@ export function SettingsModal({ open, onClose, initialTab, dataDir, version, ses
               {active === "account" ? <AccountUsageShareAction /> : null}
             </header>
             <WebuiZoneBoundary zone={active === "coding" ? "review" : "settings"}>
-              {active === "general" ? <GenericPage theme={theme} setTheme={setTheme} wrap={wrap} setWrap={setWrap} newTab={newTab} setNewTab={setNewTab} contextWindow={contextWindow} setContextWindow={setContextWindow} appMode={appMode} setAppMode={setAppMode} autoOpenBrowser={autoOpenBrowser} setAutoOpenBrowser={setAutoOpenBrowser} version={version?.version ?? ""} /> : null}
+              {active === "general" ? <GenericPage theme={theme} setTheme={setTheme} wrap={wrap} setWrap={setWrap} newTab={newTab} setNewTab={setNewTab} contextWindow={contextWindow} setContextWindow={setContextWindow} appMode={appMode} setAppMode={setAppMode} autoOpenBrowser={autoOpenBrowser} setAutoOpenBrowser={setAutoOpenBrowser} appearance={appearance} onAppearanceChange={updateAppearance} enterBehavior={enterBehavior} setEnterBehavior={setEnterBehavior} version={version?.version ?? ""} /> : null}
               {active === "custom-instructions" ? <PersonalizationSettings {...(onCreateMemorySession ? { onCreateInSession: onCreateMemorySession } : {})} /> : null}
               {active === "shortcuts" ? <ShortcutsSettings bindings={shortcuts} onChange={setShortcuts} onReset={() => setShortcuts(DEFAULT_SHORTCUT_BINDINGS)} /> : null}
               {active === "browser" ? <BrowserSettingsPage /> : null}
@@ -326,7 +359,7 @@ export function SettingsModal({ open, onClose, initialTab, dataDir, version, ses
   );
 }
 
-function GenericPage({ theme, setTheme, wrap, setWrap, newTab, setNewTab, contextWindow, setContextWindow, appMode, setAppMode, autoOpenBrowser, setAutoOpenBrowser, version }: { readonly theme: string; readonly setTheme: (value: string) => void; readonly wrap: boolean; readonly setWrap: (value: boolean) => void; readonly newTab: boolean; readonly setNewTab: (value: boolean) => void; readonly contextWindow: boolean; readonly setContextWindow: (value: boolean) => void; readonly appMode: WebuiAppMode; readonly setAppMode: (value: WebuiAppMode) => void; readonly autoOpenBrowser: boolean; readonly setAutoOpenBrowser: (value: boolean) => void; readonly version: string }): ReactElement {
+function GenericPage({ theme, setTheme, wrap, setWrap, newTab, setNewTab, contextWindow, setContextWindow, appMode, setAppMode, autoOpenBrowser, setAutoOpenBrowser, appearance, onAppearanceChange, enterBehavior, setEnterBehavior, version }: { readonly theme: string; readonly setTheme: (value: string) => void; readonly wrap: boolean; readonly setWrap: (value: boolean) => void; readonly newTab: boolean; readonly setNewTab: (value: boolean) => void; readonly contextWindow: boolean; readonly setContextWindow: (value: boolean) => void; readonly appMode: WebuiAppMode; readonly setAppMode: (value: WebuiAppMode) => void; readonly autoOpenBrowser: boolean; readonly setAutoOpenBrowser: (value: boolean) => void; readonly appearance: WebuiAppearancePreferences; readonly onAppearanceChange: (patch: Partial<WebuiAppearancePreferences>) => void; readonly enterBehavior: WebuiEnterBehavior; readonly setEnterBehavior: (value: WebuiEnterBehavior) => void; readonly version: string }): ReactElement {
   return (
     <SettingsPage testId="content-body">
       <SettingsSection title="模式" testId="app-mode-section" bare>
@@ -337,6 +370,62 @@ function GenericPage({ theme, setTheme, wrap, setWrap, newTab, setNewTab, contex
       </SettingsSection>
       <SettingsSection title="应用" testId="application-section">
         <Appearance theme={theme} setTheme={setTheme} />
+        <SettingsDivider />
+        <SettingsRow title="界面密度" description="统一调整控件高度、列表间距与页面留白" testId="density-row">
+          <WebuiSegmentedControl<WebuiDensity>
+            options={WEBUI_DENSITY_OPTIONS}
+            value={appearance.density}
+            onChange={(density) => onAppearanceChange({ density })}
+            ariaLabel="界面密度"
+            testId="density-control"
+            itemTestIdPrefix="density-option"
+          />
+        </SettingsRow>
+        <SettingsDivider />
+        <SettingsRow title="对话宽度" description="控制聊天内容与输入框的列宽" testId="chat-width-row">
+          <WebuiSegmentedControl<WebuiChatWidth>
+            options={WEBUI_CHAT_WIDTH_OPTIONS}
+            value={appearance.chatWidth}
+            onChange={(chatWidth) => onAppearanceChange({ chatWidth })}
+            ariaLabel="对话宽度"
+            testId="chat-width-control"
+            itemTestIdPrefix="chat-width-option"
+          />
+        </SettingsRow>
+        <SettingsDivider />
+        <SettingsRow
+          title="UI 字体"
+          description="调整桌面界面的基础字体和字号，不影响代码和内嵌内容"
+          testId="ui-font-row"
+          body={
+            <FontControls
+              kind="ui"
+              family={appearance.uiFontFamily}
+              weight={appearance.uiFontWeight}
+              size={appearance.uiFontSize}
+              onFamilyChange={(uiFontFamily) => onAppearanceChange({ uiFontFamily })}
+              onWeightChange={(uiFontWeight) => onAppearanceChange({ uiFontWeight })}
+              onSizeChange={(uiFontSize) => onAppearanceChange({ uiFontSize })}
+            />
+          }
+        />
+        <SettingsDivider />
+        <SettingsRow
+          title="代码字体"
+          description="调整代码片段、文件查看器、差异视图和终端的字体与字号"
+          testId="code-font-row"
+          body={
+            <FontControls
+              kind="code"
+              family={appearance.codeFontFamily}
+              weight={appearance.codeFontWeight}
+              size={appearance.codeFontSize}
+              onFamilyChange={(codeFontFamily) => onAppearanceChange({ codeFontFamily })}
+              onWeightChange={(codeFontWeight) => onAppearanceChange({ codeFontWeight })}
+              onSizeChange={(codeFontSize) => onAppearanceChange({ codeFontSize })}
+            />
+          }
+        />
       </SettingsSection>
       <SettingsSection title="文件" testId="file-section">
         <SettingsRow title="在新的标签页打开文件" description="关闭后，默认复用未固定的文件标签页；已固定的标签页会保留。" testId="file-open-in-new-tab-switch">
@@ -351,6 +440,19 @@ function GenericPage({ theme, setTheme, wrap, setWrap, newTab, setNewTab, contex
         <SettingsRow title="显示上下文窗口使用情况" testId="context-window-usage-switch">
           <Switch checked={contextWindow} onChange={setContextWindow} label="显示上下文窗口使用情况" />
         </SettingsRow>
+        <SettingsDivider />
+        <SettingsRow title="发送快捷键" description="选择按 Enter 时是发送消息还是换行" testId="enter-behavior-row" body={
+          <div className="webui-appearance-controls webui-enter-behavior-controls">
+            <WebuiSegmentedControl<WebuiEnterBehavior>
+              options={WEBUI_ENTER_BEHAVIOR_OPTIONS}
+              value={enterBehavior}
+              onChange={setEnterBehavior}
+              ariaLabel="发送快捷键"
+              testId="enter-behavior-control"
+              itemTestIdPrefix="enter-behavior-option"
+            />
+          </div>
+        } />
       </SettingsSection>
       <SettingsSection title="Agent 控制权限" testId="agent-control-permission-section">
         <SettingsRow title="自动打开浏览器面板" description="Agent 操作网页时，自动打开右侧浏览器面板" testId="browser-use-auto-open-row">
@@ -362,6 +464,98 @@ function GenericPage({ theme, setTheme, wrap, setWrap, newTab, setNewTab, contex
         </SettingsRow>
       </SettingsSection>
     </SettingsPage>
+  );
+}
+function FontControls({
+  kind,
+  family,
+  weight,
+  size,
+  onFamilyChange,
+  onWeightChange,
+  onSizeChange,
+}: {
+  readonly kind: "ui" | "code";
+  readonly family: string;
+  readonly weight: WebuiFontWeightValue;
+  readonly size: string;
+  readonly onFamilyChange: (value: string) => void;
+  readonly onWeightChange: (value: WebuiFontWeightValue) => void;
+  readonly onSizeChange: (value: string) => void;
+}): ReactElement {
+  const families = kind === "ui" ? WEBUI_UI_FONT_FAMILIES : WEBUI_CODE_FONT_FAMILIES;
+  const sizes = kind === "ui" ? WEBUI_UI_FONT_SIZE_OPTIONS : WEBUI_CODE_FONT_SIZE_OPTIONS;
+  const [customOpen, setCustomOpen] = useState(false);
+  const presetKnown = families.some((option) => option.value === family);
+  const showCustom = customOpen || !presetKnown;
+  const familyValue = showCustom ? "__custom__" : family;
+  const familyOptions = [
+    ...families.map((option) => ({ value: option.value, label: option.label })),
+    { value: "__custom__", label: "自定义…" },
+  ];
+  return (
+    <div className="webui-appearance-controls" data-testid={`${kind}-font-controls`}>
+      <div className="webui-appearance-field">
+        <WebuiField
+          label="字体"
+          control={(props, field) => (
+            <WebuiSelectMenu
+              {...props}
+              labelId={field.labelId}
+              options={familyOptions}
+              value={familyValue}
+              onChange={(value) => {
+                if (value === "__custom__") {
+                  setCustomOpen(true);
+                  return;
+                }
+                setCustomOpen(false);
+                onFamilyChange(value);
+              }}
+            />
+          )}
+        />
+        {showCustom ? (
+          <WebuiField
+            label="自定义字体"
+            description="填写本机已安装的字体名称；留空使用系统默认。"
+            control={(props) => (
+              <WebuiTextInput
+                {...props}
+                controlSize="compact"
+                value={family}
+                placeholder={kind === "ui" ? "例如：思源黑体" : "例如：JetBrains Mono"}
+                onChange={(event) => onFamilyChange(event.target.value)}
+              />
+            )}
+          />
+        ) : null}
+      </div>
+      <WebuiField
+        label={kind === "ui" ? "UI 字重" : "代码字重"}
+        control={(props, field) => (
+          <WebuiSelectMenu
+            {...props}
+            labelId={field.labelId}
+            options={WEBUI_FONT_WEIGHT_OPTIONS}
+            value={weight}
+            onChange={(value) => onWeightChange(parseWebuiFontWeight(value))}
+          />
+        )}
+      />
+      <WebuiField
+        label="字号"
+        control={(props, field) => (
+          <WebuiSelectMenu
+            {...props}
+            labelId={field.labelId}
+            options={sizes}
+            value={size}
+            onChange={onSizeChange}
+          />
+        )}
+      />
+    </div>
   );
 }
 function Appearance({ theme, setTheme }: { readonly theme: string; readonly setTheme: (value: string) => void }): ReactElement {

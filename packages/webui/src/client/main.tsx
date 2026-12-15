@@ -30,6 +30,7 @@ import {
 } from "./platform/storage.js";
 import { createWebuiApplication } from "./application/create-application.js";
 import { readWebuiAppMode } from "./platform/app-mode.js";
+import { readWebuiAppearancePreferences } from "./platform/appearance-preferences.js";
 import {
   diagnoseWebuiStartup,
   type WebuiStartupDiagnosis,
@@ -334,6 +335,9 @@ const browserCapabilities = {
   // that need it read it from the capabilities.
   ...(runtimeConfig.dataDir ? { dataDir: runtimeConfig.dataDir } : {}),
 };
+// Apply the remembered appearance before the first render so the document
+// does not flash the default density/fonts before a settings surface mounts.
+browserCapabilities.dom.applyAppearancePreferences(readWebuiAppearancePreferences(browserCapabilities.storage));
 // The route decides which composition this document is. A standalone Mini App is
 // the same client with a different shell, so it reads its plugin and session from
 // the query and selects nothing: the page shows one Mini App and no conversation.

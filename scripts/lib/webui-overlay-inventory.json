@@ -102,6 +102,10 @@
       "disposition": "managed",
       "note": "the agent list is one managed layer, opened by the scheduled-task agent field through the shared coordinator"
     },
+    "features/sessions/ui/SessionFeedbackDialog.tsx": {
+      "disposition": "managed",
+      "note": "the session feedback form uses WebuiDialog with shared scrim, overlay registration and Escape dismissal"
+    },
     "features/settings/ui/MemoryManagerDialog.tsx": {
       "disposition": "managed",
       "note": "the parent and nested confirmation use the shared WebuiDialog shell; the menu names the parent directly, so dialog, menu and confirmation stay one nested path"

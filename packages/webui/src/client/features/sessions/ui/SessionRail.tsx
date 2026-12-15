@@ -54,6 +54,7 @@ import {
 } from "../projection/rail-menu.js";
 import { type WebuiSessionActivityMap } from "../projection/session-activity.js";
 import { useRailContextMenu } from "../bindings/use-rail-context-menu.js";
+import { SessionFeedbackDialog } from "./SessionFeedbackDialog.js";
 
 /**
  * What the rail-menu wiring needs, gathered from the component's props and the
@@ -79,6 +80,7 @@ interface RailMenuHandlers {
     kind: "sessionId" | "workspaceDir",
   ) => void;
   readonly onExportSession?: (session: WebuiClientSession) => void;
+  readonly onFeedbackSession?: (session: WebuiClientSession) => void;
   readonly onDeleteSession?: (session: WebuiClientSession) => void;
   readonly onRenameProject?: (project: WebuiProjectGroup) => void;
   readonly onToggleProjectPin?: (project: WebuiProjectGroup) => void;
@@ -263,6 +265,12 @@ function WebuiProjectListView({
     }));
   }, []);
   const menuAttachment = useRailContextMenu();
+  const [feedbackSession, setFeedbackSession] = useState<WebuiClientSession | null>(null);
+  const openFeedbackSession = useCallback(
+    (session: WebuiClientSession) => setFeedbackSession(session),
+    [],
+  );
+  const closeFeedbackSession = useCallback(() => setFeedbackSession(null), []);
   const sessionsById = useMemo(
     () => new Map(page.sessions.map((session) => [session.sessionId, session])),
     [page.sessions],
@@ -331,7 +339,8 @@ function WebuiProjectListView({
     },
     feedback: {
       icon: () => <WebuiIconContextFeedback />,
-      enabled: () => false,
+      enabled: (h) => Boolean(h.onFeedbackSession),
+      select: (h) => () => h.onFeedbackSession?.(h.session as WebuiClientSession),
     },
     delete: {
       icon: () => <WebuiIconContextTrash />,
@@ -403,14 +412,14 @@ function WebuiProjectListView({
   const railMenuContext = useRef({
     menuAttachment, buildRailMenu, pinnedSessions, pinnedProjects,
     onToggleSessionPin, onRenameSession, onArchiveSession, onForkSession,
-    onCopySession, onExportSession, onDeleteSession, onRenameProject,
-    onToggleProjectPin, onArchiveProject,
+    onCopySession, onExportSession, onFeedbackSession: openFeedbackSession,
+    onDeleteSession, onRenameProject, onToggleProjectPin, onArchiveProject,
   });
   railMenuContext.current = {
     menuAttachment, buildRailMenu, pinnedSessions, pinnedProjects,
     onToggleSessionPin, onRenameSession, onArchiveSession, onForkSession,
-    onCopySession, onExportSession, onDeleteSession, onRenameProject,
-    onToggleProjectPin, onArchiveProject,
+    onCopySession, onExportSession, onFeedbackSession: openFeedbackSession,
+    onDeleteSession, onRenameProject, onToggleProjectPin, onArchiveProject,
   };
   const openSessionMenu = useCallback((
     event: MouseEvent<HTMLElement>,
@@ -431,6 +440,7 @@ function WebuiProjectListView({
         onForkSession: context.onForkSession,
         onCopySession: context.onCopySession,
         onExportSession: context.onExportSession,
+        onFeedbackSession: context.onFeedbackSession,
         onDeleteSession: context.onDeleteSession,
       }),
     );
@@ -593,6 +603,7 @@ function WebuiProjectListView({
       {contextMenu ? (
         <RailContextMenu menu={contextMenu} onClose={menuAttachment.close} />
       ) : null}
+      <SessionFeedbackDialog session={feedbackSession} onClose={closeFeedbackSession} />
     </section>
   );
 }

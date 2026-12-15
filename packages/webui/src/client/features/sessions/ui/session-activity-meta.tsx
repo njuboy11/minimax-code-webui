@@ -33,6 +33,9 @@ export function SessionActivityMeta({
   if (!activity && now === undefined) return null;
   const entry = activity?.[session.sessionId];
   const busy = entry?.busy;
+  const needsInput = entry?.needsInput ?? [];
+  const waitingForAnswer = needsInput.some((item) => item.kind === "questionnaire");
+  const needsInputLabel = waitingForAnswer ? "智能体需要你的回答" : "需要用户输入";
   return (
     <span className="webui-rail-session-meta">
       {busy ? (
@@ -44,6 +47,17 @@ export function SessionActivityMeta({
             message={busy.busyReason === "compaction" ? "正在压缩上下文" : "正在运行"}
           />
         </>
+      ) : null}
+      {needsInput.length > 0 ? (
+        <span
+          className="webui-rail-needs-input"
+          data-webui-needs-input="true"
+          data-webui-needs-input-kind={waitingForAnswer ? "questionnaire" : "permission"}
+          title={needsInputLabel}
+          aria-label={needsInputLabel}
+        >
+          需要输入
+        </span>
       ) : null}
       <span data-webui-session-age="true">
         {formatWebuiSessionAge(entry?.lastActivityAt ?? session.updatedAt, now ?? session.updatedAt)}

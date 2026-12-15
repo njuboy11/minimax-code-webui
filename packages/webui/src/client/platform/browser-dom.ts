@@ -6,6 +6,10 @@ import type {
   WebuiBrowserCanvas,
   WebuiBrowserImage,
 } from "../contracts/browser-drawing.js";
+import {
+  applyWebuiAppearancePreferences,
+  type WebuiAppearancePreferences,
+} from "./appearance-preferences.js";
 
 export type { WebuiBrowserCanvas, WebuiBrowserImage };
 
@@ -159,6 +163,8 @@ export interface WebuiBrowserDom {
   /** Makes a modal surface exclusive to keyboard and assistive technology. */
   readonly activateModalSurface: (surface: HTMLElement, mask: HTMLElement, allowedPortalLayerIds: () => ReadonlySet<string>) => () => void;
   readonly updateDocumentAppearance: (theme: "dark" | "light", language: string) => void;
+  /** Apply density, conversation width and UI/code typography to the document root. */
+  readonly applyAppearancePreferences: (preferences: WebuiAppearancePreferences) => void;
   /**
    * The theme the document is currently showing.
    *
@@ -364,6 +370,9 @@ export function createWebuiBrowserDom(
       documentObject.documentElement.classList.toggle("dark", theme === "dark");
       documentObject.documentElement.classList.toggle("light", theme !== "dark");
       documentObject.documentElement.lang = language.startsWith("zh") ? "zh-CN" : "en";
+    },
+    applyAppearancePreferences: (preferences) => {
+      applyWebuiAppearancePreferences(documentObject?.documentElement, preferences);
     },
     readDocumentTheme: () =>
       documentObject?.documentElement.classList.contains("dark") ? "dark" : "light",

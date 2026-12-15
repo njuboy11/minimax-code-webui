@@ -75,9 +75,21 @@ export function resolveWebuiComposerShortcutAction(args: {
   readonly isComposing: boolean;
   readonly submitBlocked: boolean;
   readonly bindings: ShortcutBindings;
+  /**
+   * B7: what a bare Enter means. "send" is the historical behaviour (the
+   * bindings decide); "newline" gives Enter to the textarea and moves submit
+   * to Ctrl/Cmd+Enter.
+   */
+  readonly enterBehavior?: "send" | "newline";
 }): WebuiComposerShortcutAction {
   // While an input method is composing, Enter belongs to the composition.
   if (args.isComposing) return "ignore";
+  if (args.enterBehavior === "newline") {
+    const { key, ctrlKey, metaKey, altKey } = args.event;
+    const ctrlOrMeta = ctrlKey || metaKey;
+    if (key === "Enter" && ctrlOrMeta && !altKey) return args.submitBlocked ? "ignore" : "submit";
+    if (key === "Enter" && !ctrlOrMeta && !altKey) return "newline";
+  }
   if (shortcutMatches(args.bindings["composer.submit"], args.event)) {
     return args.submitBlocked ? "ignore" : "submit";
   }

@@ -30,11 +30,10 @@ describe("settings registry", () => {
     for (const group of SETTINGS_GROUPS) expect(WEBUI_SETTINGS_TABS.some((tab) => tab.group === group.key)).toBe(true);
   });
 
-  it("hides the 编码 section without retiring its tabs", () => {
-    // Hidden, not removed: the sidebar skips the group, while the registry
-    // keeps both tabs and the dialog keeps both pages. Retiring the section
-    // would delete these entries instead.
-    expect(HIDDEN_SETTINGS_GROUPS).toEqual(["coding"]);
+  it("lists the 编码 section with its 代码审查 and 工作树 tabs", () => {
+    // Aligned with the official shell: the 编码 group is visible in the
+    // sidebar and both tabs keep their pages mounted behind the dialog.
+    expect(HIDDEN_SETTINGS_GROUPS).toEqual([]);
     expect(WEBUI_SETTINGS_TABS.filter((tab) => tab.group === "coding").map((tab) => tab.key)).toEqual(["coding", "worktree"]);
     expect(HIDDEN_SETTINGS_GROUPS.every((group) => SETTINGS_GROUPS.some((entry) => entry.key === group))).toBe(true);
   });

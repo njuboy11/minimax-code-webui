@@ -607,3 +607,224 @@
   }
 }
 
+
+/*
+ * Client appearance preferences. These live in the utilities layer so they can
+ * override the component rules they adjust (Tailwind emits utilities after
+ * components) without `!important`. The active state is driven by data
+ * attributes on the document element, written by
+ * `platform/appearance-preferences.ts`.
+ */
+@layer utilities {
+  /* ---- Conversation width: standard / full ---- */
+  html[data-webui-chat-width="full"] .webui-session-layout {
+    --webui-chat-content-width: max(0px, calc(var(--webui-conversation-column-width, 100%) - 48px));
+    --webui-composer-card-max-width: calc(var(--webui-chat-content-width) + 32px);
+  }
+  html[data-webui-chat-width="full"] .webui-session-layout .webui-conversation-width-handle {
+    display: none;
+  }
+
+  /* ---- Interface density: compact ---- */
+  html[data-webui-density="compact"] .webui-settings-page {
+    gap: var(--spacing_12);
+    padding-bottom: var(--spacing_20);
+  }
+  html[data-webui-density="compact"] .webui-settings-section {
+    gap: var(--spacing_8);
+  }
+  html[data-webui-density="compact"] .webui-settings-row {
+    min-height: 46px;
+    gap: var(--spacing_2);
+    padding: var(--spacing_6) var(--spacing_8) var(--spacing_6) var(--spacing_12);
+  }
+  html[data-webui-density="compact"] .webui-settings-content-header {
+    margin-bottom: var(--spacing_32);
+  }
+  html[data-webui-density="compact"] .webui-pinned-session-row {
+    min-height: 32px;
+  }
+  html[data-webui-density="compact"] .webui-pinned-session-card {
+    height: 32px;
+  }
+  html[data-webui-density="compact"] .webui-project-session-row {
+    min-height: 26px;
+  }
+  html[data-webui-density="compact"] .webui-project-session-card,
+  html[data-webui-density="compact"] .webui-project-child-session-card {
+    height: 26px;
+  }
+  html[data-webui-density="compact"] .webui-session-leading-marker,
+  html[data-webui-density="compact"] .webui-session-leading-line,
+  html[data-webui-density="compact"] .webui-session-disclosure {
+    height: 26px;
+  }
+  html[data-webui-density="compact"] .webui-mavis-button-regular {
+    height: 32px;
+  }
+  html[data-webui-density="compact"] .webui-mavis-button-compact,
+  html[data-webui-density="compact"] .webui-mavis-button-header {
+    height: 26px;
+  }
+  html[data-webui-density="compact"] .webui-mavis-button-rail {
+    height: 32px;
+  }
+  html[data-webui-density="compact"] .webui-control {
+    min-height: 38px;
+    padding: 7px 10px;
+  }
+  html[data-webui-density="compact"] .webui-control--compact {
+    min-height: 34px;
+    padding: 0 10px;
+  }
+  html[data-webui-density="compact"] .webui-control--dense {
+    min-height: 30px;
+    padding: 0 10px;
+  }
+  html[data-webui-density="compact"] .webui-select-menu-trigger {
+    min-height: 32px;
+  }
+  html[data-webui-density="compact"] .webui-composer-input {
+    min-height: 48px;
+    padding: var(--spacing_8) var(--spacing_12);
+  }
+  html[data-webui-density="compact"] .webui-project-session-list {
+    padding-bottom: var(--spacing_2);
+  }
+
+  /* ---- Interface density: airy ---- */
+  html[data-webui-density="airy"] .webui-settings-page {
+    gap: var(--spacing_20);
+    padding-bottom: var(--spacing_40);
+  }
+  html[data-webui-density="airy"] .webui-settings-section {
+    gap: var(--spacing_16);
+  }
+  html[data-webui-density="airy"] .webui-settings-row {
+    min-height: 64px;
+    padding: var(--spacing_12) var(--spacing_12) var(--spacing_12) var(--spacing_16);
+  }
+  html[data-webui-density="airy"] .webui-settings-content-header {
+    margin-bottom: 56px;
+  }
+  html[data-webui-density="airy"] .webui-pinned-session-row {
+    min-height: 40px;
+  }
+  html[data-webui-density="airy"] .webui-pinned-session-card {
+    height: 40px;
+  }
+  html[data-webui-density="airy"] .webui-project-session-row {
+    min-height: 34px;
+  }
+  html[data-webui-density="airy"] .webui-project-session-card,
+  html[data-webui-density="airy"] .webui-project-child-session-card {
+    height: 34px;
+  }
+  html[data-webui-density="airy"] .webui-session-leading-marker,
+  html[data-webui-density="airy"] .webui-session-leading-line,
+  html[data-webui-density="airy"] .webui-session-disclosure {
+    height: 34px;
+  }
+  html[data-webui-density="airy"] .webui-mavis-button-regular {
+    height: 40px;
+  }
+  html[data-webui-density="airy"] .webui-mavis-button-compact,
+  html[data-webui-density="airy"] .webui-mavis-button-header {
+    height: 34px;
+  }
+  html[data-webui-density="airy"] .webui-mavis-button-rail {
+    height: 40px;
+  }
+  html[data-webui-density="airy"] .webui-control {
+    min-height: 48px;
+    padding: 11px 14px;
+  }
+  html[data-webui-density="airy"] .webui-control--compact {
+    min-height: 44px;
+    padding: 0 14px;
+  }
+  html[data-webui-density="airy"] .webui-control--dense {
+    min-height: 40px;
+    padding: 0 12px;
+  }
+  html[data-webui-density="airy"] .webui-select-menu-trigger {
+    min-height: 40px;
+  }
+  html[data-webui-density="airy"] .webui-composer-input {
+    min-height: 64px;
+    padding: var(--spacing_16) var(--spacing_20);
+  }
+  html[data-webui-density="airy"] .webui-project-session-list {
+    padding-bottom: var(--spacing_8);
+  }
+
+  /* ---- UI typography ---- */
+  html[data-webui-ui-font-family="true"],
+  html[data-webui-ui-font-family="true"] body {
+    font-family: var(--webui-ui-font-family, "HarmonyOS Sans", "Segoe UI", "HarmonyOS Sans SC", "PingFang SC", sans-serif);
+  }
+  html[data-webui-ui-font-weight="true"],
+  html[data-webui-ui-font-weight="true"] body {
+    font-weight: var(--webui-ui-font-weight, 400);
+  }
+  html[data-webui-ui-font-size="true"] body {
+    font-size: var(--webui-ui-font-size, 14px);
+  }
+
+  /* ---- Code typography: snippets, file viewer, diffs, terminal ---- */
+  html[data-webui-code-font-family="true"] code,
+  html[data-webui-code-font-family="true"] kbd,
+  html[data-webui-code-font-family="true"] samp,
+  html[data-webui-code-font-family="true"] pre,
+  html[data-webui-code-font-family="true"] .font-mono,
+  html[data-webui-code-font-family="true"] .webui-file-code,
+  html[data-webui-code-font-family="true"] .webui-review-lines,
+  html[data-webui-code-font-family="true"] .webui-tool-detail-body,
+  html[data-webui-code-font-family="true"] .webui-control--document-appearance,
+  html[data-webui-code-font-family="true"] .webui-mcp-json-panel code,
+  html[data-webui-code-font-family="true"] .webui-mcp-json-editor,
+  html[data-webui-code-font-family="true"] .webui-mcp-advanced-fields textarea,
+  html[data-webui-code-font-family="true"] .webui-miniapp-approvals-arguments,
+  html[data-webui-code-font-family="true"] .webui-personalization-meta span:first-child,
+  html[data-webui-code-font-family="true"] .mavis-settings-shortcut-key,
+  html[data-webui-code-font-family="true"] .webui-workspace-filetype-badge,
+  html[data-webui-code-font-family="true"] .webui-turn-review-line--noNewline,
+  html[data-webui-code-font-family="true"] .webui-turn-review-hunk,
+  html[data-webui-code-font-family="true"] .webui-plugin-json {
+    font-family: var(--webui-code-font-family, "Hack", ui-monospace, SFMono-Regular, Menlo, monospace);
+  }
+  html[data-webui-code-font-weight="true"] code,
+  html[data-webui-code-font-weight="true"] kbd,
+  html[data-webui-code-font-weight="true"] samp,
+  html[data-webui-code-font-weight="true"] pre,
+  html[data-webui-code-font-weight="true"] .font-mono,
+  html[data-webui-code-font-weight="true"] .webui-file-code,
+  html[data-webui-code-font-weight="true"] .webui-review-lines,
+  html[data-webui-code-font-weight="true"] .webui-tool-detail-body,
+  html[data-webui-code-font-weight="true"] .webui-control--document-appearance,
+  html[data-webui-code-font-weight="true"] .webui-mcp-json-editor,
+  html[data-webui-code-font-weight="true"] .webui-miniapp-approvals-arguments,
+  html[data-webui-code-font-weight="true"] .webui-personalization-meta span:first-child,
+  html[data-webui-code-font-weight="true"] .webui-turn-review-line--noNewline,
+  html[data-webui-code-font-weight="true"] .webui-turn-review-hunk,
+  html[data-webui-code-font-weight="true"] .webui-plugin-json {
+    font-weight: var(--webui-code-font-weight, 400);
+  }
+  html[data-webui-code-font-size="true"] code,
+  html[data-webui-code-font-size="true"] kbd,
+  html[data-webui-code-font-size="true"] samp,
+  html[data-webui-code-font-size="true"] pre,
+  html[data-webui-code-font-size="true"] .font-mono,
+  html[data-webui-code-font-size="true"] .webui-file-code,
+  html[data-webui-code-font-size="true"] .webui-review-lines,
+  html[data-webui-code-font-size="true"] .webui-tool-detail-body,
+  html[data-webui-code-font-size="true"] .webui-control--document-appearance,
+  html[data-webui-code-font-size="true"] .webui-mcp-json-editor,
+  html[data-webui-code-font-size="true"] .webui-mcp-advanced-fields textarea,
+  html[data-webui-code-font-size="true"] .webui-miniapp-approvals-arguments,
+  html[data-webui-code-font-size="true"] .webui-turn-review-line--noNewline,
+  html[data-webui-code-font-size="true"] .webui-turn-review-hunk,
+  html[data-webui-code-font-size="true"] .webui-plugin-json {
+    font-size: var(--webui-code-font-size, 13px);
+  }
+}

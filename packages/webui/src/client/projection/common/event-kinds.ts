@@ -143,6 +143,38 @@ export function resolveWebuiEventKind(
   );
 }
 
+/**
+ * What an interaction event asks the surrounding state to do.
+ *
+ * The rail's activity projection needs to know the verb without naming a
+ * `permission.*` / `questionnaire.*` literal — the registry is the one module
+ * allowed to enumerate those. Deriving the intent here keeps the enumeration
+ * in a single place and gives consumers a business-neutral label to switch on.
+ */
+export type WebuiInteractionEventIntent =
+  | "permission-ask"
+  | "permission-resolved"
+  | "questionnaire-ask"
+  | "questionnaire-dismiss"
+  | "questionnaire-superseded";
+
+export function resolveWebuiInteractionIntent(type: string): WebuiInteractionEventIntent | undefined {
+  switch (resolveWebuiEventKind(type)?.kind) {
+    case "permission.ask":
+      return "permission-ask";
+    case "permission.resolved":
+      return "permission-resolved";
+    case "questionnaire.ask":
+      return "questionnaire-ask";
+    case "questionnaire.dismiss":
+      return "questionnaire-dismiss";
+    case "questionnaire.superseded":
+      return "questionnaire-superseded";
+    default:
+      return undefined;
+  }
+}
+
 /** Whether an event type belongs to the goal family. */
 export function isWebuiGoalEventKind(type: string): boolean {
   return resolveWebuiEventKind(type)?.family === "goal";

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import { findWebuiMentionRange, removeWebuiSlashToken, type WebuiMentionRange, type WebuiSlashRange } from "../projection/composer-interactions.js";
 import { resolveWebuiComposerShortcutAction } from "../projection/composer-state.js";
 import { parseShortcutBindings, shortcutBaseKey, SHORTCUT_STORAGE_KEY } from "../../../projection/common/shortcuts.js";
+import { parseWebuiEnterBehavior, WEBUI_ENTER_BEHAVIOR_STORAGE_KEY } from "../../../platform/enter-behavior.js";
 import { useWebuiBrowserCapabilities } from "../../../bindings/browser-capabilities.js";
 import { shouldRecallWebuiHistory, startWebuiHistoryBrowse, stepWebuiHistoryBrowse, type WebuiHistoryBrowse } from "../application/composer-history.js";
 
@@ -175,6 +176,7 @@ export function useComposerInput(draft: string, sessionId?: string): ComposerInp
     }
     if (options.commandCount === 0) {
       const bindings = parseShortcutBindings(storage.getItem(SHORTCUT_STORAGE_KEY));
+      const enterBehavior = parseWebuiEnterBehavior(storage.getItem(WEBUI_ENTER_BEHAVIOR_STORAGE_KEY));
       const action = resolveWebuiComposerShortcutAction({
         event: {
           key: event.key,
@@ -187,15 +189,18 @@ export function useComposerInput(draft: string, sessionId?: string): ComposerInp
         isComposing: event.nativeEvent.isComposing,
         submitBlocked: options.submitBlocked,
         bindings,
+        enterBehavior,
       });
       if (action === "submit") {
         event.preventDefault();
         event.currentTarget.form?.requestSubmit();
         return;
       }
-      if (action === "newline" && shortcutBaseKey(bindings["composer.newline"]) !== "Enter") {
-        event.preventDefault();
-        insertNewline(event, options);
+      if (action === "newline") {
+        if (enterBehavior === "newline" || shortcutBaseKey(bindings["composer.newline"]) !== "Enter") {
+          event.preventDefault();
+          insertNewline(event, options);
+        }
         return;
       }
     }

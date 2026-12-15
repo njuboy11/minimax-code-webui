@@ -33,10 +33,24 @@ import type { WebuiRuntimeEvent } from "../../../../shared/contracts/stream.js";
 import type { WebuiActiveTurn } from "../../../../shared/contracts/session.js";
 import type { WebuiClientSession } from "../contracts/session-view.js";
 import { matchesWebuiTurnIdentity } from "../../turn/contracts/stream-state.js";
+import { resolveWebuiInteractionIntent, type WebuiInteractionEventIntent } from "../../../projection/common/event-kinds.js";
 
 export interface WebuiSessionBusy {
   readonly turnId: string;
   readonly busyReason: WebuiActiveTurn["busyReason"];
+}
+
+/**
+ * A pending prompt that is waiting for the user.
+ *
+ * The rail only needs to say that a row wants attention; the request id keeps
+ * two overlapping asks apart and lets a resolution clear exactly the ask it
+ * belongs to, instead of clearing the whole badge when one of two prompts is
+ * answered.
+ */
+export interface WebuiSessionNeedsInput {
+  readonly kind: "permission" | "questionnaire";
+  readonly requestId: string;
 }
 
 export interface WebuiSessionActivity {
@@ -44,6 +58,11 @@ export interface WebuiSessionActivity {
   readonly lastActivityAt: number;
   /** Present only while a turn holds the session. */
   readonly busy?: WebuiSessionBusy;
+  /**
+   * Pending interaction asks for this session. Absent when nothing is waiting;
+   * the rail shows its "needs input" mark from this list.
+   */
+  readonly needsInput?: readonly WebuiSessionNeedsInput[];
 }
 
 export type WebuiSessionActivityMap = Readonly<Record<string, WebuiSessionActivity>>;
@@ -125,6 +144,7 @@ export function seedWebuiSessionActivity(
     next[session.sessionId] = {
       lastActivityAt: session.updatedAt,
       ...(current?.busy ? { busy: current.busy } : {}),
+      ...(current?.needsInput?.length ? { needsInput: current.needsInput } : {}),
     };
     changed = true;
   }
@@ -137,16 +157,109 @@ export function seedWebuiSessionActivity(
  * Returns the *same object* when the event changes nothing, so the host can
  * skip a re-render on the high-volume events that are not about a session.
  */
+function withActivityState(
+  current: WebuiSessionActivity | undefined,
+  lastActivityAt: number,
+  needsInput: readonly WebuiSessionNeedsInput[],
+  options: { readonly keepBusy?: boolean } = {},
+): WebuiSessionActivity {
+  const keepBusy = options.keepBusy !== false;
+  return {
+    lastActivityAt,
+    ...(keepBusy && current?.busy ? { busy: current.busy } : {}),
+    ...(needsInput.length > 0 ? { needsInput } : {}),
+  };
+}
+
+function sameNeedsInput(
+  left: readonly WebuiSessionNeedsInput[],
+  right: readonly WebuiSessionNeedsInput[],
+): boolean {
+  return left.length === right.length && left.every((item, index) => {
+    const other = right[index];
+    return other !== undefined && other.kind === item.kind && other.requestId === item.requestId;
+  });
+}
+
+function addNeedsInput(
+  current: readonly WebuiSessionNeedsInput[],
+  next: WebuiSessionNeedsInput,
+): readonly WebuiSessionNeedsInput[] {
+  if (current.some((item) => item.kind === next.kind && item.requestId === next.requestId)) return current;
+  return [...current, next];
+}
+
+function readInteractionRequestId(event: WebuiRuntimeEvent): string | undefined {
+  const payload = event.payload as Record<string, unknown>;
+  if (typeof payload.requestId === "string" && payload.requestId !== "") return payload.requestId;
+  const request = payload.request;
+  if (request && typeof request === "object" && !Array.isArray(request)) {
+    const id = (request as Record<string, unknown>).id;
+    if (typeof id === "string" && id !== "") return id;
+  }
+  return undefined;
+}
+
+function readKeepRequestId(event: WebuiRuntimeEvent): string | undefined {
+  const value = event.payload.keepRequestId;
+  return typeof value === "string" && value !== "" ? value : undefined;
+}
+
+function reduceInteractionActivity(
+  previous: WebuiSessionActivityMap,
+  sessionId: string,
+  current: WebuiSessionActivity | undefined,
+  intent: WebuiInteractionEventIntent,
+  event: WebuiRuntimeEvent,
+  lastActivityAt: number,
+): WebuiSessionActivityMap {
+  const prior = current?.needsInput ?? [];
+  const requestId = readInteractionRequestId(event);
+  let next: readonly WebuiSessionNeedsInput[] = prior;
+  if (intent === "permission-ask") {
+    if (!requestId) return previous;
+    next = addNeedsInput(prior, { kind: "permission", requestId });
+  } else if (intent === "permission-resolved") {
+    if (!requestId) return previous;
+    next = prior.filter((item) => !(item.kind === "permission" && item.requestId === requestId));
+  } else if (intent === "questionnaire-ask") {
+    if (!requestId) return previous;
+    next = addNeedsInput(prior, { kind: "questionnaire", requestId });
+  } else if (intent === "questionnaire-dismiss") {
+    if (!requestId) return previous;
+    next = prior.filter((item) => item.requestId !== requestId);
+  } else if (intent === "questionnaire-superseded") {
+    const keepRequestId = readKeepRequestId(event);
+    const withoutSuperseded = requestId
+      ? prior.filter((item) => item.requestId !== requestId)
+      : prior;
+    next = keepRequestId
+      ? addNeedsInput(withoutSuperseded, { kind: "questionnaire", requestId: keepRequestId })
+      : withoutSuperseded;
+  }
+  const changed = lastActivityAt !== (current?.lastActivityAt ?? 0) || !sameNeedsInput(prior, next);
+  if (!changed) return previous;
+  return {
+    ...previous,
+    [sessionId]: withActivityState(current, lastActivityAt, next),
+  };
+}
+
 export function reduceWebuiSessionActivity(
   previous: WebuiSessionActivityMap,
   event: WebuiRuntimeEvent,
 ): WebuiSessionActivityMap {
-  if (!ACTIVITY_EVENT_TYPES.has(event.type)) return previous;
+  const interactionIntent = resolveWebuiInteractionIntent(event.type);
+  if (!ACTIVITY_EVENT_TYPES.has(event.type) && !interactionIntent) return previous;
   const sessionId = readWebuiEventSessionId(event);
   if (!sessionId) return previous;
 
   const current = previous[sessionId];
   const lastActivityAt = Math.max(current?.lastActivityAt ?? 0, event.timestamp);
+
+  if (interactionIntent) {
+    return reduceInteractionActivity(previous, sessionId, current, interactionIntent, event, lastActivityAt);
+  }
 
   if (BUSY_START_EVENT_TYPES.has(event.type)) {
     const rawTurnId = event.payload.turnId;
@@ -154,7 +267,9 @@ export function reduceWebuiSessionActivity(
       turnId: typeof rawTurnId === "string" ? rawTurnId : "",
       busyReason: "turn",
     };
-    if (current?.busy?.turnId === busy.turnId && current.lastActivityAt === lastActivityAt) {
+    // A new turn clears prompts the previous turn left behind.
+    const clearedNeeds = current?.needsInput?.length ?? 0;
+    if (current?.busy?.turnId === busy.turnId && current.lastActivityAt === lastActivityAt && clearedNeeds === 0) {
       return previous;
     }
     return {
@@ -168,10 +283,14 @@ export function reduceWebuiSessionActivity(
 
   if (BUSY_END_EVENT_TYPES.has(event.type)) {
     const turnId = typeof event.payload.turnId === "string" ? event.payload.turnId : undefined;
+    const priorNeeds = current?.needsInput?.length ?? 0;
     if (!matchesWebuiTurnIdentity(current?.busy, turnId)) {
-      return current?.lastActivityAt === lastActivityAt
-        ? previous
-        : { ...previous, [sessionId]: { ...current!, lastActivityAt } };
+      if (!current) {
+        return { ...previous, [sessionId]: { lastActivityAt } };
+      }
+      if (current.lastActivityAt === lastActivityAt && priorNeeds === 0) return previous;
+      const { needsInput: _needsInput, ...rest } = current;
+      return { ...previous, [sessionId]: { ...rest, lastActivityAt } };
     }
     if (!current) {
       // An end for a session the rail has not seen start -- a turn that began
@@ -180,20 +299,17 @@ export function reduceWebuiSessionActivity(
       // for the probe to clear.
       return { ...previous, [sessionId]: { lastActivityAt } };
     }
-    if (!current.busy && current.lastActivityAt === lastActivityAt) {
+    if (!current.busy && current.lastActivityAt === lastActivityAt && priorNeeds === 0) {
       return previous;
     }
     return { ...previous, [sessionId]: { lastActivityAt } };
   }
 
-  // `session.status_updated` and friends: activity, no change of busy state.
+  // `session.status_updated` and friends: activity, no change of busy or needs-input state.
   if (current && current.lastActivityAt === lastActivityAt) return previous;
   return {
     ...previous,
-    [sessionId]: {
-      lastActivityAt,
-      ...(current?.busy ? { busy: current.busy } : {}),
-    },
+    [sessionId]: withActivityState(current, lastActivityAt, current?.needsInput ?? []),
   };
 }
 
@@ -228,6 +344,7 @@ export function applyWebuiActiveTurn(
     [sessionId]: {
       lastActivityAt: current?.lastActivityAt ?? 0,
       busy,
+      ...(current?.needsInput?.length ? { needsInput: current.needsInput } : {}),
     },
   };
 }

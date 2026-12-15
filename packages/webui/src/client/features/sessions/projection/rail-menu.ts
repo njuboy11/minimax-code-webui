@@ -64,7 +64,7 @@ export const WEBUI_RAIL_MENU: Readonly<Record<WebuiRailMenuSubject, readonly Web
       ],
     },
     { kind: "item", key: "export", label: "导出会话" },
-    { kind: "item", key: "feedback", label: "问题反馈", unwired: true },
+    { kind: "item", key: "feedback", label: "问题反馈" },
     { kind: "divider", key: "delete-divider" },
     { kind: "item", key: "delete", label: "删除", danger: true },
   ],

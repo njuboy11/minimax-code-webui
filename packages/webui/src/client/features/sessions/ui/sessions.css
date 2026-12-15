@@ -169,6 +169,22 @@
     line-height: var(--line_height_16);
     color: var(--text_default_tertiary);
   }
+  /* A pending permission ask or questionnaire is the one row state the rail
+   * must surface without the user opening the session: a compact pill at the
+   * row's right-hand end, beside the spinner and the age. */
+  .webui-rail-needs-input {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    height: 18px;
+    border-radius: var(--radius_full);
+    background: var(--bg_status_warning);
+    padding: 0 var(--spacing_6);
+    color: var(--text_default_primary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+    white-space: nowrap;
+  }
   /* The home rail is project-first. A project row uses the same quiet
    * navigation treatment as the fixed rows, but keeps the folder glyph and
    * label aligned as one navigation target. */
@@ -458,5 +474,20 @@
     flex: 0 0 16px;
     color: var(--icon_default_tertiary);
   }
+
+  /* The session-feedback dialog (问题反馈). The shared dialog shell owns the
+   * frame; the form, its diagnostics block and the status line are this
+   * surface's own arrangement. */
+  .webui-session-feedback { display: flex; flex-direction: column; gap: var(--spacing_16); }
+  .webui-session-feedback textarea.webui-control { min-height: 128px; }
+  .webui-session-feedback-diagnostics { display: flex; flex-direction: column; gap: var(--spacing_8); border: 1px solid var(--border_light); border-radius: var(--radius_12); background: var(--bg_grouped_tertiary); padding: var(--spacing_12); }
+  .webui-session-feedback-diagnostics-title { margin: 0; color: var(--text_default_secondary); font-size: var(--size_12); font-weight: var(--weight_medium); line-height: var(--line_height_16); }
+  .webui-session-feedback-facts { display: flex; flex-direction: column; gap: var(--spacing_4); margin: 0; }
+  .webui-session-feedback-facts > div { display: flex; gap: var(--spacing_8); }
+  .webui-session-feedback-facts dt { flex: 0 0 84px; color: var(--text_default_tertiary); font-size: var(--size_12); line-height: var(--line_height_16); }
+  .webui-session-feedback-facts dd { min-width: 0; flex: 1; margin: 0; overflow-wrap: anywhere; color: var(--text_default_primary); font-size: var(--size_12); line-height: var(--line_height_16); }
+  .webui-session-feedback-env { white-space: pre-wrap; }
+  .webui-session-feedback-note { margin: 0; color: var(--text_default_tertiary); font-size: var(--size_12); line-height: var(--line_height_20); }
+  .webui-session-feedback-status { margin: 0; color: var(--text_status_success); font-size: var(--size_12); line-height: var(--line_height_20); }
 
 }
