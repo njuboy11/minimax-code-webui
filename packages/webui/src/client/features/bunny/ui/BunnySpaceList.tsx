@@ -123,6 +123,7 @@ export interface BunnySpaceListViewProps {
   readonly selectedSpaceId?: string;
   readonly onSelectSpace: (spaceId: string) => void;
   readonly onOpenDetail: (spaceId: string, tab: BunnyDetailTab) => void;
+  readonly onOpenTask?: (row: WebuiBunnyTaskRow) => void;
   readonly onOpenArtifact?: (artifact: WebuiArtifact) => void;
 }
 
@@ -138,6 +139,7 @@ interface BunnySpaceRowViewProps {
   readonly onToggleGroup: (key: string) => void;
   readonly onTogglePin: (spaceId: string) => void;
   readonly onOpenDetail: (spaceId: string, tab: BunnyDetailTab) => void;
+  readonly onOpenTask?: (row: WebuiBunnyTaskRow) => void;
   readonly onOpenArtifact?: (artifact: WebuiArtifact) => void;
 }
 
@@ -148,6 +150,7 @@ function BunnySpaceGroup({
   collapsed,
   onToggle,
   onOpenDetail,
+  onOpenTask,
   onOpenArtifact,
 }: {
   readonly spaceId: string;
@@ -156,6 +159,7 @@ function BunnySpaceGroup({
   readonly collapsed: boolean;
   readonly onToggle: () => void;
   readonly onOpenDetail: (spaceId: string, tab: BunnyDetailTab) => void;
+  readonly onOpenTask?: (row: WebuiBunnyTaskRow) => void;
   readonly onOpenArtifact?: (artifact: WebuiArtifact) => void;
 }): ReactElement {
   return (
@@ -205,7 +209,12 @@ function BunnySpaceGroup({
         <ul className="webui-bunny-task-list">
           {group.tasks.map((task) => (
             <li key={task.sessionId}>
-              <BunnyTaskRowView row={task} now={now} variant="list" />
+              <BunnyTaskRowView
+                row={task}
+                now={now}
+                variant="list"
+                {...(onOpenTask ? { onOpenTask: () => onOpenTask(task) } : {})}
+              />
             </li>
           ))}
         </ul>
@@ -226,6 +235,7 @@ function BunnySpaceRowView({
   onToggleGroup,
   onTogglePin,
   onOpenDetail,
+  onOpenTask,
   onOpenArtifact,
 }: BunnySpaceRowViewProps): ReactElement {
   const time = webuiBunnyTimeLabel(row.updatedAt, now);
@@ -292,6 +302,7 @@ function BunnySpaceRowView({
                 collapsed={collapsedGroups.includes(webuiBunnyGroupKey(row.id, group.key))}
                 onToggle={() => onToggleGroup(webuiBunnyGroupKey(row.id, group.key))}
                 onOpenDetail={onOpenDetail}
+                {...(onOpenTask ? { onOpenTask } : {})}
                 {...(onOpenArtifact ? { onOpenArtifact } : {})}
               />
             ))
@@ -460,6 +471,7 @@ export function BunnySpaceListView(props: BunnySpaceListViewProps): ReactElement
               onToggleGroup={props.onToggleGroup}
               onTogglePin={props.onTogglePin}
               onOpenDetail={props.onOpenDetail}
+              {...(props.onOpenTask ? { onOpenTask: props.onOpenTask } : {})}
               {...(props.onOpenArtifact ? { onOpenArtifact: props.onOpenArtifact } : {})}
             />
           ))}

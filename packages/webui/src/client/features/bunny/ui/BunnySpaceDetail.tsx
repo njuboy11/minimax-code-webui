@@ -106,6 +106,7 @@ export interface BunnySpaceDetailViewProps {
   readonly onBack: () => void;
   readonly onQuote?: (row: WebuiBunnyTaskRow) => void;
   readonly onCopySessionId?: (row: WebuiBunnyTaskRow) => void;
+  readonly onOpenTask?: (row: WebuiBunnyTaskRow) => void;
   readonly onOpenArtifact?: (artifact: WebuiArtifact) => void;
 }
 
@@ -233,6 +234,7 @@ export function BunnySpaceDetailView(props: BunnySpaceDetailViewProps): ReactEle
                     row={row}
                     now={props.now}
                     variant="detail"
+                    {...(props.onOpenTask ? { onOpenTask: () => props.onOpenTask?.(row) } : {})}
                     {...(props.onQuote || props.onCopySessionId
                       ? {
                           menu: (

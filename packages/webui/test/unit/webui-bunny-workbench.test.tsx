@@ -33,9 +33,18 @@ import {
   WEBUI_BUNNY_GROUP_ASSET_LIMIT,
 } from "../../src/client/features/bunny/ui/BunnySpaceList.js";
 import {
+  BunnyTaskRowView,
   webuiBunnyTaskMetaLabel,
   webuiBunnyTaskQuote,
 } from "../../src/client/features/bunny/ui/BunnyTaskRow.js";
+import {
+  closeWebuiConversationTab,
+  createInitialWebuiConversationTabsState,
+  ensureWebuiWorkbenchTab,
+  openWebuiTaskTab,
+  webuiConversationTabsDisplay,
+} from "../../src/client/bindings/conversation-tabs.js";
+import { ConversationTabsView } from "../../src/client/shell/ConversationTabs.js";
 import type { WebuiBunnyAssignment } from "../../src/shared/contracts/bunny.js";
 import type { WebuiArtifact } from "../../src/shared/contracts/artifacts.js";
 
@@ -526,5 +535,105 @@ describe("one Space's page", () => {
     const markup = detail({ goal: undefined, progress: "" });
     expect(markup).not.toContain("目标");
     expect(markup).not.toContain("最新进展");
+  });
+});
+
+describe("task rows and the conversation tabs", () => {
+  it("makes a task row open the task conversation when handed the action", () => {
+    const markup = renderToStaticMarkup(
+      createElement(BunnyTaskRowView, {
+        row: busy.runningTasks[0]!,
+        now,
+        variant: "detail",
+        onOpenTask: () => undefined,
+      }),
+    );
+    expect(markup).toContain('role="link"');
+    expect(markup).toContain('tabindex="0"');
+    expect(markup).toContain('data-webui-bunny-task-openable="true"');
+    expect(markup).toContain('aria-label="打开任务对话：写发布说明"');
+    expect(markup).toContain("webui-bunny-task-open-chevron");
+  });
+
+  it("opens one tab per task, keeps the workbench tab, and dedupes repeats", () => {
+    const initial = createInitialWebuiConversationTabsState();
+    const workbench = ensureWebuiWorkbenchTab(initial, "root");
+    expect(workbench.tabs).toEqual([
+      { id: "bunny-workbench", sessionId: "root", kind: "bunny-workbench", title: "Bunny 工作台" },
+    ]);
+    const one = openWebuiTaskTab(workbench, {
+      sessionId: "task-a",
+      title: "任务 A",
+      workbenchSessionId: "root",
+    });
+    expect(one.tabs.map((tab) => [tab.kind, tab.title])).toEqual([
+      ["bunny-workbench", "Bunny 工作台"],
+      ["task", "任务 A"],
+    ]);
+    const repeat = openWebuiTaskTab(one, {
+      sessionId: "task-a",
+      title: "任务 A",
+      workbenchSessionId: "root",
+    });
+    expect(repeat).toBe(one);
+    expect(repeat.tabs).toHaveLength(2);
+    const renamed = openWebuiTaskTab(one, {
+      sessionId: "task-a",
+      title: "任务 A（改名）",
+      workbenchSessionId: "root",
+    });
+    expect(renamed.tabs.map((tab) => tab.title)).toEqual(["Bunny 工作台", "任务 A（改名）"]);
+    const two = openWebuiTaskTab(one, {
+      sessionId: "task-b",
+      title: "任务 B",
+      workbenchSessionId: "root",
+    });
+    expect(two.tabs).toHaveLength(3);
+    // The workbench tab cannot be closed; a task tab can.
+    expect(closeWebuiConversationTab(two, "bunny-workbench")).toBe(two);
+    expect(closeWebuiConversationTab(two, "task:task-a").tabs.map((tab) => tab.title)).toEqual([
+      "Bunny 工作台",
+      "任务 B",
+    ]);
+  });
+
+  it("shows the strip only on the workbench or an open task tab", () => {
+    const state = openWebuiTaskTab(createInitialWebuiConversationTabsState(), {
+      sessionId: "task-a",
+      title: "任务 A",
+      workbenchSessionId: "root",
+    });
+    expect(webuiConversationTabsDisplay(state, "root", true).map((tab) => tab.kind)).toEqual([
+      "bunny-workbench",
+      "task",
+    ]);
+    expect(webuiConversationTabsDisplay(state, "task-a", false).map((tab) => tab.kind)).toEqual([
+      "bunny-workbench",
+      "task",
+    ]);
+    expect(webuiConversationTabsDisplay(state, "other", false)).toEqual([]);
+    expect(webuiConversationTabsDisplay(state, undefined, true)).toEqual([]);
+  });
+
+  it("draws the tab strip with the active tab and closable task tabs", () => {
+    const state = openWebuiTaskTab(createInitialWebuiConversationTabsState(), {
+      sessionId: "task-a",
+      title: "一个很长很长的任务名字用于确认标签会截断显示",
+      workbenchSessionId: "root",
+    });
+    const markup = renderToStaticMarkup(
+      createElement(ConversationTabsView, {
+        tabs: state.tabs,
+        activeSessionId: "task-a",
+        onClose: () => undefined,
+      }),
+    );
+    expect(markup).toContain('data-testid="conversation-tabs"');
+    expect(markup).toContain("Bunny 工作台");
+    expect(markup).toContain("一个很长很长的任务名字用于确认标签会截断显示");
+    expect(markup).toContain('aria-selected="true"');
+    expect(markup.match(/data-testid="conversation-tab-close"/g)).toHaveLength(1);
+    expect(markup).toContain('href="#session=root"');
+    expect(markup).toContain('href="#session=task-a"');
   });
 });

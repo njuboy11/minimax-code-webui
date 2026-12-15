@@ -5,6 +5,8 @@ import { WebuiIconHomeBrand } from "./icons.js";
 import { WebuiWorkspacePanelControls } from "../features/workspace/ui/WorkspacePanelControls.js";
 import { WebuiInline, WebuiStack } from "../ui/layout-primitives.js";
 import { WebuiMotionSlot, WebuiSkeletonProjection } from "../ui/page.js";
+import { WebuiConversationTabsProvider } from "../bindings/conversation-tabs.js";
+import { ConversationTabs } from "./ConversationTabs.js";
 
 /** Conversation column layout; Shell supplies already-owned feature surfaces and named navigation actions. */
 export function ConversationSurface(props: {
@@ -45,9 +47,10 @@ export function ConversationSurface(props: {
   // card takes no space from the conversation at all.
   const progressDocked = props.progressOpen && !props.progressFloating;
   return (
-    <WebuiSkeletonProjection>
-      <>
-        <WebuiStack className="webui-conversation-column relative h-full min-w-0 flex-1">
+    <WebuiConversationTabsProvider>
+      <WebuiSkeletonProjection>
+        <>
+          <WebuiStack className="webui-conversation-column relative h-full min-w-0 flex-1">
           <div
             className="pointer-events-none absolute inset-x-0 top-6 z-[60] flex justify-center"
             data-webui-busy-banner-slot="true"
@@ -66,6 +69,10 @@ export function ConversationSurface(props: {
            * the buttons because the buttons are before it, and it gives way by
            * truncating.
            */}
+          <ConversationTabs
+            currentSessionId={props.sessionId}
+            isBunnyConversation={props.bunnyPanel !== undefined}
+          />
           <div
             className="webui-session-header"
             data-webui-session-header="true"
@@ -180,9 +187,10 @@ export function ConversationSurface(props: {
            */}
           {!props.home ? props.progressPanel : null}
         </WebuiStack>
-        {props.bunnyPanel}
-        {!props.home ? props.workspacePanel : null}
-      </>
-    </WebuiSkeletonProjection>
+          {props.bunnyPanel}
+          {!props.home ? props.workspacePanel : null}
+        </>
+      </WebuiSkeletonProjection>
+    </WebuiConversationTabsProvider>
   );
 }

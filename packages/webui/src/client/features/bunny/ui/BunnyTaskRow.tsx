@@ -6,8 +6,8 @@
 // (this package has no jsdom). The two placements differ only in where the
 // status mark sits: a group row carries it at the left of the title, the detail
 // row carries it in the line under the title, with what the task ended as.
-import type { ReactElement, ReactNode } from "react";
-import { IconCheck, IconCircle, IconCircleHalf2, IconLink } from "@tabler/icons-react";
+import type { KeyboardEvent, MouseEvent, ReactElement, ReactNode } from "react";
+import { IconCheck, IconChevronRight, IconCircle, IconCircleHalf2, IconLink } from "@tabler/icons-react";
 
 import {
   webuiBunnyTimeLabel,
@@ -69,6 +69,8 @@ export interface BunnyTaskRowViewProps {
   readonly variant: "list" | "detail";
   /** The row's own 「…」 menu, when the surface has one. */
   readonly menu?: ReactNode;
+  /** Primary action: open the task's conversation in a tab. */
+  readonly onOpenTask?: () => void;
 }
 
 /** One task row, in either placement. */
@@ -77,18 +79,42 @@ export function BunnyTaskRowView({
   now,
   variant,
   menu,
+  onOpenTask,
 }: BunnyTaskRowViewProps): ReactElement {
   const meta = webuiBunnyTaskMetaLabel(row, now);
   const title = row.title || row.sessionId;
+  const openable = onOpenTask !== undefined;
+  const handleClick = (event: MouseEvent<HTMLDivElement>): void => {
+    if (!onOpenTask) return;
+    const target = event.target as Element | null;
+    if (target?.closest("a,button,input,textarea,select,[role='menu']")) return;
+    onOpenTask();
+  };
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (!onOpenTask || event.target !== event.currentTarget) return;
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    onOpenTask();
+  };
+  const className =
+    variant === "detail"
+      ? "webui-bunny-task-row webui-bunny-task-row--detail"
+      : "webui-bunny-task-row";
   return (
     <div
-      className={
-        variant === "detail"
-          ? "webui-bunny-task-row webui-bunny-task-row--detail"
-          : "webui-bunny-task-row"
-      }
+      className={openable ? `${className} webui-bunny-task-row--openable` : className}
       data-testid="bunny-task-row"
       data-webui-bunny-task-group={row.group}
+      {...(openable
+        ? {
+            role: "link",
+            tabIndex: 0,
+            "aria-label": `打开任务对话：${title}`,
+            "data-webui-bunny-task-openable": "true",
+            onClick: handleClick,
+            onKeyDown: handleKeyDown,
+          }
+        : {})}
     >
       {variant === "list" ? <BunnyTaskStatusIcon group={row.group} /> : null}
       <div className="webui-bunny-task-body">
@@ -131,6 +157,14 @@ export function BunnyTaskRowView({
           </ul>
         ) : null}
       </div>
+      {openable ? (
+        <IconChevronRight
+          aria-hidden="true"
+          size={14}
+          stroke={1.7}
+          className="webui-bunny-task-open-chevron"
+        />
+      ) : null}
       {menu}
     </div>
   );

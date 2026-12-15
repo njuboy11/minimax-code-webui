@@ -16,6 +16,10 @@ import {
 import { WebuiIconButton } from "../../../ui/button.js";
 import { useWebuiToast, useWebuiToastError } from "../../../ui/toast.js";
 import { useWebuiBrowserCapabilities } from "../../../bindings/browser-capabilities.js";
+import {
+  navigateToWebuiSession,
+  useWebuiConversationTabsOptional,
+} from "../../../bindings/conversation-tabs.js";
 import { useWebuiPortSlice } from "../../../bindings/port-slices-context.js";
 import type { WebuiArtifact, WebuiArtifactPage } from "../../../../shared/contracts/artifacts.js";
 import { useWebuiBunnySnapshot } from "../bindings/use-bunny-snapshot.js";
@@ -122,6 +126,8 @@ export interface BunnyWorkbenchViewProps {
   readonly onToggleActivity?: () => void;
   readonly progressBySpaceId?: ReadonlyMap<string, string>;
   readonly onOpenDetail?: (spaceId: string, tab: BunnyDetailTab) => void;
+  /** Primary task action: open the task's conversation in a top tab. */
+  readonly onOpenTask?: (row: WebuiBunnyTaskRow) => void;
   readonly onOpenArtifact?: (artifact: WebuiArtifact) => void;
   /** The Space whose own page is showing, when one is. */
   readonly detail?: BunnySpaceDetailViewProps;
@@ -195,6 +201,7 @@ export function BunnyWorkbenchView(props: BunnyWorkbenchViewProps): ReactElement
             {...(props.selectedSpaceId === undefined ? {} : { selectedSpaceId: props.selectedSpaceId })}
             onSelectSpace={props.onSelectSpace}
             onOpenDetail={props.onOpenDetail ?? noopDetail}
+            {...(props.onOpenTask ? { onOpenTask: props.onOpenTask } : {})}
             {...(props.onOpenArtifact ? { onOpenArtifact: props.onOpenArtifact } : {})}
           />
         )
@@ -233,6 +240,7 @@ export function BunnyWorkbenchPanel({
   // its slice: the Bunny owner holds Spaces and tasks, not deliveries.
   const listArtifacts = useWebuiPortSlice("workspace")?.listArtifacts;
   const dom = useWebuiBrowserCapabilities().dom;
+  const conversationTabs = useWebuiConversationTabsOptional();
 
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
@@ -376,6 +384,20 @@ export function BunnyWorkbenchPanel({
     void owner.togglePinnedSpace(spaceId).then(announce);
   };
 
+  const openTask = (row: WebuiBunnyTaskRow): void => {
+    const title = row.title || row.sessionId;
+    const workbenchSessionId = snapshot.root?.mainSessionId;
+    if (conversationTabs) {
+      conversationTabs.openTaskTab({
+        sessionId: row.sessionId,
+        title,
+        ...(workbenchSessionId ? { workbenchSessionId } : {}),
+      });
+      return;
+    }
+    navigateToWebuiSession(row.sessionId);
+  };
+
   const quote = (row: WebuiBunnyTaskRow): void => {
     if (!onQuote) return;
     onQuote(webuiBunnyTaskQuote(row));
@@ -465,6 +487,7 @@ export function BunnyWorkbenchPanel({
           },
           ...(onQuote ? { onQuote: quote } : {}),
           onCopySessionId: copySessionId,
+          onOpenTask: openTask,
           ...(onOpenArtifact ? { onOpenArtifact } : {}),
         }
       : undefined;
@@ -497,6 +520,7 @@ export function BunnyWorkbenchPanel({
       onToggleActivity={() => setActivityExpanded((current) => !current)}
       progressBySpaceId={progressBySpaceId}
       onOpenDetail={openDetail}
+      onOpenTask={openTask}
       {...(onOpenArtifact ? { onOpenArtifact } : {})}
       {...(detail === undefined ? {} : { detail })}
     />
