@@ -8,11 +8,15 @@
 
 export type WebuiDensity = "compact" | "comfortable" | "airy";
 export type WebuiChatWidth = "standard" | "full";
+/** Where the conversation flow sits; `fullscreen` also hides the left rail. */
+export type WebuiChatPlacement = "center" | "left" | "right" | "fullscreen";
 export type WebuiFontWeightValue = "" | "400" | "500" | "600" | "700";
 
 export interface WebuiAppearancePreferences {
   readonly density: WebuiDensity;
   readonly chatWidth: WebuiChatWidth;
+  readonly chatPlacement: WebuiChatPlacement;
+  readonly floatingComposer: boolean;
   /** Empty means the system/default sans stack. */
   readonly uiFontFamily: string;
   readonly uiFontWeight: WebuiFontWeightValue;
@@ -27,6 +31,8 @@ export interface WebuiAppearancePreferences {
 export const WEBUI_APPEARANCE_STORAGE_KEYS = {
   density: "webui-density",
   chatWidth: "webui-chat-width",
+  chatPlacement: "webui-chat-placement",
+  floatingComposer: "webui-floating-composer",
   uiFontFamily: "webui-ui-font-family",
   uiFontWeight: "webui-ui-font-weight",
   uiFontSize: "webui-ui-font-size",
@@ -45,6 +51,13 @@ export const WEBUI_CHAT_WIDTH_OPTIONS = [
   { value: "standard", label: "标准" },
   { value: "full", label: "平铺" },
 ] as const satisfies readonly { readonly value: WebuiChatWidth; readonly label: string }[];
+
+export const WEBUI_CHAT_PLACEMENT_OPTIONS = [
+  { value: "center", label: "居中" },
+  { value: "left", label: "居左" },
+  { value: "right", label: "居右" },
+  { value: "fullscreen", label: "全屏" },
+] as const satisfies readonly { readonly value: WebuiChatPlacement; readonly label: string }[];
 
 export const WEBUI_UI_FONT_FAMILIES = [
   { value: "", label: "系统默认" },
@@ -103,6 +116,8 @@ export const WEBUI_CODE_FONT_FALLBACK_STACK =
 export const WEBUI_APPEARANCE_DEFAULTS: WebuiAppearancePreferences = Object.freeze({
   density: "comfortable",
   chatWidth: "standard",
+  chatPlacement: "center",
+  floatingComposer: false,
   uiFontFamily: "",
   uiFontWeight: "",
   uiFontSize: "14",
@@ -121,6 +136,12 @@ export function parseWebuiChatWidth(value: unknown): WebuiChatWidth {
   return value === "standard" || value === "full"
     ? value
     : WEBUI_APPEARANCE_DEFAULTS.chatWidth;
+}
+
+export function parseWebuiChatPlacement(value: unknown): WebuiChatPlacement {
+  return value === "center" || value === "left" || value === "right" || value === "fullscreen"
+    ? value
+    : WEBUI_APPEARANCE_DEFAULTS.chatPlacement;
 }
 
 export function parseWebuiFontWeight(value: unknown): WebuiFontWeightValue {
@@ -147,6 +168,10 @@ export function normalizeWebuiAppearancePreferences(
   return {
     density: parseWebuiDensity(raw?.density),
     chatWidth: parseWebuiChatWidth(raw?.chatWidth),
+    chatPlacement: parseWebuiChatPlacement(raw?.chatPlacement),
+    floatingComposer: typeof raw?.floatingComposer === "boolean"
+      ? raw.floatingComposer
+      : WEBUI_APPEARANCE_DEFAULTS.floatingComposer,
     uiFontFamily: sanitizeWebuiFontFamily(raw?.uiFontFamily),
     uiFontWeight: parseWebuiFontWeight(raw?.uiFontWeight),
     uiFontSize: parseFontSize(raw?.uiFontSize, UI_FONT_SIZES, WEBUI_APPEARANCE_DEFAULTS.uiFontSize),
@@ -178,6 +203,13 @@ export function readWebuiAppearancePreferences(
   return normalizeWebuiAppearancePreferences({
     density: read(WEBUI_APPEARANCE_STORAGE_KEYS.density) ?? undefined,
     chatWidth: read(WEBUI_APPEARANCE_STORAGE_KEYS.chatWidth) ?? undefined,
+    chatPlacement: read(WEBUI_APPEARANCE_STORAGE_KEYS.chatPlacement) ?? undefined,
+    floatingComposer:
+      read(WEBUI_APPEARANCE_STORAGE_KEYS.floatingComposer) === "true"
+        ? true
+        : read(WEBUI_APPEARANCE_STORAGE_KEYS.floatingComposer) === "false"
+          ? false
+          : undefined,
     uiFontFamily: read(WEBUI_APPEARANCE_STORAGE_KEYS.uiFontFamily) ?? undefined,
     uiFontWeight: read(WEBUI_APPEARANCE_STORAGE_KEYS.uiFontWeight) ?? undefined,
     uiFontSize: read(WEBUI_APPEARANCE_STORAGE_KEYS.uiFontSize) ?? undefined,
@@ -197,6 +229,8 @@ export function writeWebuiAppearancePreferences(
   try {
     storage.setItem(WEBUI_APPEARANCE_STORAGE_KEYS.density, prefs.density);
     storage.setItem(WEBUI_APPEARANCE_STORAGE_KEYS.chatWidth, prefs.chatWidth);
+    storage.setItem(WEBUI_APPEARANCE_STORAGE_KEYS.chatPlacement, prefs.chatPlacement);
+    storage.setItem(WEBUI_APPEARANCE_STORAGE_KEYS.floatingComposer, prefs.floatingComposer ? "true" : "false");
     storage.setItem(WEBUI_APPEARANCE_STORAGE_KEYS.uiFontFamily, prefs.uiFontFamily);
     storage.setItem(WEBUI_APPEARANCE_STORAGE_KEYS.uiFontWeight, prefs.uiFontWeight);
     storage.setItem(WEBUI_APPEARANCE_STORAGE_KEYS.uiFontSize, prefs.uiFontSize);
@@ -239,6 +273,9 @@ export function applyWebuiAppearancePreferences(
   const prefs = normalizeWebuiAppearancePreferences(preferences);
   element.setAttribute("data-webui-density", prefs.density);
   element.setAttribute("data-webui-chat-width", prefs.chatWidth);
+  element.setAttribute("data-webui-chat-placement", prefs.chatPlacement);
+  if (prefs.floatingComposer) element.setAttribute("data-webui-floating-composer", "true");
+  else element.removeAttribute("data-webui-floating-composer");
 
   if (prefs.uiFontFamily) {
     element.setAttribute("data-webui-ui-font-family", "true");

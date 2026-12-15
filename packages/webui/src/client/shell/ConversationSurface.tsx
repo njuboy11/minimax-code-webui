@@ -29,6 +29,8 @@ export function ConversationSurface(props: {
   readonly onOpenBrowser: () => void;
   readonly onToggleProgress: () => void;
   readonly usageBanner?: ReactNode;
+  /** A temporary side-conversation notice (the /btw side session), placed under the header. */
+  readonly sideSessionBanner?: ReactNode;
   readonly connectionStatus: ReactNode;
   readonly composerAndTranscript: ReactNode;
   readonly progressPanel: ReactNode;
@@ -91,6 +93,7 @@ export function ConversationSurface(props: {
               ) : null}
             </div>
           </div>
+          {props.sideSessionBanner}
           <WebuiMotionSlot kind="panel-layout">
             <div
               className={

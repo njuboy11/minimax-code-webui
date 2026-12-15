@@ -1032,4 +1032,38 @@
     outline-offset: 3px;
   }
 
+  /* Selected-message quote toolbar (A1). Fixed to the viewport beside the
+   * selection; it must outrank the transcript and the composer overlay but stay
+   * below dialogs and dropdowns. */
+  .webui-chat-selection-toolbar {
+    position: fixed;
+    z-index: 70;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid var(--border_default);
+    border-radius: 10px;
+    background: var(--bg_default_primary);
+    box-shadow: 0 6px 20px var(--shadow_default);
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+
+  .webui-chat-selection-comment {
+    width: 190px;
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid var(--border_default);
+    border-radius: 7px;
+    background: var(--bg_default_secondary);
+    color: var(--text_default_primary);
+    font-size: var(--size_12);
+    line-height: 28px;
+    outline: none;
+  }
+
+  .webui-chat-selection-comment:focus {
+    border-color: var(--border_primary, var(--border_default));
+  }
 }

@@ -276,6 +276,20 @@ function validateCreateSessionRequestBody(
       code: WebuiErrorCode.invalidBody,
       message: "appMode must be coding or work",
     };
+  for (const key of ["parentSessionId", "title", "visibility", "purpose"] as const) {
+    if (candidate[key] !== undefined && typeof candidate[key] !== "string")
+      return {
+        ok: false,
+        code: WebuiErrorCode.invalidBody,
+        message: `${key} must be a string`,
+      };
+    if (typeof candidate[key] === "string" && candidate[key] === "")
+      return {
+        ok: false,
+        code: WebuiErrorCode.invalidBody,
+        message: `${key} must not be empty`,
+      };
+  }
   return {
     ok: true,
     body: {
@@ -289,6 +303,16 @@ function validateCreateSessionRequestBody(
       ...(candidate.appMode === undefined
         ? {}
         : { appMode: candidate.appMode }),
+      // Side-session fields travel only when supplied, so ordinary creations
+      // keep the exact body an older runtime accepts.
+      ...(typeof candidate.parentSessionId === "string"
+        ? { parentSessionId: candidate.parentSessionId }
+        : {}),
+      ...(typeof candidate.title === "string" ? { title: candidate.title } : {}),
+      ...(typeof candidate.visibility === "string"
+        ? { visibility: candidate.visibility }
+        : {}),
+      ...(typeof candidate.purpose === "string" ? { purpose: candidate.purpose } : {}),
     },
   };
 }

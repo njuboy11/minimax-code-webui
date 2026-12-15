@@ -99,6 +99,40 @@ describe("code review page states", () => {
   });
 });
 
+describe("review scope filters", () => {
+  it("offers the three scopes and marks the active one", () => {
+    const markup = panel(ready, { filterMode: "all", onFilterModeChange: () => undefined });
+    expect(markup).toContain('data-testid="review-filter-row"');
+    expect(markup).toContain("全部未提交");
+    expect(markup).toContain("上一轮改动");
+    expect(markup).toContain("已查看");
+    expect(markup).toContain('data-testid="review-filter-option-all"');
+    expect(markup).toContain('data-testid="review-filter-option-lastTurn"');
+    expect(markup).toContain('data-testid="review-filter-option-viewed"');
+  });
+
+  it("marks a file as viewed and renders the toggle beside the row", () => {
+    const markup = panel(ready, {
+      viewedPaths: ["src/one.ts"],
+      onToggleViewed: () => undefined,
+    });
+    expect(markup).toContain('data-testid="review-file-viewed-toggle"');
+    expect(markup).toContain('data-webui-review-viewed="true"');
+    expect(markup).toContain('data-webui-review-viewed="false"');
+  });
+
+  it("explains an empty viewed list rather than claiming there are no files", () => {
+    const viewed = panel(ready, {
+      visible: [],
+      filtering: false,
+      filterMode: "viewed",
+      viewedPaths: [],
+      onToggleViewed: () => undefined,
+    });
+    expect(viewed).toContain("还没有标记为已查看的文件");
+  });
+});
+
 describe("a review line is a real jump target, and only where one exists", () => {
   const diff = [
     "diff --git a/src/one.ts b/src/one.ts",

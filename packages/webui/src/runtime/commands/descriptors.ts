@@ -12,5 +12,17 @@ export const WEBUI_COMMAND_DESCRIPTORS = {
   status: { name: "status", description: "Show account and model status" },
   usage: { name: "usage", description: "Show session usage" },
   model: { name: "model", description: "Choose a model" },
+  permission: {
+    name: "permission",
+    description: "Inspect or switch the runtime permission mode: /permission [status|ask|auto|full]",
+  },
+  btw: {
+    name: "btw",
+    description: "Ask a quick side question in a temporary hidden session without interrupting this conversation",
+  },
+  side: {
+    name: "side",
+    description: "Alias of /btw: open a temporary side conversation",
+  },
 } as const satisfies Record<WebuiRunCommandName, WebuiCommandDescriptor>;
 

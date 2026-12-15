@@ -57,6 +57,11 @@ export interface WebuiClientCreateSessionRequest {
   readonly teamModeOff?: boolean;
   /** What the session runs as; see `WebuiCreateSessionRequest.appMode`. */
   readonly appMode?: "coding" | "work";
+  /** Side-session branch fields (`/btw`); see `WebuiCreateSessionRequest`. */
+  readonly parentSessionId?: string;
+  readonly title?: string;
+  readonly visibility?: string;
+  readonly purpose?: string;
 }
 
 export interface WebuiClientCreateSessionResult {

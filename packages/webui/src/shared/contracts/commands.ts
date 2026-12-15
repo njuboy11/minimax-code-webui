@@ -23,6 +23,9 @@ export const WEBUI_RUN_COMMAND_NAMES = [
   "status",
   "usage",
   "model",
+  "permission",
+  "btw",
+  "side",
 ] as const;
 
 export type WebuiRunCommandName = (typeof WEBUI_RUN_COMMAND_NAMES)[number];

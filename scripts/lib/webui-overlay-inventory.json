@@ -181,6 +181,10 @@
     "features/browser/ui/BrowserAuthorizationSwitches.public.tsx": {
       "disposition": "managed",
       "note": "the installation-key dialog is WebuiDialog, so the shared scrim, focus return and dismissal policy own it"
+    },
+    "features/browser/ui/BrowserSettingsPage.public.tsx": {
+      "disposition": "managed",
+      "note": "the extension-uninstall confirmation uses the shared WebuiDialog, so the coordinator owns scrim, focus return and dismissal"
     }
   }
 }

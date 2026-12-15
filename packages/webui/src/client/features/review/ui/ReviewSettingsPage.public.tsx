@@ -9,6 +9,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useState,
   useSyncExternalStore,
   type ReactElement,
@@ -16,19 +17,27 @@ import {
 import { WebuiButton } from "../../../ui/button.js";
 import { WebuiSearchField } from "../../../ui/field.js";
 import { WebuiDisclosure } from "../../../ui/page.js";
+import { WebuiSegmentedControl } from "../../../ui/segmented-control.js";
 
 import {
+  filterWebuiReviewFilesByQuery,
   initialWebuiReviewState,
   isWebuiReviewFiltering,
   projectWebuiReviewLines,
+  projectWebuiReviewTurnDiff,
   reduceWebuiReviewState,
+  selectWebuiReviewViewedFiles,
   selectWebuiReviewVisibleFiles,
   webuiReviewLineTarget,
+  WEBUI_REVIEW_FILTER_OPTIONS,
   type WebuiReviewFile,
+  type WebuiReviewFilterMode,
   type WebuiReviewState,
+  type WebuiReviewTotals,
 } from "../projection/review-state.js";
 import {
   groupWebuiWorktreeWorkspaces,
+  normalizeWebuiWorkspaceDir,
   type WebuiWorktreeSourceSession,
   type WebuiWorktreeWorkspace,
 } from "../../sessions/projection/worktree-state.public.js";
@@ -37,7 +46,10 @@ import {
   WEBUI_DIFF_OUTSIDE_WORKSPACE_NOTICE,
 } from "../../../projection/common/diff-workspace-boundary.js";
 import { selectWebuiCatalogFlatPage } from "../../sessions/application/session-catalog.public.js";
-import { useWebuiSessionStoreContext } from "../../../bindings/application-context.js";
+import {
+  useWebuiApplicationOptional,
+  useWebuiSessionStoreContext,
+} from "../../../bindings/application-context.js";
 import {
   useWebuiWorkspaceQueriesState,
   useWebuiWorkspaceReview,
@@ -67,9 +79,29 @@ export function ReviewSettingsPage({ workspaceDir, onOpenFileLine }: {
   // the whole workspace.
   const snapshot = useWebuiWorkspaceQueriesState();
   const store = useWebuiSessionStoreContext();
+  const application = useWebuiApplicationOptional();
+  const turnReview = application?.turnReview;
   const catalog = useSyncExternalStore(store.subscribe, () => store.getSnapshot().catalog, () => store.getSnapshot().catalog);
+  const selectedSessionId = useSyncExternalStore(
+    store.subscribe,
+    () => store.getSnapshot().selectedSessionId,
+    () => store.getSnapshot().selectedSessionId,
+  );
   const workspaceChoices = selectWebuiCatalogFlatPage(catalog).sessions as readonly WebuiWorktreeSourceSession[];
   const [state, setState] = useState<WebuiReviewState>(initialWebuiReviewState);
+  const [filterMode, setFilterMode] = useState<WebuiReviewFilterMode>("all");
+  /* 「已查看」 is a filter over the list the person was reading, not a third
+   * change set: remembering whether that list came from the workspace or from
+   * the latest turn keeps a marked file visible after switching the scope. */
+  const [fileSource, setFileSource] = useState<"all" | "lastTurn">("all");
+  const [viewedPaths, setViewedPaths] = useState<readonly string[]>([]);
+  const [lastTurn, setLastTurn] = useState<{
+    readonly status: "idle" | "loading" | "ready" | "unavailable" | "error";
+    readonly files: readonly WebuiReviewFile[];
+    readonly totals: WebuiReviewTotals;
+    readonly diffs: Readonly<Record<string, string>>;
+    readonly error?: string;
+  }>({ status: "idle", files: [], totals: { files: 0, additions: 0, deletions: 0 }, diffs: {} });
   const dispatch = useCallback((action: WebuiReviewStateAction) => {
     setState((current) => reduceWebuiReviewState(current, action));
   }, []);
@@ -84,6 +116,66 @@ export function ReviewSettingsPage({ workspaceDir, onOpenFileLine }: {
   const effectiveWorkspaceDir = workspaceDir?.trim() || pickedWorkspaceDir;
   /* One stable tab id: the owner keys its review queries per tab. */
   const tabId = "settings-review";
+  /* Viewed marks belong to the checkout they were made in: carrying paths over
+   * to another workspace would silently filter the wrong file list. */
+  useEffect(() => {
+    setViewedPaths([]);
+  }, [effectiveWorkspaceDir]);
+  /* 「上一轮改动」 asks the turn-review owner about one session: the selected
+   * session when it belongs to this checkout, otherwise the most recent session
+   * bound to it (same ordering the worktree picker uses). */
+  const lastTurnSessionId = useMemo(() => {
+    if (!effectiveWorkspaceDir) return undefined;
+    const target = normalizeWebuiWorkspaceDir(effectiveWorkspaceDir);
+    const candidates = workspaceChoices
+      .filter((session) => !session.archived && session.workspaceDir && normalizeWebuiWorkspaceDir(session.workspaceDir) === target)
+      .sort((left, right) => right.updatedAt - left.updatedAt);
+    if (selectedSessionId && candidates.some((session) => session.sessionId === selectedSessionId)) return selectedSessionId;
+    return candidates[0]?.sessionId;
+  }, [workspaceChoices, effectiveWorkspaceDir, selectedSessionId]);
+  const isLastTurn = filterMode === "lastTurn" || (filterMode === "viewed" && fileSource === "lastTurn");
+  useEffect(() => {
+    if (!isLastTurn || !effectiveWorkspaceDir) return;
+    const emptyTotals: WebuiReviewTotals = { files: 0, additions: 0, deletions: 0 };
+    if (!turnReview) {
+      setLastTurn({ status: "error", files: [], totals: emptyTotals, diffs: {}, error: "当前运行时未提供上一轮改动能力" });
+      return undefined;
+    }
+    if (!lastTurnSessionId) {
+      setLastTurn({ status: "unavailable", files: [], totals: emptyTotals, diffs: {} });
+      return undefined;
+    }
+    let cancelled = false;
+    setLastTurn({ status: "loading", files: [], totals: emptyTotals, diffs: {} });
+    void turnReview.load({ sessionId: lastTurnSessionId }).then((outcome) => {
+      if (cancelled) return;
+      if (outcome.status === "unsupported") {
+        setLastTurn({ status: "error", files: [], totals: emptyTotals, diffs: {}, error: "当前运行时未提供上一轮改动能力" });
+        return;
+      }
+      if (outcome.status === "failed") {
+        setLastTurn({ status: "error", files: [], totals: emptyTotals, diffs: {}, error: outcome.reason });
+        return;
+      }
+      const view = turnReview.read({ sessionId: lastTurnSessionId }).view;
+      const projected = projectWebuiReviewTurnDiff(view?.fileChanges ?? []);
+      if (!projected.files.length) {
+        setLastTurn({ status: "unavailable", files: [], totals: projected.totals, diffs: projected.diffs });
+        return;
+      }
+      setLastTurn({ status: "ready", files: projected.files, totals: projected.totals, diffs: projected.diffs });
+    }).catch((error: unknown) => {
+      if (cancelled) return;
+      setLastTurn({
+        status: "error",
+        files: [],
+        totals: emptyTotals,
+        diffs: {},
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+    return () => { cancelled = true; };
+  }, [isLastTurn, turnReview, lastTurnSessionId, effectiveWorkspaceDir]);
   /* The chooser reads the same catalog the rail renders; a directory-level
    * load is the only "loading" the picker needs to name. */
   const workspaceChoicesLoading = catalog.flat.loading && workspaceChoices.length === 0;
@@ -148,8 +240,32 @@ export function ReviewSettingsPage({ workspaceDir, onOpenFileLine }: {
     dispatch({ type: "search-settled", fileIds: (result?.matchedFiles ?? []).map((entry) => entry.fileId) });
   }, [dispatch, queries, snapshot, effectiveWorkspaceDir, tabId]);
 
-  const visible = selectWebuiReviewVisibleFiles(state);
-  const filtering = isWebuiReviewFiltering(state);
+  const lastTurnPanelState = useMemo<WebuiReviewState>(() => ({
+    ...state,
+    status: lastTurn.status === "idle" ? "loading" : lastTurn.status,
+    files: lastTurn.files,
+    totals: lastTurn.totals,
+    diffs: lastTurn.diffs,
+    diffErrors: {},
+    loadingFileIds: [],
+    reviewSnapshotId: undefined,
+    error: lastTurn.status === "error" ? (lastTurn.error ?? "读取上一轮改动失败") : undefined,
+  }), [state, lastTurn]);
+  const panelState = isLastTurn ? lastTurnPanelState : state;
+  const baseVisible = isLastTurn
+    ? filterWebuiReviewFilesByQuery(panelState.files, panelState.query)
+    : selectWebuiReviewVisibleFiles(state);
+  const visible = filterMode === "viewed"
+    ? selectWebuiReviewViewedFiles(baseVisible, viewedPaths)
+    : baseVisible;
+  const filtering = isWebuiReviewFiltering(panelState);
+  const loading = panelState.status === "idle" || panelState.status === "loading";
+  const empty = panelState.status === "unavailable"
+    ? (isLastTurn ? "最近一轮没有可审查的改动。" : "当前工作区没有待审查的变更。")
+    : panelState.status === "error"
+      ? (isLastTurn ? "读取上一轮改动失败" : "读取待审查的变更失败")
+      : undefined;
+  const note = panelState.status === "error" ? panelState.error : undefined;
 
   /* The picker is the way in. It lists real checkouts, taken from the same
    * grouping the worktree page uses, so one checkout cannot appear twice just
@@ -163,28 +279,40 @@ export function ReviewSettingsPage({ workspaceDir, onOpenFileLine }: {
       onSelect={setPickedWorkspaceDir}
     />;
   }
-  if (state.status === "idle" || state.status === "loading") {
-    return <WebuiReviewPanel state={state} loading />;
-  }
-  if (state.status === "unavailable" || state.status === "error") {
-    return <WebuiReviewPanel state={state} note={state.error} empty={state.status === "error" ? "读取待审查的变更失败" : "当前工作区没有待审查的变更。"} workspaceDir={effectiveWorkspaceDir} />;
-  }
 
   return <WebuiReviewPanel
-    state={state}
+    state={panelState}
     visible={visible}
     filtering={filtering}
+    loading={loading}
+    note={note}
+    empty={empty}
     workspaceDir={effectiveWorkspaceDir}
+    filterMode={filterMode}
+    onFilterModeChange={(mode) => {
+      if (mode !== "viewed") setFileSource(mode);
+      setFilterMode(mode);
+      // A query typed against one change set says nothing about another one.
+      dispatch({ type: "query-changed", query: "" });
+    }}
+    viewedPaths={viewedPaths}
+    onToggleViewed={(file) => {
+      setViewedPaths((current) => current.includes(file.path)
+        ? current.filter((entry) => entry !== file.path)
+        : [...current, file.path]);
+    }}
     onQueryChange={(query) => {
       dispatch({ type: "query-changed", query });
       // Live search: the owner is asked for every keystroke, and the reducer
       // drops the previous matches first so the list never shows results for a
-      // query that is no longer in the box.
-      if (state.reviewSnapshotId && query.trim()) void runSearch(state.reviewSnapshotId, query);
+      // query that is no longer in the box. The last-turn list searches its
+      // own patches client-side; the workspace endpoint searches another set.
+      if (!isLastTurn && state.reviewSnapshotId && query.trim()) void runSearch(state.reviewSnapshotId, query);
     }}
     onClearFilters={() => dispatch({ type: "clear-filters" })}
     onToggleFile={(fileId, willExpand, file) => {
       dispatch({ type: "toggle-file", fileId });
+      if (isLastTurn) return;
       /* A file outside the workspace is not asked for its patch at all: the
        * content is not going to be shown, so it does not have to travel. */
       if (willExpand && !state.diffs[fileId] && !state.diffErrors[fileId] && state.reviewSnapshotId && isWebuiDiffPathWithinWorkspace(effectiveWorkspaceDir, file.path)) {
@@ -251,7 +379,7 @@ export function WebuiReviewWorkspacePicker({ workspaces, selected, loading, erro
   </SettingsPage>;
 }
 
-export function WebuiReviewPanel({ state, visible, filtering, loading, note, empty, workspaceDir, onQueryChange, onClearFilters, onToggleFile, onOpenFileLine }: {
+export function WebuiReviewPanel({ state, visible, filtering, loading, note, empty, workspaceDir, filterMode, onFilterModeChange, viewedPaths, onToggleViewed, onQueryChange, onClearFilters, onToggleFile, onOpenFileLine }: {
   readonly state: WebuiReviewState;
   readonly visible?: readonly WebuiReviewFile[];
   readonly filtering?: boolean;
@@ -259,6 +387,10 @@ export function WebuiReviewPanel({ state, visible, filtering, loading, note, emp
   readonly note?: string;
   readonly empty?: string;
   readonly workspaceDir?: string;
+  readonly filterMode?: WebuiReviewFilterMode;
+  readonly onFilterModeChange?: (mode: WebuiReviewFilterMode) => void;
+  readonly viewedPaths?: readonly string[];
+  readonly onToggleViewed?: (file: WebuiReviewFile) => void;
   readonly onQueryChange?: (query: string) => void;
   readonly onClearFilters?: () => void;
   readonly onToggleFile?: (fileId: string, willExpand: boolean, file: WebuiReviewFile) => void;
@@ -266,12 +398,23 @@ export function WebuiReviewPanel({ state, visible, filtering, loading, note, emp
 }): ReactElement {
   const rows = visible ?? state.files;
   const filterActive = filtering ?? isWebuiReviewFiltering(state);
+  const viewedSet = new Set(viewedPaths ?? []);
   // The failure is said once. The note is not a failure: it stays a plain
   // line of text under the list.
   useWebuiToastError(state.status === "error" ? state.error : undefined, {
     testId: "review-note",
   });
   return <SettingsPage loading={loading} testId="settings-review-page" dataAttributes={{ "data-webui-review-state": state.status, ...(state.reviewSnapshotId ? { "data-webui-review-snapshot": state.reviewSnapshotId } : {}) }}>
+    {filterMode && onFilterModeChange ? <div className="webui-review-filter" data-testid="review-filter-row">
+      <WebuiSegmentedControl<WebuiReviewFilterMode>
+        options={WEBUI_REVIEW_FILTER_OPTIONS}
+        value={filterMode}
+        onChange={onFilterModeChange}
+        ariaLabel="审查范围"
+        testId="review-filter-control"
+        itemTestIdPrefix="review-filter-option"
+      />
+    </div> : null}
     {state.status === "ready" ? <div className="webui-review-totals" data-testid="review-totals">
       <span>{state.totals.files} 个文件</span>
       <span className="webui-diff-add">{`+${state.totals.additions}`}</span>
@@ -299,7 +442,7 @@ export function WebuiReviewPanel({ state, visible, filtering, loading, note, emp
     ) : null}
     {workspaceDir ? <p className="webui-review-empty" data-testid="review-workspace">{workspaceDir}</p> : null}
     {empty && !note ? <FeedbackEmpty className="webui-review-empty" title={empty} testId="review-empty" /> : null}
-    {state.status === "ready" && rows.length === 0 ? <FeedbackEmpty className="webui-review-empty" title={filterActive ? "没有匹配的文件" : "没有可显示的文件"} testId="review-empty" /> : null}
+    {state.status === "ready" && rows.length === 0 ? <FeedbackEmpty className="webui-review-empty" title={filterMode === "viewed" && state.query.trim() === "" ? "还没有标记为已查看的文件" : filterActive ? "没有匹配的文件" : "没有可显示的文件"} testId="review-empty" /> : null}
     <SettingsCard>
       <ul className="webui-review-files">
         {rows.map((file) => {
@@ -311,23 +454,36 @@ export function WebuiReviewPanel({ state, visible, filtering, loading, note, emp
           const diff = withinWorkspace ? state.diffs[file.fileId] : undefined;
           const diffError = withinWorkspace ? state.diffErrors[file.fileId] : undefined;
           const pending = withinWorkspace && state.loadingFileIds.includes(file.fileId);
-          return <li className="webui-review-file" key={file.fileId} data-testid="review-file" data-file-id={file.fileId} data-webui-review-file-status={file.status} data-webui-review-outside-workspace={withinWorkspace ? undefined : "true"}>
-            <WebuiButton
-              variant="selectable-row"
-              size="content"
-              className="webui-review-file-heading"
-              data-testid="review-file-toggle"
-              aria-expanded={expanded}
-              aria-controls={`webui-review-file-diff-${file.fileId}`}
-              onClick={() => onToggleFile?.(file.fileId, !expanded, file)}
-            >
-              <span className="webui-review-file-path" title={file.path}>{file.path}</span>
-              <span className="webui-review-file-status">{file.status}</span>
-              <span className="webui-review-file-stats">
-                <span className="webui-diff-add">{`+${file.additions}`}</span>
-                {file.deletions > 0 ? <span className="webui-diff-del">{`-${file.deletions}`}</span> : null}
-              </span>
-            </WebuiButton>
+          const viewed = viewedSet.has(file.path);
+          return <li className="webui-review-file" key={file.fileId} data-testid="review-file" data-file-id={file.fileId} data-webui-review-file-status={file.status} data-webui-review-viewed={viewed ? "true" : "false"} data-webui-review-outside-workspace={withinWorkspace ? undefined : "true"}>
+            <div className="webui-review-file-row">
+              <WebuiButton
+                variant="selectable-row"
+                size="content"
+                className="webui-review-file-heading"
+                data-testid="review-file-toggle"
+                aria-expanded={expanded}
+                aria-controls={`webui-review-file-diff-${file.fileId}`}
+                onClick={() => onToggleFile?.(file.fileId, !expanded, file)}
+              >
+                <span className="webui-review-file-path" title={file.path}>{file.path}</span>
+                <span className="webui-review-file-status">{file.status}</span>
+                <span className="webui-review-file-stats">
+                  <span className="webui-diff-add">{`+${file.additions}`}</span>
+                  {file.deletions > 0 ? <span className="webui-diff-del">{`-${file.deletions}`}</span> : null}
+                </span>
+              </WebuiButton>
+              {onToggleViewed ? <WebuiButton
+                variant="quiet-secondary"
+                size="inline-tiny"
+                type="button"
+                className="webui-review-file-viewed"
+                data-testid="review-file-viewed-toggle"
+                aria-pressed={viewed}
+                title={viewed ? "标记为未查看" : "标记为已查看"}
+                onClick={() => onToggleViewed(file)}
+              >{viewed ? "已查看" : "标记已查看"}</WebuiButton> : null}
+            </div>
             <WebuiDisclosure
               as="div"
               id={`webui-review-file-diff-${file.fileId}`}

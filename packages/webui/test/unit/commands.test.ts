@@ -12,10 +12,90 @@ import {
 } from "../../src/server/operation/operations.js";
 
 describe("WebUI command adapter", () => {
-  it("returns the six-command catalogue for help", async () => {
+  it("returns the nine-command catalogue for help", async () => {
     const result = await runWebuiCommand({} as never, { command: "help" });
     expect(result.output).toContain("/compact");
-    expect(result.data).toHaveLength(6);
+    expect(result.output).toContain("/permission");
+    expect(result.output).toContain("/btw");
+    expect(result.output).toContain("/side");
+    expect(result.data).toHaveLength(9);
+  });
+
+  it("reports and switches the permission mode through the runtime", async () => {
+    const getPermissionMode = vi.fn().mockResolvedValue({ mode: "default" });
+    const setPermissionMode = vi.fn().mockResolvedValue({ mode: "bypassPermissions" });
+    const status = await runWebuiCommand(
+      { getPermissionMode, setPermissionMode } as never,
+      { command: "permission" },
+    );
+    expect(status.output).toBe("Permission mode: default (Ask)");
+    expect(status.data).toEqual({ mode: "default", available: true });
+
+    const changed = await runWebuiCommand(
+      { getPermissionMode, setPermissionMode } as never,
+      { command: "permission", input: "full" },
+    );
+    expect(setPermissionMode).toHaveBeenCalledWith({ mode: "bypassPermissions" });
+    expect(changed.output).toBe("Permission mode: bypassPermissions (Full access)");
+    expect(changed.data).toEqual({ mode: "bypassPermissions", changed: true });
+
+    const usage = await runWebuiCommand({} as never, { command: "permission", input: "bogus" });
+    expect(usage.output).toContain("用法：/permission");
+    const unavailable = await runWebuiCommand({} as never, { command: "permission" });
+    expect(unavailable.data).toEqual({ available: false });
+  });
+
+  it("opens a hidden side session for /btw and /side with the parent workspace", async () => {
+    const createSession = vi.fn().mockResolvedValue({ sessionId: "side-1" });
+    const getSession = vi.fn().mockResolvedValue({ session: { workspaceDir: "/repo" } });
+    const result = await runWebuiCommand(
+      { createSession, getSession } as never,
+      { command: "btw", sessionId: "parent-1", input: "进展如何？" },
+    );
+    expect(getSession).toHaveBeenCalledWith({ id: "parent-1" });
+    expect(createSession).toHaveBeenCalledWith({
+      name: "main",
+      workspaceDir: "/repo",
+      parentSessionId: "parent-1",
+      purpose: "peek_btw_session",
+      visibility: "hidden",
+      title: "BTW",
+    });
+    expect(result.data).toMatchObject({ sessionId: "side-1", question: "进展如何？" });
+    expect(result.output).toBe("Side session created.");
+
+    const missing = await runWebuiCommand(
+      { createSession, getSession } as never,
+      { command: "side", sessionId: "parent-1", input: "   " },
+    );
+    expect(missing.output).toBe("用法：/side <问题>");
+    expect(createSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("validates side-session fields on createSession without inventing them", () => {
+    expect(
+      createSessionOperation.validate({
+        name: "main",
+        workspaceDir: process.cwd(),
+        parentSessionId: "p1",
+        purpose: "peek_btw_session",
+        visibility: "hidden",
+        title: "BTW",
+      }),
+    ).toEqual({
+      ok: true,
+      body: {
+        name: "main",
+        workspaceDir: process.cwd(),
+        parentSessionId: "p1",
+        purpose: "peek_btw_session",
+        visibility: "hidden",
+        title: "BTW",
+      },
+    });
+    expect(
+      createSessionOperation.validate({ name: "main", workspaceDir: process.cwd(), title: 5 }),
+    ).toMatchObject({ ok: false, code: "invalid_body", message: "title must be a string" });
   });
 
   it("uses the CliService single-object compaction shape", async () => {

@@ -45,6 +45,8 @@ export function SessionRailRegion(props: {
    * another business's row.
    */
   readonly bunnyEntry?: ReactNode;
+  /** The Agent Team section (agents + custom-agent entry), built by the shell. */
+  readonly agentTeamEntry?: ReactNode;
   readonly footer?: ReactNode;
 }): ReactElement {
   return (
@@ -139,6 +141,7 @@ export function SessionRailRegion(props: {
                 <RailRow label="远程" icon={<WebuiIconRemote />} active={props.remoteOpen} onSelect={props.openRemote} />
               </div>
             </WebuiStack>
+            {props.agentTeamEntry}
             <WebuiProjectList {...props.projectList} />
             {props.searchQuery.trim() && !props.hasSearchResults ? <p data-webui-rail-search-empty="true" className="px-2 py-3 text-sm text-text_default_tertiary">没有匹配的会话</p> : null}
           </div>

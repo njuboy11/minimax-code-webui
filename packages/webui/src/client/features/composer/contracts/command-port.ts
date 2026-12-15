@@ -7,6 +7,7 @@
 //
 // Every method stays optional — `undefined` means "the operation is not wired".
 
+import type { WebuiRunCommandName } from "../../../../shared/contracts/commands.js";
 import type {
   WebuiEnqueueMessageRequest,
   WebuiEnqueueMessageResult,
@@ -19,7 +20,7 @@ export type WebuiClientMessageEnqueuer = (
 
 export interface ComposerPort {
   readonly runCommand?: (request: {
-    readonly command: "help" | "new" | "compact" | "status" | "usage" | "model";
+    readonly command: WebuiRunCommandName;
     readonly input?: string;
     readonly sessionId?: string;
     readonly agentName?: string;

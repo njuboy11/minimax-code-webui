@@ -58,6 +58,7 @@ import {
   parseWebuiFontWeight,
   readWebuiAppearancePreferences,
   writeWebuiAppearancePreferences,
+  WEBUI_CHAT_PLACEMENT_OPTIONS,
   WEBUI_CHAT_WIDTH_OPTIONS,
   WEBUI_CODE_FONT_FAMILIES,
   WEBUI_CODE_FONT_SIZE_OPTIONS,
@@ -66,6 +67,7 @@ import {
   WEBUI_UI_FONT_FAMILIES,
   WEBUI_UI_FONT_SIZE_OPTIONS,
   type WebuiAppearancePreferences,
+  type WebuiChatPlacement,
   type WebuiChatWidth,
   type WebuiDensity,
   type WebuiFontWeightValue,
@@ -390,6 +392,26 @@ function GenericPage({ theme, setTheme, wrap, setWrap, newTab, setNewTab, contex
             ariaLabel="对话宽度"
             testId="chat-width-control"
             itemTestIdPrefix="chat-width-option"
+          />
+        </SettingsRow>
+        <SettingsDivider />
+        <SettingsRow title="对话布局" description="调整对话流在窗口中的位置；全屏会隐藏左侧导航栏" testId="chat-placement-row">
+          <WebuiSegmentedControl<WebuiChatPlacement>
+            options={WEBUI_CHAT_PLACEMENT_OPTIONS}
+            value={appearance.chatPlacement}
+            onChange={(chatPlacement) => onAppearanceChange({ chatPlacement })}
+            ariaLabel="对话布局"
+            testId="chat-placement-control"
+            itemTestIdPrefix="chat-placement-option"
+          />
+        </SettingsRow>
+        <SettingsDivider />
+        <SettingsRow title="悬浮输入框" description="让输入框以悬浮卡片呈现，和窗口底部留出间距" testId="floating-composer-row">
+          <Switch
+            checked={appearance.floatingComposer}
+            onChange={(floatingComposer) => onAppearanceChange({ floatingComposer })}
+            label="悬浮输入框"
+            testId="floating-composer-switch"
           />
         </SettingsRow>
         <SettingsDivider />

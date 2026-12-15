@@ -136,6 +136,22 @@
     padding: 0 var(--spacing_12);
   }
 
+  /* A /btw side conversation is a hidden Runtime branch: the banner says where
+   * the reply goes and gives the way back to the parent session. */
+  .webui-side-session-banner {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    gap: var(--spacing_8);
+    padding: var(--spacing_4) var(--spacing_12);
+    border-bottom: 1px solid var(--border_light);
+    background: var(--bg_default_secondary);
+    color: var(--text_default_secondary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_20);
+  }
+
   .webui-session-header-tools,
   .webui-session-header-actions {
     display: flex;

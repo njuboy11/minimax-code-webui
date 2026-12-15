@@ -24,6 +24,8 @@ export async function runWebuiCommand(
     | "listModels"
     | "selectModel"
     | "requestCompaction"
+    | "getPermissionMode"
+    | "setPermissionMode"
   >,
   request: WebuiRunCommandRequest,
 ): Promise<WebuiRunCommandResult> {
@@ -44,7 +46,44 @@ export async function runWebuiCommand(
     });
     return { handled: true, data: session, output: "New session created." };
   }
+  if (request.command === "permission") {
+    return runPermissionCommand(port, request.input);
+  }
   if (!request.sessionId) throw new Error(`sessionId is required for /${request.command}`);
+  if (request.command === "btw" || request.command === "side") {
+    const question = request.input?.trim();
+    if (!question) {
+      return { handled: true, output: `用法：/${request.command} <问题>` };
+    }
+    // The side session is a hidden Runtime branch (the same `peek_btw_session`
+    // purpose the TUI's /btw uses): it never appears in the session list and its
+    // turns stay out of the parent conversation context.
+    const parent = await port.getSession({ id: request.sessionId });
+    const parentSession = (parent?.session ?? {}) as Record<string, unknown>;
+    const workspaceDir = typeof parentSession.workspaceDir === "string" ? parentSession.workspaceDir : undefined;
+    const created = await port.createSession({
+      name: request.agentName ?? "main",
+      ...(workspaceDir ? { workspaceDir } : {}),
+      parentSessionId: request.sessionId,
+      purpose: "peek_btw_session",
+      visibility: "hidden",
+      title: "BTW",
+    });
+    const createdRecord = (created ?? {}) as Record<string, unknown>;
+    const createdSession = (createdRecord.session ?? {}) as Record<string, unknown>;
+    const sessionId =
+      typeof createdRecord.sessionId === "string"
+        ? createdRecord.sessionId
+        : typeof createdSession.sessionId === "string"
+          ? createdSession.sessionId
+          : undefined;
+    if (!sessionId) throw new Error("Runtime did not return a side session id.");
+    return {
+      handled: true,
+      data: { ...createdRecord, sessionId, question },
+      output: `Side session created.`,
+    };
+  }
   if (request.command === "compact") {
     const result = await port.requestCompaction({
       name: request.agentName ?? "main",
@@ -141,4 +180,81 @@ function runtimeRejected(code: unknown, error: unknown): Error {
   const rejected = new Error(String(error ?? "Runtime rejected the compaction request."));
   Object.assign(rejected, { code });
   return rejected;
+}
+
+
+type PermissionModeValue = "default" | "auto" | "bypassPermissions";
+
+const PERMISSION_MODE_ARGUMENTS: Readonly<Record<string, PermissionModeValue | "status">> = {
+  status: "status",
+  ask: "default",
+  default: "default",
+  auto: "auto",
+  full: "bypassPermissions",
+  bypass: "bypassPermissions",
+  bypasspermissions: "bypassPermissions",
+};
+
+const PERMISSION_MODE_LABELS: Readonly<Record<string, string>> = {
+  default: "Ask",
+  auto: "Auto",
+  bypassPermissions: "Full access",
+};
+
+function readPermissionMode(value: unknown): string | undefined {
+  if (typeof value === "string" && value) return value;
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    for (const key of ["mode", "permissionMode", "value"]) {
+      if (typeof record[key] === "string" && record[key]) return record[key] as string;
+    }
+  }
+  return undefined;
+}
+
+async function runPermissionCommand(
+  port: Pick<
+    import("../port.js").WebuiHarnessPort,
+    "getPermissionMode" | "setPermissionMode"
+  >,
+  rawInput: string | undefined,
+): Promise<WebuiRunCommandResult> {
+  const input = (rawInput ?? "").trim().toLowerCase();
+  const command = input ? PERMISSION_MODE_ARGUMENTS[input] : "status";
+  if (!command) {
+    return {
+      handled: true,
+      output: "用法：/permission [status|ask|auto|full]",
+    };
+  }
+  if (command === "status") {
+    if (!port.getPermissionMode) {
+      return {
+        handled: true,
+        data: { available: false },
+        output: "Permission mode is not exposed by this runtime.",
+      };
+    }
+    const result = await port.getPermissionMode();
+    const mode = readPermissionMode(result) ?? "unknown";
+    return {
+      handled: true,
+      data: { mode, available: true },
+      output: `Permission mode: ${mode}${PERMISSION_MODE_LABELS[mode] ? ` (${PERMISSION_MODE_LABELS[mode]})` : ""}`,
+    };
+  }
+  if (!port.setPermissionMode) {
+    return {
+      handled: true,
+      data: { available: false },
+      output: "Permission mode cannot be changed by this runtime.",
+    };
+  }
+  const result = await port.setPermissionMode({ mode: command });
+  const settled = readPermissionMode(result) ?? command;
+  return {
+    handled: true,
+    data: { mode: settled, changed: settled === command },
+    output: `Permission mode: ${settled}${PERMISSION_MODE_LABELS[settled] ? ` (${PERMISSION_MODE_LABELS[settled]})` : ""}`,
+  };
 }

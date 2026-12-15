@@ -41,13 +41,17 @@
   .webui-archived-delete-all { display: inline-flex; align-items: center; gap: var(--spacing_6); }
 
   /* Code review (Review 审查模式 / 修复建议+跳转). */
+  .webui-review-filter { display: flex; align-items: center; margin-bottom: var(--spacing_12); }
   .webui-review-totals { display: flex; align-items: center; gap: var(--spacing_8); margin-bottom: var(--spacing_12); color: var(--text_default_secondary); font-size: var(--size_12); }
   .webui-review-search { margin-bottom: var(--spacing_12); }
   .webui-review-clear { flex: none; }
   .webui-review-files { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
   .webui-review-file { overflow: hidden; border-radius: var(--radius_12); }
   .webui-review-file + .webui-review-file { border-top: 1px solid var(--border_light); }
+  .webui-review-file-row { display: flex; min-width: 0; align-items: center; gap: var(--spacing_6); padding-right: 8px; }
   .webui-review-file-heading { display: flex; width: 100%; min-width: 0; align-items: center; gap: var(--spacing_8); padding: 10px 12px; }
+  .webui-review-file-row .webui-review-file-heading { width: auto; flex: 1; }
+  .webui-review-file-viewed { flex: none; white-space: nowrap; }
   .webui-review-file-path { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text_default_primary); font-size: var(--size_12); }
   .webui-review-file-status { flex: none; color: var(--text_default_tertiary); font-size: var(--size_12); }
   .webui-review-file-stats { display: inline-flex; flex: none; gap: var(--spacing_4); font-size: var(--size_12); }

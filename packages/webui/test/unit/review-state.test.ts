@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  filterWebuiReviewFilesByQuery,
   initialWebuiReviewState,
   isWebuiReviewFiltering,
   projectWebuiReviewLines,
+  projectWebuiReviewTurnDiff,
   reduceWebuiReviewState,
+  selectWebuiReviewViewedFiles,
   selectWebuiReviewVisibleFiles,
   webuiReviewLineTarget,
+  WEBUI_REVIEW_FILTER_OPTIONS,
   type WebuiReviewFile,
 } from "../../src/client/features/review/projection/review-state.js";
 
@@ -261,5 +265,40 @@ describe("unified diff projection and the line target it yields", () => {
         expect(webuiReviewLineTarget(line)).toBeUndefined();
       }
     }
+  });
+});
+
+describe("review scope filters", () => {
+  it("projects a turn diff into the same file rows and diffs the workspace list uses", () => {
+    const projected = projectWebuiReviewTurnDiff([
+      { file: "src/a.ts", additions: 2, deletions: 1, status: "modified", diff: "@@ -1 +1 @@\n-old\n+new" },
+      { file: "src/b.ts", additions: 4, deletions: 0 },
+    ]);
+    expect(projected.files).toEqual([
+      { fileId: "src/a.ts", path: "src/a.ts", status: "modified", additions: 2, deletions: 1 },
+      { fileId: "src/b.ts", path: "src/b.ts", status: "modified", additions: 4, deletions: 0 },
+    ]);
+    expect(projected.diffs["src/a.ts"]).toContain("+new");
+    expect(projected.totals).toEqual({ files: 2, additions: 6, deletions: 1 });
+  });
+
+  it("filters the last-turn list client-side by path, case-insensitively", () => {
+    expect(filterWebuiReviewFilesByQuery(files, "ONE").map((file) => file.fileId)).toEqual(["f1"]);
+    expect(filterWebuiReviewFilesByQuery(files, "  ")).toBe(files);
+    expect(filterWebuiReviewFilesByQuery(files, "missing")).toEqual([]);
+  });
+
+  it("keeps only the viewed files for the viewed filter", () => {
+    expect(selectWebuiReviewViewedFiles(files, ["src/one.ts", "assets/logo.png"]).map((file) => file.fileId))
+      .toEqual(["f1", "f3"]);
+    expect(selectWebuiReviewViewedFiles(files, [])).toEqual([]);
+  });
+
+  it("names the three scopes in order", () => {
+    expect(WEBUI_REVIEW_FILTER_OPTIONS.map((option) => option.label)).toEqual([
+      "全部未提交",
+      "上一轮改动",
+      "已查看",
+    ]);
   });
 });

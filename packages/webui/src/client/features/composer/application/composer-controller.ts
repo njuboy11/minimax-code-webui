@@ -300,6 +300,31 @@ export function createWebuiComposerController(deps: WebuiComposerControllerDeps)
           const result = await deps.commandWorkflows.runCommand(request);
           const output = typeof result.output === "string" ? result.output : JSON.stringify(result.data ?? result, null, 2);
           commandsBySession.set(sessionKey, { running: true, name: resolved.command.name, output });
+          if (resolved.command.name === "btw" || resolved.command.name === "side") {
+            const data = (result.data ?? {}) as Record<string, unknown>;
+            const sideSessionId =
+              typeof data.sessionId === "string" && data.sessionId.length > 0
+                ? data.sessionId
+                : undefined;
+            const question = typeof data.question === "string" ? data.question.trim() : "";
+            if (sideSessionId) {
+              // The hidden branch is a real session: show it, and send the
+              // question there. If the send is refused the draft stays in that
+              // session's composer so the person can retry.
+              deps.selectCreatedSession(sideSessionId);
+              if (question) {
+                deps.store.setDraft(sideSessionId, question);
+                const ticket = queueView(sideSessionId, { message: question, attachments: [] }, captured);
+                if (ticket && (ticket.admission.kind === "dispatching" || ticket.admission.kind === "queued")) {
+                  deps.store.setDraft(sideSessionId, "");
+                }
+              }
+              // The hidden branch is a real session route: the view has to
+              // switch to it, not only the application's selection, or the
+              // person stays on the parent conversation with no way back.
+              input.onSessionCreated?.(sideSessionId, true);
+            }
+          }
           publish();
           return { kind: "command-completed", output };
         } catch (error) {

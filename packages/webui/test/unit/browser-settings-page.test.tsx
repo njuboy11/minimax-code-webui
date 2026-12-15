@@ -225,6 +225,40 @@ describe("the installation key's dialog", () => {
   });
 });
 
+describe("the 浏览器 page shows extension status and offers uninstall", () => {
+  it("renders the extension status rows and the uninstall action", () => {
+    const markup = renderToStaticMarkup(<BrowserSettingsPage />);
+    expect(markup).toContain('data-testid="browser-extension-status"');
+    expect(markup).toContain('data-testid="browser-extension-status-chrome"');
+    expect(markup).toContain('data-testid="browser-extension-status-edge"');
+    expect(markup).toContain('data-webui-extension-state="off"');
+    expect(markup).toContain("未开启");
+    expect(markup).toContain('data-testid="browser-extension-uninstall"');
+    expect(markup).toContain("卸载浏览器扩展");
+    // Without a host the uninstall action is disabled rather than offered as
+    // a button that would silently do nothing.
+    expect(markup).toMatch(/<button[^>]*data-testid="browser-extension-uninstall"[^>]*disabled=""/u);
+  });
+
+  it("says the browser keeps the extension and names chrome://extensions", () => {
+    const source = readFileSync(
+      fileURLToPath(
+        new URL(
+          "../../src/client/features/browser/ui/BrowserSettingsPage.public.tsx",
+          import.meta.url,
+        ),
+      ),
+      "utf8",
+    );
+    expect(source).toContain("chrome://extensions");
+    expect(source).toContain('toast.success(');
+    // The host revokes pairing credentials through the authorization write; it
+    // does not pretend to delete files inside the browser.
+    expect(source).toContain("owner.toggle({ surface: \"chrome\", enabled: false })");
+    expect(source).toContain("owner.toggle({ surface: \"edge\", enabled: false })");
+  });
+});
+
 describe("the 个性化 page no longer carries the browser settings", () => {
   it("keeps the browser business's settings out of this business's page", () => {
     // The browser switches are their own tab. Leaving them here as well would

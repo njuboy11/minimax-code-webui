@@ -13,6 +13,32 @@
   /* The host stacks the toolbar over the stage, so the stage is the child that
    * gives up height rather than the toolbar: a chrome row that grows would push
    * the picture — the thing the person is looking at — off the panel. */
+  /* The extension status cell: the connection badge and the refresh control
+   * sit together at the row's end; the badge keeps its text on one line so a
+   * narrow settings column never wraps it over the button. */
+  .webui-browser-extension-status-cell {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--spacing_8);
+  }
+  .webui-browser-extension-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px var(--spacing_8);
+    border-radius: var(--radius_full);
+    background: var(--bg_interaction_secondary_default);
+    color: var(--text_default_secondary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+    white-space: nowrap;
+  }
+  .webui-browser-extension-badge.is-connected {
+    background: var(--bg_status_positive);
+    color: var(--text_default_primary);
+  }
+
   .webui-browser-host {
     display: flex;
     flex-direction: column;

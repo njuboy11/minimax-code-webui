@@ -18,6 +18,7 @@ import type { WebuiTranscriptItem } from "../contracts/transcript-view.js";
 import type { WebuiTranscriptCommands } from "../contracts/session-read-port.js";
 import type { WebuiQuestionnaireRequest } from "../../../../shared/contracts/interactions.js";
 import { scrollWebuiTargetIntoView } from "../../../bindings/browser-effects.js";
+import { useWebuiBrowserCapabilities } from "../../../bindings/browser-capabilities.js";
 import { WebuiInline, WebuiStack } from "../../../ui/layout-primitives.js";
 import { useWebuiToastError } from "../../../ui/toast.js";
 
@@ -33,6 +34,7 @@ import {
 } from "../bindings/use-transcript-scroll.js";
 import { WebuiWorkspaceFileUrlProvider } from "./markdown.public.js";
 import { WebuiButton } from "../../../ui/button.js";
+import { buildWebuiQuoteContext } from "../projection/chat-selection.js";
 
 import { FeedbackBusy, FeedbackEmpty, FeedbackLiveRegion } from "../../../ui/feedback.js";
 const EMPTY_TRANSCRIPT_PAGE: WebuiClientMessagePage = {};
@@ -151,6 +153,7 @@ function WebuiSessionTranscriptView({
   onOpenFile,
   onOpenTurnReview,
   onOpenPlanFile,
+  onQuote,
 }: {
   readonly sessionId: string;
   readonly initialMessages?: WebuiClientMessagePage;
@@ -162,6 +165,8 @@ function WebuiSessionTranscriptView({
   readonly onOpenFile?: (input: { readonly sessionId: string; readonly workspaceDir: string; readonly reference: WebuiMessageFileReference }) => void;
   readonly onOpenTurnReview?: (command: Extract<WorkspacePanelCommand, { type: "open-turn-review" }>) => void;
   readonly onOpenPlanFile?: (input: { readonly sessionId: string; readonly path: string; readonly content: string }) => void;
+  /** A selected excerpt (optionally commented) to bring back to the composer. */
+  readonly onQuote?: (context: string) => void;
   readonly answerPlanBuild?: (request: WebuiQuestionnaireRequest) => Promise<void>;
   readonly transcriptCommands?: WebuiTranscriptCommands;
 }): ReactElement {
@@ -183,6 +188,7 @@ function WebuiSessionTranscriptView({
   // from it is a state pretending to be a message.
   useWebuiToastError(error === undefined ? undefined : `Unable to load messages: ${error}`);
   const transcriptRef = useRef<HTMLElement | null>(null);
+  const { dom: browserDom } = useWebuiBrowserCapabilities();
   const stream = useWebuiSessionStream(sessionId);
   const streamPhase = stream.phase;
   // The plan file is a MESSAGE in the transcript, not a floating card: the
@@ -262,6 +268,106 @@ function WebuiSessionTranscriptView({
         : null,
     [groups, hoveredTurnId],
   );
+  // Selected-text quoting: a selection inside the transcript raises a small
+  // floating toolbar with 「引用到对话」 and 「评论」. The selection text and its
+  // viewport rectangle are read on selectionchange/pointerup; the toolbar sits
+  // in fixed coordinates so scrolling the transcript cannot detach it from the
+  // selection it acts on.
+  const [quoteToolbar, setQuoteToolbar] = useState<{
+    readonly text: string;
+    readonly top: number;
+    readonly left: number;
+  }>();
+  const [commentMode, setCommentMode] = useState(false);
+  const [commentText, setCommentText] = useState("");
+  // Opening the comment field moves focus into it, which clears the document
+  // selection; the draft must not be dismissed by the selection it no longer
+  // needs. A ref is read at event time, so the autoFocus selectionchange that
+  // lands before the effect re-subscribes sees the draft as open.
+  const commentOpenRef = useRef(false);
+  useEffect(() => {
+    if (!onQuote || typeof window === "undefined") return undefined;
+    const section = transcriptRef.current;
+    const dismiss = () => {
+      setQuoteToolbar(undefined);
+      setCommentMode(false);
+      setCommentText("");
+    };
+    const measure = () => {
+      if (commentOpenRef.current) return;
+      const selection = window.getSelection();
+      if (!selection || selection.rangeCount === 0 || selection.isCollapsed || !section) {
+        dismiss();
+        return;
+      }
+      const range = selection.getRangeAt(0);
+      const anchor = range.commonAncestorContainer;
+      const node = anchor.nodeType === 1 ? (anchor as Element) : anchor.parentElement;
+      if (!node || !section.contains(node)) {
+        dismiss();
+        return;
+      }
+      const text = selection.toString().trim();
+      if (!text) {
+        dismiss();
+        return;
+      }
+      const rect = range.getBoundingClientRect();
+      const viewportWidth = window.innerWidth || 1024;
+      const viewportHeight = window.innerHeight || 768;
+      const left = Math.min(Math.max(rect.left + rect.width / 2, 110), Math.max(110, viewportWidth - 110));
+      const above = rect.top - 52 >= 8;
+      const top = above ? rect.top - 52 : Math.min(rect.bottom + 12, viewportHeight - 52);
+      setQuoteToolbar((current) =>
+        current && current.text === text && Math.abs(current.top - top) < 1 && Math.abs(current.left - left) < 1
+          ? current
+          : { text, top, left },
+      );
+    };
+    let frame = 0;
+    const schedule = () => {
+      // The DOM selection updates around the pointer event; measuring on the
+      // next frame sees the final range.
+      if (frame) window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        measure();
+      });
+    };
+    const stopSelectionWatch = browserDom.listenForSelectionChange(schedule);
+    section?.addEventListener("pointerup", schedule);
+    section?.addEventListener("keyup", schedule);
+    const onScroll = () => {
+      // A fixed toolbar over a scrolled-away selection is a toolbar pointing at
+      // text that is no longer there; an open comment draft keeps its anchor.
+      if (commentOpenRef.current) return;
+      dismiss();
+    };
+    section?.addEventListener("scroll", onScroll, true);
+    return () => {
+      stopSelectionWatch();
+      if (frame) window.cancelAnimationFrame(frame);
+      section?.removeEventListener("pointerup", schedule);
+      section?.removeEventListener("keyup", schedule);
+      section?.removeEventListener("scroll", onScroll, true);
+    };
+  }, [onQuote, browserDom]);
+  const clearSelection = () => {
+    commentOpenRef.current = false;
+    if (typeof window !== "undefined") window.getSelection()?.removeAllRanges();
+    setQuoteToolbar(undefined);
+    setCommentMode(false);
+    setCommentText("");
+  };
+  const submitQuote = (comment?: string) => {
+    if (!quoteToolbar || !onQuote) return;
+    const context = buildWebuiQuoteContext({
+      text: quoteToolbar.text,
+      ...(comment ? { comment } : {}),
+    });
+    if (context) onQuote(context);
+    clearSelection();
+  };
   const activateNavigatorTick = (turnId: string) => {
     const anchor = transcriptRef.current?.querySelector<HTMLElement>(
       turnNavigatorAnchorSelector(turnId),
@@ -427,6 +533,83 @@ function WebuiSessionTranscriptView({
         }
         onTickActivate={(turnId) => activateNavigatorTick(turnId)}
       />
+      {quoteToolbar && onQuote ? (
+        <div
+          className="webui-chat-selection-toolbar"
+          data-webui-chat-selection-toolbar="true"
+          role="toolbar"
+          aria-label="选中文字的引用操作"
+          style={{ top: `${quoteToolbar.top}px`, left: `${quoteToolbar.left}px` }}
+          onMouseDown={(event) => event.preventDefault()}
+        >
+          {commentMode ? (
+            <>
+              <input
+                className="webui-chat-selection-comment"
+                data-webui-chat-selection-comment="true"
+                aria-label="评论"
+                placeholder="添加评论…"
+                value={commentText}
+                autoFocus
+                onChange={(event) => setCommentText(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    submitQuote(commentText);
+                  }
+                  if (event.key === "Escape") {
+                    event.preventDefault();
+                    commentOpenRef.current = false;
+                    setCommentMode(false);
+                    setCommentText("");
+                  }
+                }}
+              />
+              <WebuiButton
+                variant="primary"
+                size="inline"
+                data-testid="chat-selection-comment-submit"
+                onClick={() => submitQuote(commentText)}
+              >
+                引用
+              </WebuiButton>
+              <WebuiButton
+                variant="plain"
+                size="inline"
+                onClick={() => {
+                  commentOpenRef.current = false;
+                  setCommentMode(false);
+                  setCommentText("");
+                }}
+              >
+                取消
+              </WebuiButton>
+            </>
+          ) : (
+            <>
+              <WebuiButton
+                variant="secondary"
+                size="inline"
+                data-testid="chat-selection-quote"
+                onClick={() => submitQuote()}
+              >
+                引用到对话
+              </WebuiButton>
+              <WebuiButton
+                variant="plain"
+                size="inline"
+                data-testid="chat-selection-comment"
+                onClick={() => {
+                  commentOpenRef.current = true;
+                  setCommentMode(true);
+                }}
+              >
+                评论
+              </WebuiButton>
+            </>
+          )}
+        </div>
+      ) : null}
     </section>
     </WebuiWorkspaceFileUrlProvider>
   );

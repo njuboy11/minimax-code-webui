@@ -625,6 +625,57 @@
     display: none;
   }
 
+  /* ---- Conversation placement: left / right / fullscreen ---- */
+  html[data-webui-chat-placement="left"] .webui-session-layout,
+  html[data-webui-chat-placement="right"] .webui-session-layout {
+    align-items: stretch;
+  }
+  html[data-webui-chat-placement="left"] .webui-session-layout .webui-session-scroll-viewport,
+  html[data-webui-chat-placement="right"] .webui-session-layout .webui-session-scroll-viewport {
+    align-items: stretch;
+  }
+  html[data-webui-chat-placement="left"] .webui-session-layout .message-list,
+  html[data-webui-chat-placement="left"] .webui-session-layout .webui-session-composer-overlay > * {
+    margin-left: var(--spacing_24);
+    margin-right: auto;
+  }
+  html[data-webui-chat-placement="right"] .webui-session-layout .message-list,
+  html[data-webui-chat-placement="right"] .webui-session-layout .webui-session-composer-overlay > * {
+    margin-left: auto;
+    margin-right: var(--spacing_24);
+  }
+  html[data-webui-chat-placement="left"] .webui-session-layout .webui-conversation-width-handle,
+  html[data-webui-chat-placement="right"] .webui-session-layout .webui-conversation-width-handle,
+  html[data-webui-chat-placement="fullscreen"] .webui-session-layout .webui-conversation-width-handle {
+    display: none;
+  }
+  html[data-webui-chat-placement="fullscreen"] .webui-session-layout {
+    --webui-chat-content-width: max(0px, calc(var(--webui-conversation-column-width, 100%) - 96px));
+  }
+  html[data-webui-chat-placement="fullscreen"] .webui-session-layout .webui-session-composer-overlay {
+    padding-right: var(--spacing_32, 32px);
+    padding-left: var(--spacing_32, 32px);
+  }
+  html[data-webui-chat-placement="fullscreen"] [data-webui-shell-region="rail"],
+  html[data-webui-chat-placement="fullscreen"] .webui-rail,
+  html[data-webui-chat-placement="fullscreen"] [aria-label="Resize navigation"] {
+    display: none;
+  }
+
+  /* ---- Floating composer card ---- */
+  html[data-webui-floating-composer="true"] .webui-session-layout .webui-session-composer-overlay {
+    padding-right: var(--spacing_24);
+    padding-bottom: var(--spacing_28, 28px);
+    padding-left: var(--spacing_24);
+    background: transparent;
+  }
+  html[data-webui-floating-composer="true"] .webui-session-layout .webui-composer-card {
+    border: 1px solid var(--border_default);
+    border-radius: 22px;
+    background: var(--bg_default_primary);
+    box-shadow: 0 14px 40px var(--shadow_default);
+  }
+
   /* ---- Interface density: compact ---- */
   html[data-webui-density="compact"] .webui-settings-page {
     gap: var(--spacing_12);

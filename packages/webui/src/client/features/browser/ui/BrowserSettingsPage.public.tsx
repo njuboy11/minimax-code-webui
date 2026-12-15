@@ -16,27 +16,79 @@
 // a switch moved here reaches the panel in the tool area without the panel
 // re-reading the host.
 
-import { useCallback, useEffect, type ReactElement } from "react";
+import { useCallback, useEffect, useState, type ReactElement } from "react";
 
 import { SettingsPage, SettingsRow, SettingsSection } from "../../../ui/settings-layout.js";
-import { WebuiButtonLink } from "../../../ui/button.js";
+import { WebuiButton, WebuiButtonLink } from "../../../ui/button.js";
+import { WebuiDialog, WebuiDialogActions } from "../../../ui/dialog.js";
 import { useWebuiPortSlice } from "../../../bindings/port-slices-context.js";
+import { useWebuiBrowserCapabilities } from "../../../bindings/browser-capabilities.js";
+import { useWebuiToast } from "../../../ui/toast.js";
 import {
   useWebuiBrowserAuthorization,
   useWebuiBrowserAuthorizationState,
 } from "../bindings/use-browser-authorization.public.js";
 import type { WebuiBrowserAuthorizationToggle } from "../contracts/browser-port.js";
+import type { WebuiBridgeBrowserSurface } from "../../../../shared/contracts/browser.js";
 import {
   BrowserAuthorizationSwitches,
   BrowserInstallationKey,
 } from "./BrowserAuthorizationSwitches.public.js";
 
+const BRIDGE_EXTENSION_ROWS: readonly {
+  readonly surface: WebuiBridgeBrowserSurface;
+  readonly title: string;
+}[] = [
+  { surface: "chrome", title: "Google Chrome" },
+  { surface: "edge", title: "Microsoft Edge" },
+];
+
+type ExtensionProbeState =
+  | { readonly kind: "idle" }
+  | { readonly kind: "loading" }
+  | { readonly kind: "connected"; readonly targets: number }
+  | { readonly kind: "disconnected" }
+  | { readonly kind: "error"; readonly detail: string };
+
+const INITIAL_PROBES: Readonly<Record<WebuiBridgeBrowserSurface, ExtensionProbeState>> = {
+  chrome: { kind: "idle" },
+  edge: { kind: "idle" },
+};
+
+function describeExtensionProbe(probe: ExtensionProbeState, authorized: boolean): string {
+  if (!authorized) return "未授权：打开上方开关后才能连接扩展。";
+  switch (probe.kind) {
+    case "idle":
+    case "loading":
+      return "正在检测扩展连接…";
+    case "connected":
+      return probe.targets > 0
+        ? `扩展已连接，发现 ${probe.targets} 个标签页。`
+        : "扩展已连接，暂无打开的标签页。";
+    case "disconnected":
+      return "扩展未连接：请在浏览器中打开并配对扩展，然后点「刷新状态」。";
+    case "error":
+      return `检测失败：${probe.detail}`;
+  }
+}
+
+function extensionErrorCode(error: unknown): string {
+  if (error && typeof error === "object" && "code" in error) {
+    const code = (error as { readonly code?: unknown }).code;
+    if (typeof code === "string") return code;
+  }
+  return "";
+}
+
 export function BrowserSettingsPage(): ReactElement {
   const owner = useWebuiBrowserAuthorization();
   const state = useWebuiBrowserAuthorizationState();
+  const port = useWebuiPortSlice("browser");
+  const toast = useWebuiToast();
+  const { dom } = useWebuiBrowserCapabilities();
   // The package is the host's, and the host knows where it is: the port builds
   // the URL because only it knows the token the route checks.
-  const packageUrl = useWebuiPortSlice("browser")?.browserExtensionPackageUrl?.();
+  const packageUrl = port?.browserExtensionPackageUrl?.();
 
   // The read is the owner's, and it is asked for once per mount: a second
   // caller re-reads the same answer rather than keeping a second copy of it.
@@ -56,6 +108,80 @@ export function BrowserSettingsPage(): ReactElement {
   // has said anything yet.
   const authorization = state?.status === "ready" ? state.authorization : undefined;
   const disabled = state === undefined || !state.canWrite || state.pending;
+  const [probes, setProbes] = useState(INITIAL_PROBES);
+  const [probeEpoch, setProbeEpoch] = useState(0);
+  const [confirmUninstall, setConfirmUninstall] = useState(false);
+  const [uninstalling, setUninstalling] = useState(false);
+
+  /* A bridged surface answers whether an extension session is live by listing
+   * its targets: the runtime refuses with `browser_provider_unavailable` when
+   * no paired extension is connected and with `browser_surface_not_authorized`
+   * when the switch is off. That refusal is the status probe — no second
+   * bridge endpoint is invented for it. */
+  useEffect(() => {
+    const listTargets = port?.listBrowserTargets;
+    if (!listTargets || !authorization) return undefined;
+    let cancelled = false;
+    for (const { surface } of BRIDGE_EXTENSION_ROWS) {
+      if (!authorization[surface]) {
+        setProbes((current) => ({ ...current, [surface]: { kind: "idle" } }));
+        continue;
+      }
+      setProbes((current) => ({ ...current, [surface]: { kind: "loading" } }));
+      void Promise.resolve(listTargets({ surface })).then((result) => {
+        if (cancelled) return;
+        setProbes((current) => ({
+          ...current,
+          [surface]: { kind: "connected", targets: result.targets.length },
+        }));
+      }).catch((error: unknown) => {
+        if (cancelled) return;
+        const code = extensionErrorCode(error);
+        if (code === "browser_provider_unavailable" || code === "browser_extension_disconnected") {
+          setProbes((current) => ({ ...current, [surface]: { kind: "disconnected" } }));
+          return;
+        }
+        setProbes((current) => ({
+          ...current,
+          [surface]: {
+            kind: "error",
+            detail: error instanceof Error ? error.message : String(error),
+          },
+        }));
+      });
+    }
+    return () => { cancelled = true; };
+  }, [port, authorization?.chrome, authorization?.edge, probeEpoch]);
+
+  const canUninstall = state !== undefined && state.canWrite && !state.pending && !uninstalling;
+
+  /* Uninstalling the extension from this host cannot delete files out of the
+   * person's browser. What the host does own is the pairing: switching each
+   * bridge surface off makes the runtime revoke that surface's credential,
+   * close the live extension session and refuse the old credential from then
+   * on. The confirmation says exactly that, and points at the browser's own
+   * extensions page for the half the browser owns. */
+  const uninstallExtension = async (): Promise<void> => {
+    if (!owner) return;
+    setUninstalling(true);
+    try {
+      await owner.toggle({ surface: "chrome", enabled: false });
+      await owner.toggle({ surface: "edge", enabled: false });
+      const failure = owner.getSnapshot().error;
+      if (failure) toast.error(`卸载失败：${failure}`);
+      else {
+        toast.success(
+          "浏览器扩展连接已卸载：本机配对凭证已撤销，扩展授权已关闭。请在 chrome://extensions 中移除扩展程序。",
+        );
+      }
+      setProbeEpoch((current) => current + 1);
+    } catch (error) {
+      toast.error(`卸载失败：${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setUninstalling(false);
+      setConfirmUninstall(false);
+    }
+  };
 
   return (
     <SettingsPage testId="content-body">
@@ -67,7 +193,96 @@ export function BrowserSettingsPage(): ReactElement {
       <BrowserInstallationKey
         readKey={state?.canReadInstallationKey && owner ? owner.readInstallationKey : undefined}
       />
+      <SettingsSection
+        title="浏览器扩展状态"
+        testId="browser-extension-status"
+        hint="扩展通过本机桥接连接；状态表示当前是否有已配对的扩展在线。"
+      >
+        {BRIDGE_EXTENSION_ROWS.map((row) => {
+          const authorized = authorization?.[row.surface] === true;
+          const probe = probes[row.surface];
+          const connected = authorized && probe.kind === "connected";
+          return (
+            <SettingsRow
+              key={row.surface}
+              title={row.title}
+              description={describeExtensionProbe(probe, authorized)}
+              testId={`browser-extension-status-${row.surface}-row`}
+            >
+              <div className="webui-browser-extension-status-cell">
+                <span
+                  className={`webui-browser-extension-badge${connected ? " is-connected" : ""}`}
+                  data-testid={`browser-extension-status-${row.surface}`}
+                  data-webui-extension-state={connected ? "connected" : authorized ? "disconnected" : "off"}
+                >
+                  {connected ? "已连接" : authorized ? "未连接" : "未开启"}
+                </span>
+                <WebuiButton
+                  variant="secondary"
+                  size="compact"
+                  data-testid={`browser-extension-refresh-${row.surface}`}
+                  disabled={!authorized || state === undefined}
+                  onClick={() => setProbeEpoch((current) => current + 1)}
+                >
+                  刷新状态
+                </WebuiButton>
+              </div>
+            </SettingsRow>
+          );
+        })}
+        <SettingsRow
+          title="卸载浏览器扩展"
+          description="撤销本机保存的 Chrome / Edge 桥接凭证并关闭浏览器授权；扩展程序本身需要你前往 chrome://extensions 手动移除。"
+          testId="browser-extension-uninstall-row"
+        >
+          <WebuiButton
+            variant="danger"
+            size="compact"
+            data-testid="browser-extension-uninstall"
+            disabled={!canUninstall}
+            onClick={() => setConfirmUninstall(true)}
+          >
+            卸载扩展
+          </WebuiButton>
+        </SettingsRow>
+      </SettingsSection>
       <BrowserExtensionPackage packageUrl={packageUrl} />
+      {confirmUninstall ? (
+        <WebuiDialog
+          id="browser-extension-uninstall-dialog"
+          open
+          title="确认卸载浏览器扩展？"
+          description="将撤销本机保存的 Chrome 与 Edge 桥接配对凭证并关闭浏览器授权，正在连接的扩展会立即断开。浏览器里的扩展程序本身不会被删除，如需删除请前往 chrome://extensions。"
+          onClose={() => {
+            if (!uninstalling) setConfirmUninstall(false);
+          }}
+          portalTarget={dom.portalTarget()}
+          width="compact"
+          role="alertdialog"
+          testId="browser-extension-uninstall-dialog"
+          footer={<WebuiDialogActions>
+            <WebuiButton
+              variant="secondary"
+              size="dialog"
+              disabled={uninstalling}
+              onClick={() => setConfirmUninstall(false)}
+            >
+              取消
+            </WebuiButton>
+            <WebuiButton
+              variant="danger"
+              size="dialog"
+              data-testid="browser-extension-uninstall-confirm"
+              disabled={uninstalling}
+              onClick={() => {
+                void uninstallExtension();
+              }}
+            >
+              {uninstalling ? "卸载中…" : "卸载"}
+            </WebuiButton>
+          </WebuiDialogActions>}
+        />
+      ) : null}
     </SettingsPage>
   );
 }

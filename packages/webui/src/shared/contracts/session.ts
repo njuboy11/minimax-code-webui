@@ -202,6 +202,15 @@ export interface WebuiCreateSessionRequest {
    * runtime's own default (`coding`), so an older client is unchanged.
    */
   readonly appMode?: "coding" | "work";
+  /**
+   * Side-session fields (the Runtime `peek_btw_session` branch behind
+   * `/btw` / `/side`). They are optional so ordinary creations are unchanged
+   * and an older runtime never sees them.
+   */
+  readonly parentSessionId?: string;
+  readonly title?: string;
+  readonly visibility?: string;
+  readonly purpose?: string;
 }
 
 /**

@@ -38,7 +38,13 @@ export function sectionWebuiSlashPalette<T extends WebuiSlashPaletteFields>(
     entry.source_type === -1 || entry.paletteSection === "special";
   const inDefault: T[] = [];
   const inSkills: T[] = [];
-  for (const skill of skills) (isInDefault(skill) ? inDefault : inSkills).push(skill);
+  // A built-in already owns its name: the runtime's skill roster also lists
+  // `init`, and offering it twice would show two identical rows.
+  const builtinNames = new Set(builtins.map((entry) => entry.name));
+  for (const skill of skills) {
+    if (builtinNames.has(skill.name)) continue;
+    (isInDefault(skill) ? inDefault : inSkills).push(skill);
+  }
   const taggedSkills: T[] = inSkills.map((entry) => ({
     ...entry,
     paletteSection: entry.paletteSection ?? "skills",

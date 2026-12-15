@@ -19,7 +19,7 @@
 // region they belong to instead.
 
 import { Fragment, type ReactElement, type RefObject } from "react";
-import { IconX } from "@tabler/icons-react";
+import { IconBrandChrome, IconX } from "@tabler/icons-react";
 
 import { WebuiDropdown, type WebuiDropdownPlacementArgs } from "../../../ui/Dropdown.js";
 import {
@@ -35,6 +35,7 @@ import { WebuiIconAttach, WebuiIconPlugins, WebuiIconProjectAdd } from "../../..
 /** One row the `@` list can offer. */
 export type WebuiComposerMentionChoice =
   | { readonly kind: "plugin"; readonly name: string; readonly label: string; readonly detail?: string; readonly section: string }
+  | { readonly kind: "browser"; readonly name: string; readonly label: string; readonly detail?: string; readonly section: string }
   | { readonly kind: "local-file"; readonly label: string; readonly section: string }
   | { readonly kind: "local-folder"; readonly label: string; readonly section: string };
 
@@ -44,6 +45,7 @@ export type WebuiComposerCommandSuggestion = SlashCommandEntry;
 function MentionChoiceIcon({ choice }: { readonly choice: WebuiComposerMentionChoice }): ReactElement {
   switch (choice.kind) {
     case "plugin": return <WebuiIconPlugins className="webui-composer-mention-icon" />;
+    case "browser": return <IconBrandChrome className="webui-composer-mention-icon" aria-hidden="true" size={16} stroke={1.7} />;
     case "local-file": return <WebuiIconAttach className="webui-composer-mention-icon" />;
     case "local-folder": return <WebuiIconProjectAdd className="webui-composer-mention-icon" />;
   }
@@ -215,7 +217,7 @@ export function WebuiComposerEditorStaging({
                 <MentionChoiceIcon choice={choice} />
                 <span className="webui-composer-mention-copy">
                   <span>{choice.label}</span>
-                  {choice.kind === "plugin" && choice.detail ? <small>{choice.detail}</small> : null}
+                  {(choice.kind === "plugin" || choice.kind === "browser") && choice.detail ? <small>{choice.detail}</small> : null}
                 </span>
               </WebuiButton>
             </Fragment>

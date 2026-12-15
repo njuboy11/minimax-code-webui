@@ -15,9 +15,9 @@
 // `show-conversation`.
 
 /** Which entry point of plugin management opened it. The component carries
- * more areas (`apps`, `mcp`, `agents`) but only these two are reachable from
- * outside the page, so only these two are part of the shell's own state. */
-export type WebuiPluginManagementArea = "plugins" | "skills";
+ * more areas (`apps`, `mcp`) than the shell names here; `agents` joined the
+ * shell's own state with the rail's 「自定义 Agent」 entry. */
+export type WebuiPluginManagementArea = "plugins" | "skills" | "agents";
 
 export type WebuiShellSurface =
   | { readonly kind: "conversation" }

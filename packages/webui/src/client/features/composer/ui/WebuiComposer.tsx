@@ -200,11 +200,14 @@ export function WebuiComposer({
   seedAttachment,
   bunnyAction,
   bunnyModelReadout,
+  focusRequest,
 }: {
   readonly sessionId?: string;
   readonly sessionLayout?: boolean;
   readonly usageQuota?: WebuiUsageQuotaResult;
   readonly agentName: string;
+  /** 递增的聚焦请求：引用转录后把焦点交回输入框，并把光标落到末尾。 */
+  readonly focusRequest?: number;
   readonly createSessionWorkspaceDir?: string;
   readonly onWorkspaceChange: (workspaceDir?: string) => void;
   /** Open state for the workspace picker; owned by the parent so the
@@ -468,6 +471,14 @@ export function WebuiComposer({
   // re-derive whether a slash token is under it.
   const composerCaret = composerInput.caret;
   const textareaRef = composerInput.textareaRef;
+  useEffect(() => {
+    if (!focusRequest) return;
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    textarea.focus();
+    const end = textarea.value.length;
+    textarea.setSelectionRange(end, end);
+  }, [focusRequest, textareaRef]);
   // The goal and plan input modes, with the enable probe, the goal re-read and
   // the one piece of state they need.
   const goalInput = useComposerGoalMode({
@@ -707,11 +718,20 @@ export function WebuiComposer({
       )
     : [];
   const mentionQuery = mentionRange?.query.toLocaleLowerCase() ?? "";
+  /* `@Chrome` names the extension-backed browser as a reference. It joins the
+   * list whenever the typed query matches its own name (an empty query matches
+   * everything), so `@chr` narrows to it the same way `@` shows it. */
+  const browserMentionMatches = "chrome".includes(mentionQuery)
+    || "浏览器".includes(mentionQuery)
+    || (mentionQuery.length > 0 && "browser".includes(mentionQuery));
   const mentionSuggestions: readonly WebuiComposerMentionChoice[] = mentionRange
     ? [
         ...composerCatalogue.plugins
           .filter((plugin) => `${plugin.displayName} ${plugin.name}`.toLocaleLowerCase().includes(mentionQuery))
           .map((plugin) => ({ kind: "plugin" as const, name: plugin.name, label: plugin.displayName, detail: plugin.description, section: "插件" })),
+        ...(browserMentionMatches
+          ? [{ kind: "browser" as const, name: "Chrome", label: "@Chrome", detail: "引用 Chrome 浏览器", section: "浏览器" }]
+          : []),
         { kind: "local-file" as const, label: "添加本地文件", section: "本地资源" },
         { kind: "local-folder" as const, label: "添加本地文件夹", section: "本地资源" },
       ]
@@ -776,7 +796,7 @@ export function WebuiComposer({
   };
   const chooseMention = (choice: WebuiComposerMentionChoice) => {
     setMentionRange(undefined);
-    if (choice.kind === "plugin") {
+    if (choice.kind === "plugin" || choice.kind === "browser") {
       replaceMention(`@${choice.name}`);
       return;
     }

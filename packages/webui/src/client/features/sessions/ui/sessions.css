@@ -149,6 +149,29 @@
     line-height: var(--line_height_16);
   }
 
+  /* The Agent Team section in the rail: a labelled group of agents a person
+   * can start a task with, ending in the custom-agent entry. The border matches
+   * the navigation group so the rail reads as one stack of sections. */
+  .webui-rail-agent-team {
+    display: flex;
+    flex-direction: column;
+    margin-top: var(--spacing_4);
+    border-top: 1px solid var(--border_light);
+    padding-top: var(--spacing_8);
+  }
+  .webui-rail-agent-team-label {
+    padding: 0 var(--spacing_8) var(--spacing_4);
+    color: var(--text_default_tertiary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+  .webui-rail-agent-team-hint {
+    padding: var(--spacing_4) var(--spacing_8);
+    color: var(--text_default_tertiary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+
   /* The right-hand end of a rail row: how long ago the session last did
    * something, and a spinner while a turn holds it. The runtime runs sessions
    * in parallel, so without this a task that finished in the background is

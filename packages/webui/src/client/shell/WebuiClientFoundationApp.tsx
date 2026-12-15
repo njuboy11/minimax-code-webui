@@ -51,6 +51,7 @@ import {
 } from "../features/shell/projection/shell-surface.js";
 import { ConversationUsageBanner } from "../features/account/ui/ConversationUsageBanner.js";
 import { PluginCatalogue } from "../features/plugins/ui/PluginCatalogue.js";
+import { AgentTeamRailSection } from "./AgentTeamRailSection.js";
 import { WebuiComposer } from "../features/composer/ui/WebuiComposer.js";
 import { WebuiExternalDeletionNotice } from "../features/sessions/ui/ExternalDeletionDraftNotice.public.js";
 import { WebuiSessionTranscript } from "../features/transcript/ui/SessionTranscript.js";
@@ -339,6 +340,10 @@ export function WebuiClientFoundationApp(
   // conversation rather than floating above it, so the rail stays the only way
   // back out of it — every conversation navigation has to return here.
   const [shellSurface, setShellSurface] = useState(initialWebuiShellSurface);
+  /* Bumped by the rail's 「自定义 Agent」 entry so the plugin page opens its
+   * create-agent form on every click, including one after the form was closed
+   * while the page stayed mounted. Reset when the plugin surface closes. */
+  const [agentCreateSignal, setAgentCreateSignal] = useState(0);
   const dispatchShellSurface = useCallback((command: WebuiShellSurfaceCommand) => {
     setShellSurface((current) => reduceWebuiShellSurface(current, command));
   }, []);
@@ -740,8 +745,12 @@ export function WebuiClientFoundationApp(
     [dispatchShellSurface],
   );
   const openPluginManagement = useCallback((area: WebuiPluginManagementArea) => {
+    if (area !== "agents") setAgentCreateSignal(0);
     dispatchShellSurface({ type: "open-plugin-management", area });
   }, [dispatchShellSurface]);
+  useEffect(() => {
+    if (!pluginManagementOpen) setAgentCreateSignal(0);
+  }, [pluginManagementOpen]);
   // The panel/tab state belongs to the workspace business: the shell reads the
   // slice for the session it shows and dispatches; it owns neither.
   const workspacePanelOwner = workspaceQueries.panel;
@@ -1154,6 +1163,17 @@ export function WebuiClientFoundationApp(
     (command) => dispatchWorkspacePanel(command),
     [dispatchWorkspacePanel],
   );
+  const [composerFocusRequest, setComposerFocusRequest] = useState(0);
+  // A1: a selected transcript excerpt becomes a <user-provided-context> block
+  // ahead of the draft, and the composer takes focus at the end so the person
+  // can keep typing their actual request.
+  const quoteTranscriptSelection = useCallback((context: string) => {
+    const key = composerKeyRef.current;
+    const current = composerStore.readDraft(key);
+    const existing = current.trim();
+    composerStore.setDraft(key, existing ? `${context}\n\n${current}` : `${context}\n\n`);
+    setComposerFocusRequest((count) => count + 1);
+  }, [composerStore]);
   const openTranscriptPlanFile = useCallback<NonNullable<ComponentProps<typeof WebuiSessionTranscript>["onOpenPlanFile"]>>(
     ({ sessionId: planSessionId, path, content }) => dispatchWorkspacePanel({
       type: "open-plan-file",
@@ -1205,6 +1225,31 @@ export function WebuiClientFoundationApp(
       ) : null}
     </>
   ) : undefined;
+  /* Starting a chat with an agent is one policy whether the click came from
+   * the plugin catalogue or the rail's Agent Team section: both go through the
+   * task use case, so the admission reservation and catalogue refresh happen
+   * once, here, with nothing mounted. */
+  const startAgentChat = useCallback(async (name: string) => {
+    const outcome = await application.taskSessions.submit({ name });
+    if (outcome.kind === "unsupported")
+      throw new Error("当前 WebUI 未连接会话创建服务");
+    if (outcome.kind === "busy") throw new Error("会话正在创建中，请稍后再试。");
+    if (outcome.kind === "creation-failed") throw new Error(outcome.error);
+    // The chat action opens what it created only while the claim that started
+    // the creation is still current.
+    if (outcome.selected) selectSession(outcome.sessionId);
+    handleSessionCreatedViewEffect(outcome.sessionId, outcome.selected, teamModeOff);
+  }, [application, selectSession, handleSessionCreatedViewEffect, teamModeOff]);
+  const openCustomAgentCreate = useCallback(() => {
+    setAgentCreateSignal((current) => current + 1);
+    dispatchShellSurface({ type: "open-plugin-management", area: "agents" });
+  }, [dispatchShellSurface]);
+  const agentTeamRailEntry = (
+    <AgentTeamRailSection
+      onChatWithAgent={startAgentChat}
+      onOpenCustomAgents={openCustomAgentCreate}
+    />
+  );
   // 「使用 Bunny 管理任务」, at the right of the band under the home input. It
   // is a way into Bunny's own conversation, not a second submit.
   const bunnyAction = bunnyAvailable ? (
@@ -1316,6 +1361,7 @@ export function WebuiClientFoundationApp(
               selectedSessionId={selectedSessionId}
               hasSearchResults={railPage.sessions.length > 0}
               {...(bunnyRailEntry === undefined ? {} : { bunnyEntry: bunnyRailEntry })}
+              agentTeamEntry={agentTeamRailEntry}
               projectList={{
                 teamModeLabel: props.teamModeLabel, page: railPage, treePage: railTreePage,
                 projectRecords, projectLoadError: projectState.error, query: railSearchQuery,
@@ -1387,24 +1433,29 @@ export function WebuiClientFoundationApp(
                   }}
                 />
               </WebuiZoneBoundary>
-              : pluginManagementArea ? <WebuiZoneBoundary zone="plugins"><PluginCatalogue initialArea={pluginManagementArea} selectedSessionId={selectedSessionId} onChatWithAgent={async (name) => {
-              // Plugin-chat creation is the same completion policy as the composer's
-              // and the goal path's: it goes through the task use case, so the
-              // admission reservation, the guarded transfer and the catalogue
-              // refresh happen once, here, with nothing mounted.
-              const outcome = await application.taskSessions.submit({ name });
-              if (outcome.kind === "unsupported")
-                throw new Error("当前 WebUI 未连接会话创建服务");
-              if (outcome.kind === "busy") throw new Error("会话正在创建中，请稍后再试。");
-              if (outcome.kind === "creation-failed") throw new Error(outcome.error);
-              // The rail's chat action opens what it created only while the claim
-              // that started the creation is still current.
-              if (outcome.selected) selectSession(outcome.sessionId);
-              handleSessionCreatedViewEffect(outcome.sessionId, outcome.selected, teamModeOff);
-              }} /></WebuiZoneBoundary> : <WebuiPage as="div" kind="content" className="contents">
+              : pluginManagementArea ? <WebuiZoneBoundary zone="plugins"><PluginCatalogue initialArea={pluginManagementArea} openCreateAgentSignal={agentCreateSignal} selectedSessionId={selectedSessionId} onChatWithAgent={startAgentChat} /></WebuiZoneBoundary> : <WebuiPage as="div" kind="content" className="contents">
             <ConversationSurface
               home={homeMode}
               title={selectedSession?.title}
+              sideSessionBanner={
+                selectedSession?.purpose === "peek_btw_session" ? (
+                  <div className="webui-side-session-banner" data-webui-side-session="true">
+                    <span className="webui-side-session-banner-text">
+                      临时旁路会话（/btw）：回答不会写入主会话上下文
+                    </span>
+                    {typeof selectedSession.parentSessionId === "string" && selectedSession.parentSessionId ? (
+                      <WebuiButton
+                        variant="quiet-secondary"
+                        size="inline"
+                        data-testid="side-session-return"
+                        onClick={() => selectSession(selectedSession.parentSessionId)}
+                      >
+                        返回主会话
+                      </WebuiButton>
+                    ) : null}
+                  </div>
+                ) : undefined
+              }
               progressOpen={progressPanelVisible}
               progressPanelAvailable={progressPanelFits}
               workspacePanelOpen={workspacePanel.open}
@@ -1493,6 +1544,7 @@ export function WebuiClientFoundationApp(
                   draft={draft}
                   onDraftChange={setDraft}
                   seedAttachment={memoryHandoff}
+                  focusRequest={composerFocusRequest}
                   inputHistory={composerState.history[composerKey] ?? []}
                   onInputSubmitted={recordComposerInput}
                   teamModeOff={composerTeamModeOff}
@@ -1527,6 +1579,7 @@ export function WebuiClientFoundationApp(
                   transcriptCommands={transcriptCommandsWithForkNavigation}
                   answerPlanBuild={planReviewWorkflow.answerPlanBuild}
                   onOpenPlanFile={openTranscriptPlanFile}
+                  onQuote={quoteTranscriptSelection}
                 /></WebuiZoneBoundary></Transcript> : null}
               </>}
               progressPanel={progressPanelContent}

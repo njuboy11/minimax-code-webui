@@ -15,6 +15,9 @@ export interface WebuiClientSession {
   readonly isDefaultWorkspace?: boolean;
   readonly sessionKind?: string;
   readonly parentSessionId?: string;
+  /** Runtime purpose, e.g. `peek_btw_session` for a `/btw` side session. */
+  readonly purpose?: string;
+  readonly visibility?: string;
   readonly archived?: boolean;
   readonly status?: unknown;
 }

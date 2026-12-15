@@ -109,6 +109,14 @@ export interface WebuiBrowserDom {
   readonly listenForClick: (listener: (event: MouseEvent) => void, capture?: boolean) => () => void;
   readonly listenForKeyDown: (listener: (event: KeyboardEvent) => void) => () => void;
   /**
+   * The document's selection changed.
+   *
+   * `selectionchange` fires on the document, so a transcript that offers a
+   * quote action over the selected text hears it through the platform rather
+   * than reaching for `document` directly.
+   */
+  readonly listenForSelectionChange: (listener: () => void) => () => void;
+  /**
    * The viewport was resized.
    *
    * A floating popup placed against a trigger has to follow it when the
@@ -257,6 +265,7 @@ export function createWebuiBrowserDom(
     listenForPointerDown: (listener, capture) => listen("pointerdown", listener, capture),
     listenForClick: (listener, capture) => listen("click", listener, capture),
     listenForKeyDown: (listener) => listen("keydown", listener),
+    listenForSelectionChange: (listener) => listen("selectionchange", () => listener()),
     listenForResize: (listener) => {
       if (!windowObject) return () => undefined;
       windowObject.addEventListener("resize", listener);

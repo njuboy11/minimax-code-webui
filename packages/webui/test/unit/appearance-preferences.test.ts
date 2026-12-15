@@ -58,6 +58,8 @@ describe("appearance preferences storage", () => {
     const prefs: WebuiAppearancePreferences = {
       density: "airy",
       chatWidth: "full",
+      chatPlacement: "right",
+      floatingComposer: true,
       uiFontFamily: "PingFang SC",
       uiFontWeight: "500",
       uiFontSize: "16",
@@ -67,11 +69,15 @@ describe("appearance preferences storage", () => {
     };
     writeWebuiAppearancePreferences(storage, prefs);
     expect(storage.snapshot()[WEBUI_APPEARANCE_STORAGE_KEYS.density]).toBe("airy");
+    expect(storage.snapshot()[WEBUI_APPEARANCE_STORAGE_KEYS.chatPlacement]).toBe("right");
+    expect(storage.snapshot()[WEBUI_APPEARANCE_STORAGE_KEYS.floatingComposer]).toBe("true");
     expect(readWebuiAppearancePreferences(storage)).toEqual(prefs);
 
     const bad = memoryStorage({
       [WEBUI_APPEARANCE_STORAGE_KEYS.density]: "huge",
       [WEBUI_APPEARANCE_STORAGE_KEYS.chatWidth]: "wide",
+      [WEBUI_APPEARANCE_STORAGE_KEYS.chatPlacement]: "diagonal",
+      [WEBUI_APPEARANCE_STORAGE_KEYS.floatingComposer]: "maybe",
       [WEBUI_APPEARANCE_STORAGE_KEYS.uiFontWeight]: "900",
       [WEBUI_APPEARANCE_STORAGE_KEYS.uiFontSize]: "99",
       [WEBUI_APPEARANCE_STORAGE_KEYS.codeFontSize]: "2",
@@ -93,6 +99,8 @@ describe("appearance preferences application", () => {
     applyWebuiAppearancePreferences(element, WEBUI_APPEARANCE_DEFAULTS);
     expect(attributes.get("data-webui-density")).toBe("comfortable");
     expect(attributes.get("data-webui-chat-width")).toBe("standard");
+    expect(attributes.get("data-webui-chat-placement")).toBe("center");
+    expect(attributes.has("data-webui-floating-composer")).toBe(false);
     expect(attributes.has("data-webui-ui-font-family")).toBe(false);
     expect(attributes.has("data-webui-ui-font-weight")).toBe(false);
     expect(attributes.has("data-webui-ui-font-size")).toBe(false);
@@ -151,6 +159,20 @@ describe("appearance preferences application", () => {
     expect(attributes.has("data-webui-code-font-weight")).toBe(false);
     expect(attributes.has("data-webui-code-font-size")).toBe(false);
     expect(properties.size).toBe(0);
+  });
+
+  it("applies the conversation placement and the floating composer as data attributes", () => {
+    const { element, attributes } = fakeElement();
+    applyWebuiAppearancePreferences(element, {
+      ...WEBUI_APPEARANCE_DEFAULTS,
+      chatPlacement: "fullscreen",
+      floatingComposer: true,
+    });
+    expect(attributes.get("data-webui-chat-placement")).toBe("fullscreen");
+    expect(attributes.get("data-webui-floating-composer")).toBe("true");
+    applyWebuiAppearancePreferences(element, WEBUI_APPEARANCE_DEFAULTS);
+    expect(attributes.get("data-webui-chat-placement")).toBe("center");
+    expect(attributes.has("data-webui-floating-composer")).toBe(false);
   });
 
   it("does nothing without a document element", () => {

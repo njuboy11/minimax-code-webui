@@ -13,6 +13,7 @@
  */
 
 import type {
+  WebuiFileDiffInfoView,
   WebuiGetTurnDiffRequest,
   WebuiReapplyTurnDiffRequest,
   WebuiReapplyTurnDiffResult,
@@ -20,6 +21,77 @@ import type {
   WebuiRevertTurnDiffResult,
 } from "../../../../shared/contracts/session.js";
 import type { WebuiDiffState, WebuiDiffStateAction } from "../contracts/review-view.js";
+
+/** Which change set the review page lists.
+ *
+ * `all` reads the workspace's uncommitted changes (`loadReviewSummary`),
+ * `lastTurn` reads the selected session's latest turn diff through the
+ * turn-review owner, and `viewed` narrows the current list to the files the
+ * user marked as viewed. */
+export type WebuiReviewFilterMode = "all" | "lastTurn" | "viewed";
+
+export const WEBUI_REVIEW_FILTER_OPTIONS = [
+  { value: "all", label: "全部未提交" },
+  { value: "lastTurn", label: "上一轮改动" },
+  { value: "viewed", label: "已查看" },
+] as const satisfies readonly { readonly value: WebuiReviewFilterMode; readonly label: string }[];
+
+export interface WebuiReviewTurnDiffProjection {
+  readonly files: readonly WebuiReviewFile[];
+  readonly diffs: Readonly<Record<string, string>>;
+  readonly totals: WebuiReviewTotals;
+}
+
+/** Turns one turn-diff answer for a session's latest turn into the same row
+ * shape the workspace list renders, so both filters share one file list. */
+export function projectWebuiReviewTurnDiff(
+  fileChanges: readonly WebuiFileDiffInfoView[],
+): WebuiReviewTurnDiffProjection {
+  const files: WebuiReviewFile[] = [];
+  const diffs: Record<string, string> = {};
+  for (const change of fileChanges) {
+    const fileId = change.file;
+    if (!fileId) continue;
+    files.push({
+      fileId,
+      path: fileId,
+      status: change.status ?? "modified",
+      additions: change.additions ?? 0,
+      deletions: change.deletions ?? 0,
+    });
+    if (typeof change.diff === "string" && change.diff) diffs[fileId] = change.diff;
+  }
+  return {
+    files,
+    diffs,
+    totals: {
+      files: files.length,
+      additions: files.reduce((sum, file) => sum + file.additions, 0),
+      deletions: files.reduce((sum, file) => sum + file.deletions, 0),
+    },
+  };
+}
+
+/** Client-side path filter for the last-turn list: its patches arrive with the
+ * turn diff, so a query must not trigger the workspace search endpoint (that
+ * endpoint searches the uncommitted snapshot, not the last turn). */
+export function filterWebuiReviewFilesByQuery(
+  files: readonly WebuiReviewFile[],
+  query: string,
+): readonly WebuiReviewFile[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return files;
+  return files.filter((file) => file.path.toLowerCase().includes(needle));
+}
+
+/** The files the 「已查看」 filter keeps. */
+export function selectWebuiReviewViewedFiles(
+  files: readonly WebuiReviewFile[],
+  viewedPaths: readonly string[],
+): readonly WebuiReviewFile[] {
+  const viewed = new Set(viewedPaths);
+  return files.filter((file) => viewed.has(file.path));
+}
 
 export interface WebuiReviewFile {
   readonly fileId: string;
