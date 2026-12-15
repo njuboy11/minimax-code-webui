@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   webuiBunnyActivity,
+  webuiBunnyActivityCount,
   webuiBunnySpaceRows,
   type WebuiBunnySpaceRow,
 } from "../../src/client/features/bunny/projection/bunny-view.js";
@@ -151,8 +152,8 @@ describe("the workbench's own projections", () => {
     expect(webuiBunnyPinnedFirst(rows, ["s1", "s2"]).map((row) => row.id)).toEqual(["s1", "s2"]);
   });
 
-  it("reads task lifecycles into the 动态 feed, newest first", () => {
-    const activity = webuiBunnyActivity(spaces, [
+  it("reads task lifecycles into the 动态 feed, newest first, and counts every entry", () => {
+    const lifecycle = [
       {
         sessionId: "a1",
         title: "写发布说明",
@@ -170,7 +171,8 @@ describe("the workbench's own projections", () => {
         turnEndedAt: now - 2 * hour,
         completion: { state: "completed", by: "assigner", at: now - hour },
       },
-    ]);
+    ];
+    const activity = webuiBunnyActivity(spaces, lifecycle);
     expect(activity.map((item) => item.kind)).toEqual([
       "closed",
       "ended",
@@ -181,6 +183,9 @@ describe("the workbench's own projections", () => {
     expect(activity[0]?.text).toBe("结案：任务「约面试」已完成");
     expect(activity[0]?.spaceName).toBe("发布");
     expect(activity.at(-1)?.text).toBe("派发了任务「写发布说明」");
+    expect(webuiBunnyActivityCount(lifecycle)).toBe(5);
+    // The feed itself stays capped at the newest few, while the count covers all.
+    expect(webuiBunnyActivity(spaces, lifecycle, 2)).toHaveLength(2);
   });
 
   it("groups an expanded Space the way the official workbench does", () => {
@@ -248,13 +253,18 @@ describe("the workbench's own projections", () => {
 });
 
 describe("the 我的事项 list", () => {
-  it("says 暂无动态 quietly, and offers the way to a first Space", () => {
+  it("starts with the 动态 feed folded on one row, and offers the way to a first Space", () => {
     const markup = workbench();
     expect(markup).toContain("Bunny 工作台");
     expect(markup).toContain("我的事项");
     expect(markup).toContain("动态");
-    expect(markup).toContain('data-testid="bunny-no-activity"');
-    expect(markup).toContain("暂无动态");
+    expect(markup).toContain('data-testid="bunny-activity-toggle"');
+    expect(markup).toContain('aria-expanded="false"');
+    expect(markup).toContain('data-testid="bunny-activity-count"');
+    expect(markup).toContain("· 0");
+    expect(markup).not.toContain('data-testid="bunny-activity-list"');
+    expect(markup).not.toContain('data-testid="bunny-no-activity"');
+    expect(markup).not.toContain("暂无动态");
     expect(markup).toContain('data-testid="bunny-spaces-empty"');
     expect(markup).toContain("还没有事项");
     expect(markup).toContain('aria-label="Bunny 设置"');
@@ -263,20 +273,36 @@ describe("the 我的事项 list", () => {
     expect(markup).toContain('aria-label="搜索事项"');
   });
 
+  it("says 暂无动态 only when the empty feed is expanded", () => {
+    const markup = workbench({ activityExpanded: true });
+    expect(markup).toContain('aria-expanded="true"');
+    expect(markup).toContain('data-testid="bunny-no-activity"');
+    expect(markup).toContain("暂无动态");
+  });
+
   it("shows the shape the list will arrive in while the first read is out", () => {
     const markup = workbench({ loading: true });
     expect(markup).toContain('data-testid="bunny-spaces-loading"');
     expect(markup).not.toContain("暂无动态");
   });
 
-  it("shows the real 动态 feed above the list, with its Space and time", () => {
+  it("keeps the real 动态 feed behind the toggle, counting every entry", () => {
     const activity = webuiBunnyActivity(spaces, assignments, 10);
-    const markup = workbench({ rows, activity });
-    expect(markup).toContain('data-testid="bunny-activity-list"');
-    expect(markup).toContain('data-testid="bunny-activity-item"');
-    expect(markup).toContain("结案：任务「查资料」已完成");
-    expect(markup).toContain("昨天 21:07");
-    expect(markup).not.toContain('data-testid="bunny-no-activity"');
+    const collapsed = workbench({ rows, activity, activityCount: 12 });
+    expect(collapsed).toContain('data-testid="bunny-activity-toggle"');
+    expect(collapsed).toContain('aria-expanded="false"');
+    expect(collapsed).toContain('data-testid="bunny-activity-count"');
+    expect(collapsed).toContain("· 12");
+    expect(collapsed).not.toContain('data-testid="bunny-activity-list"');
+    expect(collapsed).not.toContain("结案：任务「查资料」已完成");
+
+    const expanded = workbench({ rows, activity, activityCount: 12, activityExpanded: true });
+    expect(expanded).toContain('aria-expanded="true"');
+    expect(expanded).toContain('data-testid="bunny-activity-list"');
+    expect(expanded).toContain('data-testid="bunny-activity-item"');
+    expect(expanded).toContain("结案：任务「查资料」已完成");
+    expect(expanded).toContain("昨天 21:07");
+    expect(expanded).not.toContain('data-testid="bunny-no-activity"');
   });
 
   it("keeps its header and drops its body when it is collapsed", () => {

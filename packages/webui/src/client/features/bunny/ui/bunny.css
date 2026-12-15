@@ -241,6 +241,49 @@
     gap: var(--spacing_4);
   }
 
+  /* The collapsed 动态 line: a single toggle row in the same shape as a group
+   * toggle, with the title, the total count and a chevron. */
+  .webui-bunny-activity-head {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    padding: 0 var(--spacing_4);
+  }
+
+  .webui-bunny-activity-toggle {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--spacing_4);
+    color: var(--text_default_secondary);
+    font-size: var(--size_12);
+    font-weight: var(--weight_medium);
+    line-height: var(--line_height_16);
+  }
+
+  .webui-bunny-activity-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .webui-bunny-activity-count {
+    flex: none;
+    color: var(--text_default_tertiary);
+    font-weight: var(--weight_regular);
+  }
+
+  .webui-bunny-activity-chevron {
+    flex: none;
+    color: var(--icon_default_tertiary);
+    transition: transform 120ms ease;
+  }
+
+  .webui-bunny-activity-chevron--open {
+    transform: rotate(180deg);
+  }
+
   .webui-bunny-activity-list {
     display: flex;
     min-width: 0;

@@ -23,6 +23,7 @@ import type { WebuiBunnyMutation, WebuiBunnyOwner } from "../application/bunny-o
 import {
   WEBUI_BUNNY_WORKBENCH_TITLE,
   webuiBunnyActivity,
+  webuiBunnyActivityCount,
   webuiBunnyLatestProgress,
   webuiBunnySpaceRows,
   type WebuiBunnyActivityItem,
@@ -114,6 +115,11 @@ export interface BunnyWorkbenchViewProps {
   readonly onTogglePin?: (spaceId: string) => void;
   /** Recent task activity, newest first. */
   readonly activity?: readonly WebuiBunnyActivityItem[];
+  /** How many activity entries exist in total, for the collapsed 动态 line. */
+  readonly activityCount?: number;
+  /** Whether the 动态 feed is expanded; collapsed by default. */
+  readonly activityExpanded?: boolean;
+  readonly onToggleActivity?: () => void;
   readonly progressBySpaceId?: ReadonlyMap<string, string>;
   readonly onOpenDetail?: (spaceId: string, tab: BunnyDetailTab) => void;
   readonly onOpenArtifact?: (artifact: WebuiArtifact) => void;
@@ -182,6 +188,9 @@ export function BunnyWorkbenchView(props: BunnyWorkbenchViewProps): ReactElement
             pinnedIds={props.pinnedIds ?? []}
             onTogglePin={props.onTogglePin ?? noop}
             activity={props.activity ?? NO_ACTIVITY}
+            activityCount={props.activityCount ?? props.activity?.length ?? 0}
+            activityExpanded={props.activityExpanded ?? false}
+            onToggleActivity={props.onToggleActivity ?? noop}
             progressBySpaceId={props.progressBySpaceId ?? NO_PROGRESS}
             {...(props.selectedSpaceId === undefined ? {} : { selectedSpaceId: props.selectedSpaceId })}
             onSelectSpace={props.onSelectSpace}
@@ -227,6 +236,8 @@ export function BunnyWorkbenchPanel({
 
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
+  // The 动态 feed starts folded every time the panel opens; it is not sticky.
+  const [activityExpanded, setActivityExpanded] = useState(false);
   const [renamingId, setRenamingId] = useState<string>();
   const [expandedIds, setExpandedIds] = useState<readonly string[]>([]);
   const [collapsedGroups, setCollapsedGroups] = useState<readonly string[]>([]);
@@ -264,6 +275,11 @@ export function BunnyWorkbenchPanel({
     }
     wasOpen.current = snapshot.panelOpen;
   }, [owner, snapshot.panelOpen]);
+
+  // Closing the panel forgets the fold: the next open starts collapsed again.
+  useEffect(() => {
+    if (!snapshot.panelOpen) setActivityExpanded(false);
+  }, [snapshot.panelOpen]);
 
   // The activity feed is read from the tasks' own lifecycle; while the panel
   // stays open, re-read quietly so a dispatch or closure shows up without a
@@ -403,6 +419,7 @@ export function BunnyWorkbenchPanel({
     [...briefs].map(([spaceId, brief]) => [spaceId, brief.progress] as const),
   );
   const activity = webuiBunnyActivity(snapshot.spaces, snapshot.assignments);
+  const activityCount = webuiBunnyActivityCount(snapshot.assignments);
   const detailRow = detailView
     ? allRows.find((row) => row.id === detailView.spaceId)
     : undefined;
@@ -475,6 +492,9 @@ export function BunnyWorkbenchPanel({
       pinnedIds={snapshot.pinnedSpaceIds}
       onTogglePin={togglePin}
       activity={activity}
+      activityCount={activityCount}
+      activityExpanded={activityExpanded}
+      onToggleActivity={() => setActivityExpanded((current) => !current)}
       progressBySpaceId={progressBySpaceId}
       onOpenDetail={openDetail}
       {...(onOpenArtifact ? { onOpenArtifact } : {})}

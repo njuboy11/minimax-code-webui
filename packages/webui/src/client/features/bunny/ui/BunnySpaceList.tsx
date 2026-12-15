@@ -113,6 +113,11 @@ export interface BunnySpaceListViewProps {
   readonly onTogglePin: (spaceId: string) => void;
   /** Recent task activity, newest first; the feed above the list. */
   readonly activity?: readonly WebuiBunnyActivityItem[];
+  /** How many activity entries exist in total, for the collapsed 动态 line. */
+  readonly activityCount?: number;
+  /** Whether the 动态 feed is expanded; collapsed by default. */
+  readonly activityExpanded?: boolean;
+  readonly onToggleActivity?: () => void;
   /** What each Space's own context document says, for the Spaces it was read for. */
   readonly progressBySpaceId: ReadonlyMap<string, string>;
   readonly selectedSpaceId?: string;
@@ -314,19 +319,51 @@ function activityMarkClass(kind: WebuiBunnyActivityItem["kind"]): string {
 /** The 动态 feed: recent task lifecycles, read from the tasks themselves. */
 function BunnyActivityFeed({
   activity,
+  count,
+  expanded,
+  onToggle,
   now,
   hidden,
 }: {
   readonly activity: readonly WebuiBunnyActivityItem[];
+  readonly count: number;
+  readonly expanded: boolean;
+  readonly onToggle: () => void;
   readonly now: number;
   readonly hidden: boolean;
 }): ReactElement {
   return (
     <section className="webui-bunny-activity" data-testid="bunny-activity">
-      <div className="webui-bunny-section-head">
-        <h3>{WEBUI_BUNNY_ACTIVITY_TITLE}</h3>
+      <div className="webui-bunny-activity-head">
+        <WebuiButton
+          variant="plain"
+          size="compact"
+          className="webui-bunny-activity-toggle"
+          aria-expanded={expanded}
+          data-testid="bunny-activity-toggle"
+          onClick={onToggle}
+        >
+          <span className="webui-bunny-activity-title">{WEBUI_BUNNY_ACTIVITY_TITLE}</span>
+          <span
+            className="webui-bunny-activity-count"
+            data-testid="bunny-activity-count"
+            title={`共 ${count} 条动态`}
+          >
+            · {count}
+          </span>
+          <IconChevronDown
+            aria-hidden="true"
+            size={14}
+            stroke={1.7}
+            className={
+              expanded
+                ? "webui-bunny-activity-chevron webui-bunny-activity-chevron--open"
+                : "webui-bunny-activity-chevron"
+            }
+          />
+        </WebuiButton>
       </div>
-      {hidden ? null : activity.length > 0 ? (
+      {!expanded ? null : hidden ? null : activity.length > 0 ? (
         <ul className="webui-bunny-activity-list" data-testid="bunny-activity-list">
           {activity.map((item) => {
             const time = webuiBunnyTimeLabel(item.at, now);
@@ -396,7 +433,14 @@ export function BunnySpaceListView(props: BunnySpaceListViewProps): ReactElement
           onCancel={props.onCancelCreate}
         />
       ) : null}
-      <BunnyActivityFeed activity={props.activity ?? []} now={props.now} hidden={firstReadOut} />
+      <BunnyActivityFeed
+        activity={props.activity ?? []}
+        count={props.activityCount ?? props.activity?.length ?? 0}
+        expanded={props.activityExpanded ?? false}
+        onToggle={props.onToggleActivity ?? (() => undefined)}
+        now={props.now}
+        hidden={firstReadOut}
+      />
       {ordered.length > 0 ? (
         <ul className="webui-bunny-space-list">
           {ordered.map((row) => (

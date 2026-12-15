@@ -264,6 +264,20 @@ function bunnyCompletionActivityLabel(completion: WebuiBunnyTaskCompletion): str
   return "已结束";
 }
 
+/** How many lifecycle entries the feed has in total; the collapsed line counts all of them. */
+export function webuiBunnyActivityCount(
+  assignments: readonly WebuiBunnyAssignment[],
+): number {
+  let count = 0;
+  for (const task of assignments) {
+    if (task.createdAtMs !== undefined) count += 1;
+    if (task.turnStartedAt !== undefined) count += 1;
+    if (task.turnEndedAt !== undefined) count += 1;
+    if (task.completion?.at !== undefined) count += 1;
+  }
+  return count;
+}
+
 /** The task activity the 动态 feed shows, newest first, capped at `limit`. */
 export function webuiBunnyActivity(
   spaces: readonly WebuiBunnySpace[],

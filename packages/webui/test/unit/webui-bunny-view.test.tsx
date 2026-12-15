@@ -339,11 +339,16 @@ function workbench(overrides: Partial<BunnyWorkbenchViewProps> = {}): string {
 }
 
 describe("the workbench panel", () => {
-  it("says 暂无动态 when Bunny keeps no Space", () => {
+  it("starts with the 动态 row folded and says 暂无动态 only when expanded", () => {
     const markup = workbench();
     expect(markup).toContain("Bunny 工作台");
     expect(markup).toContain("我的事项");
-    expect(markup).toContain("暂无动态");
+    expect(markup).toContain('data-testid="bunny-activity-toggle"');
+    expect(markup).toContain('aria-expanded="false"');
+    expect(markup).toContain('data-testid="bunny-activity-count"');
+    expect(markup).toContain("· 0");
+    expect(markup).not.toContain("暂无动态");
+    expect(workbench({ activityExpanded: true })).toContain("暂无动态");
     expect(markup).toContain('aria-label="Bunny 设置"');
     expect(markup).toContain('aria-label="收起工作台"');
     expect(markup).toContain('aria-label="新建事项"');
