@@ -22,6 +22,8 @@ export function createBunnyAdapter(
   | "listBunnyAssignments"
   | "getBunnyViewState"
   | "reportBunnyViewState"
+  | "getBunnyPinnedSpaces"
+  | "setBunnyPinnedSpaces"
   | "getBunnyModelPlans"
   | "applyBunnyModelPreset"
   | "changeBunnyTaskModel"
@@ -74,6 +76,18 @@ export function createBunnyAdapter(
       if (!member) throw new Error(UNSUPPORTED);
       member.call(cliService(), request);
       return { success: true as const };
+    },
+
+    async getBunnyPinnedSpaces() {
+      const member = cliService().getBunnyPinnedSpaces;
+      if (!member) return [];
+      return member.call(cliService());
+    },
+
+    async setBunnyPinnedSpaces(request) {
+      const member = cliService().setBunnyPinnedSpaces;
+      if (!member) throw new Error(UNSUPPORTED);
+      return member.call(cliService(), request.spaceIds);
     },
 
     async getBunnyModelPlans(request) {

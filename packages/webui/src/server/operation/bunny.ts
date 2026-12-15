@@ -21,10 +21,12 @@ import {
   GET_BUNNY_MODEL_PLANS_OPERATION_NAME,
   GET_BUNNY_ROOT_OPERATION_NAME,
   GET_BUNNY_SPACE_OPERATION_NAME,
+  GET_BUNNY_PINNED_SPACES_OPERATION_NAME,
   GET_BUNNY_VIEW_STATE_OPERATION_NAME,
   LIST_BUNNY_ASSIGNMENTS_OPERATION_NAME,
   LIST_BUNNY_SPACES_OPERATION_NAME,
   REPORT_BUNNY_VIEW_STATE_OPERATION_NAME,
+  SET_BUNNY_PINNED_SPACES_OPERATION_NAME,
   UPDATE_BUNNY_SPACE_OPERATION_NAME,
 } from "../../shared/operation-names.js";
 import type {
@@ -171,6 +173,40 @@ export const reportBunnyViewStateOperation: WebuiOperation<
       ok: true,
       body: { panelOpen: record.body.panelOpen, ...(spaceId !== undefined ? { spaceId } : {}) },
     };
+  },
+};
+
+export const getBunnyPinnedSpacesOperation: WebuiOperation<undefined, readonly string[]> = {
+  name: GET_BUNNY_PINNED_SPACES_OPERATION_NAME,
+  validate: noBody(GET_BUNNY_PINNED_SPACES_OPERATION_NAME),
+};
+
+export const setBunnyPinnedSpacesOperation: WebuiOperation<
+  { readonly spaceIds: readonly string[] },
+  readonly string[]
+> = {
+  name: SET_BUNNY_PINNED_SPACES_OPERATION_NAME,
+  validate: (body) => {
+    const record = requireRecord(SET_BUNNY_PINNED_SPACES_OPERATION_NAME, body);
+    if (!record.ok) return record;
+    const raw = record.body.spaceIds;
+    if (
+      !Array.isArray(raw) ||
+      raw.some((id) => typeof id !== "string" || id.trim().length === 0)
+    ) {
+      return invalidBody(
+        `${SET_BUNNY_PINNED_SPACES_OPERATION_NAME} spaceIds must be an array of non-empty strings`,
+      );
+    }
+    const seen = new Set<string>();
+    const spaceIds: string[] = [];
+    for (const id of raw) {
+      const trimmed = id.trim();
+      if (seen.has(trimmed)) continue;
+      seen.add(trimmed);
+      spaceIds.push(trimmed);
+    }
+    return { ok: true, body: { spaceIds } };
   },
 };
 

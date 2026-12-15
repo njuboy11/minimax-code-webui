@@ -9,7 +9,6 @@ import { IconChevronLeft, IconPencil } from "@tabler/icons-react";
 
 import { WebuiButton, WebuiIconButton } from "../../../ui/button.js";
 import { FeedbackSkeleton } from "../../../ui/feedback.js";
-import { WebuiSegmentedControl, type WebuiSegmentedControlOption } from "../../../ui/segmented-control.js";
 import type { WebuiArtifact } from "../../../../shared/contracts/artifacts.js";
 import {
   WEBUI_BUNNY_RENAME_SPACE_LABEL,
@@ -20,6 +19,7 @@ import { BunnyAssetRow } from "./BunnyAssetRow.js";
 import {
   BunnyStatusFilterMenu,
   BunnyTaskRowMenu,
+  WEBUI_BUNNY_STATUS_FILTER_CAPTION,
   type WebuiBunnyStatusFilter,
 } from "./BunnyMenus.js";
 import { BunnySpaceNameForm } from "./BunnySpaceNameForm.js";
@@ -109,9 +109,12 @@ export interface BunnySpaceDetailViewProps {
   readonly onOpenArtifact?: (artifact: WebuiArtifact) => void;
 }
 
-const TABS = (tasks: number, assets: number): readonly WebuiSegmentedControlOption<BunnyDetailTab>[] => [
-  { value: "tasks", label: `任务 ${tasks}` },
-  { value: "assets", label: `资料 ${assets}` },
+const TABS: readonly {
+  readonly value: BunnyDetailTab;
+  readonly label: (tasks: number, assets: number) => string;
+}[] = [
+  { value: "tasks", label: (tasks) => `任务 ${tasks}` },
+  { value: "assets", label: (_tasks, assets) => `资料 ${assets}` },
 ];
 
 /** The detail page, as a pure render of its props. */
@@ -132,7 +135,6 @@ export function BunnySpaceDetailView(props: BunnySpaceDetailViewProps): ReactEle
           <IconChevronLeft aria-hidden="true" size={16} stroke={1.7} />
           <span>{WEBUI_BUNNY_SPACES_TITLE}</span>
         </WebuiButton>
-        <BunnyStatusFilterMenu value={props.statusFilter} onChange={props.onStatusFilterChange} />
       </div>
       <div className="webui-bunny-detail-title">
         {props.renaming ? (
@@ -179,45 +181,81 @@ export function BunnySpaceDetailView(props: BunnySpaceDetailViewProps): ReactEle
           <p>{props.progress}</p>
         </section>
       ) : null}
-      <WebuiSegmentedControl
-        options={TABS(props.tasks.length, props.assets.length)}
-        value={props.tab}
-        onChange={props.onTabChange}
-        ariaLabel="事项内容"
-        testId="bunny-detail-tabs"
-        itemTestIdPrefix="bunny-detail-tab"
-      />
+      <div
+        className="webui-bunny-tabs"
+        role="tablist"
+        aria-label="事项内容"
+        data-testid="bunny-detail-tabs"
+      >
+        {TABS.map((tab) => {
+          const selected = props.tab === tab.value;
+          return (
+            <WebuiButton
+              key={tab.value}
+              variant="plain"
+              size="compact"
+              role="tab"
+              aria-selected={selected}
+              className={
+                selected
+                  ? "webui-bunny-tab webui-bunny-tab--selected"
+                  : "webui-bunny-tab"
+              }
+              data-testid={`bunny-detail-tab-${tab.value}`}
+              onClick={() => props.onTabChange(tab.value)}
+            >
+              {tab.label(props.tasks.length, props.assets.length)}
+            </WebuiButton>
+          );
+        })}
+      </div>
       {props.tab === "tasks" ? (
-        shownTasks.length > 0 ? (
-          <ul className="webui-bunny-task-list" data-testid="bunny-detail-tasks">
-            {shownTasks.map((row) => (
-              <li key={row.sessionId}>
-                <BunnyTaskRowView
-                  row={row}
-                  now={props.now}
-                  variant="detail"
-                  {...(props.onQuote || props.onCopySessionId
-                    ? {
-                        menu: (
-                          <BunnyTaskRowMenu
-                            title={row.title || row.sessionId}
-                            {...(props.onQuote ? { onQuote: () => props.onQuote?.(row) } : {})}
-                            {...(props.onCopySessionId
-                              ? { onCopySessionId: () => props.onCopySessionId?.(row) }
-                              : {})}
-                          />
-                        ),
-                      }
-                    : {})}
-                />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="webui-bunny-quiet" data-testid="bunny-tasks-empty">
-            {props.tasks.length === 0 ? "这个事项还没有任务" : "没有符合这个状态的任务"}
-          </p>
-        )
+        <div
+          className="webui-bunny-tasks"
+          role="tabpanel"
+          aria-label="任务"
+          data-testid="bunny-detail-tasks-panel"
+        >
+          <div
+            className="webui-bunny-task-filter"
+            title="事项本身没有状态，这里只筛选这个事项下的任务"
+          >
+            <span className="webui-bunny-task-filter-caption">
+              {WEBUI_BUNNY_STATUS_FILTER_CAPTION}
+            </span>
+            <BunnyStatusFilterMenu value={props.statusFilter} onChange={props.onStatusFilterChange} />
+          </div>
+          {shownTasks.length > 0 ? (
+            <ul className="webui-bunny-task-list" data-testid="bunny-detail-tasks">
+              {shownTasks.map((row) => (
+                <li key={row.sessionId}>
+                  <BunnyTaskRowView
+                    row={row}
+                    now={props.now}
+                    variant="detail"
+                    {...(props.onQuote || props.onCopySessionId
+                      ? {
+                          menu: (
+                            <BunnyTaskRowMenu
+                              title={row.title || row.sessionId}
+                              {...(props.onQuote ? { onQuote: () => props.onQuote?.(row) } : {})}
+                              {...(props.onCopySessionId
+                                ? { onCopySessionId: () => props.onCopySessionId?.(row) }
+                                : {})}
+                            />
+                          ),
+                        }
+                      : {})}
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="webui-bunny-quiet" data-testid="bunny-tasks-empty">
+              {props.tasks.length === 0 ? "这个事项还没有任务" : "没有符合这个状态的任务"}
+            </p>
+          )}
+        </div>
       ) : (
         <div className="webui-bunny-assets" data-testid="bunny-detail-assets">
           <div className="webui-bunny-asset-filters" role="group" aria-label="资料筛选">

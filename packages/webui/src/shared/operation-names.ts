@@ -121,6 +121,8 @@ export const GET_BUNNY_SPACE_OPERATION_NAME = "getBunnySpace" as const;
 export const LIST_BUNNY_ASSIGNMENTS_OPERATION_NAME = "listBunnyAssignments" as const;
 export const GET_BUNNY_VIEW_STATE_OPERATION_NAME = "getBunnyViewState" as const;
 export const REPORT_BUNNY_VIEW_STATE_OPERATION_NAME = "reportBunnyViewState" as const;
+export const GET_BUNNY_PINNED_SPACES_OPERATION_NAME = "getBunnyPinnedSpaces" as const;
+export const SET_BUNNY_PINNED_SPACES_OPERATION_NAME = "setBunnyPinnedSpaces" as const;
 export const GET_BUNNY_MODEL_PLANS_OPERATION_NAME = "getBunnyModelPlans" as const;
 export const APPLY_BUNNY_MODEL_PRESET_OPERATION_NAME = "applyBunnyModelPreset" as const;
 export const CHANGE_BUNNY_TASK_MODEL_OPERATION_NAME = "changeBunnyTaskModel" as const;
@@ -921,6 +923,13 @@ export interface OperationSpec {
   reportBunnyViewState: {
     request: { readonly panelOpen: boolean; readonly spaceId?: string };
     response: { readonly success: true };
+  };
+  /** The Spaces the user pinned in the workbench (a server-side user preference). */
+  getBunnyPinnedSpaces: { request: undefined; response: readonly string[] };
+  /** Replaces the pinned Spaces; answers with the stored, deduplicated list. */
+  setBunnyPinnedSpaces: {
+    request: { readonly spaceIds: readonly string[] };
+    response: readonly string[];
   };
   /** The model presets a root may take, the one it matches, and its task-model override. */
   getBunnyModelPlans: {

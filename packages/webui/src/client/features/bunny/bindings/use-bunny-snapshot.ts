@@ -16,6 +16,7 @@ const ABSENT: WebuiBunnySnapshot = {
   status: "idle",
   panelOpen: false,
   viewStateRestored: false,
+  pinnedSpaceIds: [],
   plansStatus: "idle",
   detailStatus: "idle",
 };

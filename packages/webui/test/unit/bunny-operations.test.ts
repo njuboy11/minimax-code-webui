@@ -13,12 +13,14 @@ import {
   changeBunnyTaskModelOperation,
   createBunnySpaceOperation,
   getBunnyModelPlansOperation,
+  getBunnyPinnedSpacesOperation,
   getBunnyRootOperation,
   getBunnySpaceOperation,
   getBunnyViewStateOperation,
   listBunnyAssignmentsOperation,
   listBunnySpacesOperation,
   reportBunnyViewStateOperation,
+  setBunnyPinnedSpacesOperation,
   updateBunnySpaceOperation,
 } from "../../src/server/operation/bunny.js";
 
@@ -27,6 +29,7 @@ describe("body-less Bunny reads", () => {
     ["getBunnyRoot", getBunnyRootOperation],
     ["listBunnySpaces", listBunnySpacesOperation],
     ["getBunnyViewState", getBunnyViewStateOperation],
+    ["getBunnyPinnedSpaces", getBunnyPinnedSpacesOperation],
   ] as const;
 
   it("accepts an absent body and an object body", () => {
@@ -113,6 +116,30 @@ describe("reportBunnyViewStateOperation validation", () => {
     };
     expect(reportBunnyViewStateOperation.validate({})).toEqual(rejection);
     expect(reportBunnyViewStateOperation.validate({ panelOpen: "true" })).toEqual(rejection);
+  });
+});
+
+describe("setBunnyPinnedSpacesOperation validation", () => {
+  it("keeps the ordered distinct ids and strips the rest", () => {
+    expect(
+      setBunnyPinnedSpacesOperation.validate({ spaceIds: ["s2", "s1", "s2"], extra: 1 }),
+    ).toEqual({ ok: true, body: { spaceIds: ["s2", "s1"] } });
+    expect(setBunnyPinnedSpacesOperation.validate({ spaceIds: [] })).toEqual({
+      ok: true,
+      body: { spaceIds: [] },
+    });
+  });
+
+  it("rejects a list that is not non-empty strings", () => {
+    const rejection = {
+      ok: false,
+      code: WebuiErrorCode.invalidBody,
+      message: "setBunnyPinnedSpaces spaceIds must be an array of non-empty strings",
+    };
+    expect(setBunnyPinnedSpacesOperation.validate({})).toEqual(rejection);
+    expect(setBunnyPinnedSpacesOperation.validate({ spaceIds: "s1" })).toEqual(rejection);
+    expect(setBunnyPinnedSpacesOperation.validate({ spaceIds: ["s1", 7] })).toEqual(rejection);
+    expect(setBunnyPinnedSpacesOperation.validate({ spaceIds: ["s1", "  "] })).toEqual(rejection);
   });
 });
 

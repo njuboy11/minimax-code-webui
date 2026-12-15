@@ -13,11 +13,13 @@ import { WebuiSearchField } from "../../../ui/field.js";
 import { FeedbackEmpty, FeedbackSkeleton } from "../../../ui/feedback.js";
 import type { WebuiArtifact } from "../../../../shared/contracts/artifacts.js";
 import {
+  WEBUI_BUNNY_ACTIVITY_TITLE,
   WEBUI_BUNNY_EMPTY_TEXT,
   WEBUI_BUNNY_NEW_SPACE_LABEL,
   WEBUI_BUNNY_SEARCH_LABEL,
   WEBUI_BUNNY_SPACES_TITLE,
   webuiBunnyTimeLabel,
+  type WebuiBunnyActivityItem,
   type WebuiBunnySpaceRow,
   type WebuiBunnyTaskRow,
 } from "../projection/bunny-view.js";
@@ -26,26 +28,6 @@ import { BunnySpaceRowMenu } from "./BunnyMenus.js";
 import { BunnySpaceNameForm } from "./BunnySpaceNameForm.js";
 import { BunnyTaskRowView } from "./BunnyTaskRow.js";
 import type { BunnyDetailTab } from "./BunnySpaceDetail.js";
-
-/** Where this browser keeps which Spaces are pinned. */
-export const WEBUI_BUNNY_PINNED_KEY = "webui.bunny.pinned-spaces:v1";
-
-/** The pinned Spaces a stored value names. Anything unreadable pins nothing. */
-export function readWebuiBunnyPinnedIds(raw: string | null | undefined): readonly string[] {
-  if (!raw) return [];
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((entry): entry is string => typeof entry === "string" && entry.length > 0);
-  } catch {
-    return [];
-  }
-}
-
-/** The stored value for a set of pinned Spaces. */
-export function writeWebuiBunnyPinnedIds(ids: readonly string[]): string {
-  return JSON.stringify([...new Set(ids)]);
-}
 
 /** The rows with the pinned ones first; each bucket keeps the rows' own order. */
 export function webuiBunnyPinnedFirst<T extends { readonly id: string }>(
@@ -129,6 +111,8 @@ export interface BunnySpaceListViewProps {
   readonly onToggleGroup: (key: string) => void;
   readonly pinnedIds: readonly string[];
   readonly onTogglePin: (spaceId: string) => void;
+  /** Recent task activity, newest first; the feed above the list. */
+  readonly activity?: readonly WebuiBunnyActivityItem[];
   /** What each Space's own context document says, for the Spaces it was read for. */
   readonly progressBySpaceId: ReadonlyMap<string, string>;
   readonly selectedSpaceId?: string;
@@ -317,6 +301,65 @@ function BunnySpaceRowView({
   );
 }
 
+/** The activity mark class for each lifecycle moment. */
+function activityMarkClass(kind: WebuiBunnyActivityItem["kind"]): string {
+  // The modifiers are written out literally: the build keeps a rule only when
+  // the scanned sources contain its selector.
+  if (kind === "dispatched") return "webui-bunny-activity-mark webui-bunny-activity-mark--dispatched";
+  if (kind === "started") return "webui-bunny-activity-mark webui-bunny-activity-mark--started";
+  if (kind === "ended") return "webui-bunny-activity-mark webui-bunny-activity-mark--ended";
+  return "webui-bunny-activity-mark webui-bunny-activity-mark--closed";
+}
+
+/** The 动态 feed: recent task lifecycles, read from the tasks themselves. */
+function BunnyActivityFeed({
+  activity,
+  now,
+  hidden,
+}: {
+  readonly activity: readonly WebuiBunnyActivityItem[];
+  readonly now: number;
+  readonly hidden: boolean;
+}): ReactElement {
+  return (
+    <section className="webui-bunny-activity" data-testid="bunny-activity">
+      <div className="webui-bunny-section-head">
+        <h3>{WEBUI_BUNNY_ACTIVITY_TITLE}</h3>
+      </div>
+      {hidden ? null : activity.length > 0 ? (
+        <ul className="webui-bunny-activity-list" data-testid="bunny-activity-list">
+          {activity.map((item) => {
+            const time = webuiBunnyTimeLabel(item.at, now);
+            return (
+              <li
+                key={item.id}
+                className="webui-bunny-activity-item"
+                data-testid="bunny-activity-item"
+                data-kind={item.kind}
+              >
+                <span className={activityMarkClass(item.kind)} aria-hidden="true" />
+                <div className="webui-bunny-activity-body">
+                  <p className="webui-bunny-activity-text">{item.text}</p>
+                  <p className="webui-bunny-activity-meta">
+                    {item.spaceName ? (
+                      <span className="webui-bunny-activity-space">{item.spaceName}</span>
+                    ) : null}
+                    {time ? <span>{time}</span> : null}
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="webui-bunny-quiet" data-testid="bunny-no-activity">
+          {WEBUI_BUNNY_EMPTY_TEXT}
+        </p>
+      )}
+    </section>
+  );
+}
+
 /** The list, as a pure render of its props. */
 export function BunnySpaceListView(props: BunnySpaceListViewProps): ReactElement {
   const ordered = webuiBunnyPinnedFirst(props.rows, props.pinnedIds);
@@ -353,11 +396,7 @@ export function BunnySpaceListView(props: BunnySpaceListViewProps): ReactElement
           onCancel={props.onCancelCreate}
         />
       ) : null}
-      {firstReadOut ? null : (
-        <p className="webui-bunny-quiet" data-testid="bunny-no-activity">
-          {WEBUI_BUNNY_EMPTY_TEXT}
-        </p>
-      )}
+      <BunnyActivityFeed activity={props.activity ?? []} now={props.now} hidden={firstReadOut} />
       {ordered.length > 0 ? (
         <ul className="webui-bunny-space-list">
           {ordered.map((row) => (

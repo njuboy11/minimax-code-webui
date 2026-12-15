@@ -339,6 +339,8 @@ const BUNNY_KEYS = [
   "listBunnyAssignments",
   "getBunnyViewState",
   "reportBunnyViewState",
+  "getBunnyPinnedSpaces",
+  "setBunnyPinnedSpaces",
   "getBunnyModelPlans",
   "applyBunnyModelPreset",
   "changeBunnyTaskModel",

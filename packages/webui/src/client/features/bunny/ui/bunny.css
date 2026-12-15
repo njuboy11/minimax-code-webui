@@ -232,6 +232,92 @@
     line-height: var(--line_height_20);
   }
 
+  /* The 动态 feed above 我的事项: the newest task lifecycles, read from the
+   * tasks themselves rather than a placeholder line. */
+  .webui-bunny-activity {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--spacing_4);
+  }
+
+  .webui-bunny-activity-list {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--spacing_6);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .webui-bunny-activity-item {
+    display: flex;
+    min-width: 0;
+    align-items: flex-start;
+    gap: var(--spacing_8);
+    padding: 0 var(--spacing_4);
+  }
+
+  .webui-bunny-activity-mark {
+    width: 6px;
+    height: 6px;
+    flex: 0 0 6px;
+    margin-top: 7px;
+    border-radius: var(--radius_full);
+    background: var(--icon_default_tertiary);
+  }
+
+  .webui-bunny-activity-mark--dispatched {
+    background: var(--icon_default_tertiary);
+  }
+
+  .webui-bunny-activity-mark--started {
+    background: var(--icon_default_accent);
+  }
+
+  .webui-bunny-activity-mark--ended {
+    background: var(--icon_status_success);
+  }
+
+  .webui-bunny-activity-mark--closed {
+    background: var(--icon_status_success);
+  }
+
+  .webui-bunny-activity-body {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .webui-bunny-activity-text {
+    margin: 0;
+    overflow-wrap: anywhere;
+    color: var(--text_default_primary);
+    font-size: var(--size_14);
+    line-height: var(--line_height_20);
+  }
+
+  .webui-bunny-activity-meta {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--spacing_4);
+    margin: 0;
+    color: var(--text_default_tertiary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+
+  .webui-bunny-activity-space {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .webui-bunny-group {
     display: flex;
     min-width: 0;
@@ -506,6 +592,77 @@
     align-items: center;
     gap: var(--spacing_4);
     color: var(--text_default_secondary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+
+  /* The 任务 / 资料 tabs: the official desktop's underline tabs, not a segmented
+   * pill track. The active tab carries a 2px accent rule on the shared hairline. */
+  .webui-bunny-tabs {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--spacing_20);
+    margin: 0 var(--spacing_4);
+    border-bottom: 0.5px solid var(--border_light);
+  }
+
+  .webui-bunny-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--text_default_secondary);
+    font-size: var(--size_14);
+    font-weight: var(--weight_regular);
+    line-height: var(--line_height_20);
+    white-space: nowrap;
+  }
+
+  .webui-bunny-tab:hover {
+    color: var(--text_default_primary);
+  }
+
+  .webui-bunny-tab--selected {
+    color: var(--text_default_primary);
+    font-weight: var(--weight_medium);
+  }
+
+  .webui-bunny-tab--selected::after {
+    position: absolute;
+    right: 0;
+    bottom: -0.5px;
+    left: 0;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--border_accent);
+    content: "";
+  }
+
+  .webui-bunny-tasks {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--spacing_8);
+  }
+
+  /* The status filter belongs to the 任务 tab and is captioned as a task
+   * filter: a Space has no status of its own in the kernel. */
+  .webui-bunny-task-filter {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing_8);
+    padding: 0 var(--spacing_4);
+  }
+
+  .webui-bunny-task-filter-caption {
+    flex: none;
+    color: var(--text_default_tertiary);
     font-size: var(--size_12);
     line-height: var(--line_height_16);
   }

@@ -10,13 +10,17 @@ import type {
   WebuiBunnyModelPreset,
   WebuiBunnyModelRef,
   WebuiBunnySpace,
+  WebuiBunnyTaskCompletion,
 } from "../../../../shared/contracts/bunny.js";
 import type { WebuiArtifact } from "../../../../shared/contracts/artifacts.js";
 
 export const WEBUI_BUNNY_WORKBENCH_TITLE = "Bunny 工作台";
 export const WEBUI_BUNNY_SPACES_TITLE = "我的事项";
-/** What the list says when Bunny keeps no Space yet. */
+export const WEBUI_BUNNY_ACTIVITY_TITLE = "动态";
+/** What the feed says while no task has moved yet. */
 export const WEBUI_BUNNY_EMPTY_TEXT = "暂无动态";
+/** How many lines of task activity the workbench's feed shows. */
+export const WEBUI_BUNNY_ACTIVITY_LIMIT = 6;
 export const WEBUI_BUNNY_SEARCH_LABEL = "搜索事项";
 export const WEBUI_BUNNY_NEW_SPACE_LABEL = "新建事项";
 export const WEBUI_BUNNY_RENAME_SPACE_LABEL = "改名";
@@ -233,6 +237,91 @@ export function webuiBunnyContextSection(summary: string, heading: string): stri
 /** The Space's own account of where it stands. */
 export function webuiBunnyLatestProgress(summary: string): string {
   return webuiBunnyContextSection(summary, WEBUI_BUNNY_PROGRESS_HEADING);
+}
+
+/**
+ * One entry in the workbench's 动态 feed.
+ *
+ * The feed reads the lifecycle moments each task already carries — when it was
+ * dispatched, when its round started and ended, and when it was closed — so it
+ * is real state rather than a placeholder, and it needs no second read.
+ */
+export interface WebuiBunnyActivityItem {
+  readonly id: string;
+  readonly kind: "dispatched" | "started" | "ended" | "closed";
+  readonly at: number;
+  readonly sessionId: string;
+  readonly title: string;
+  readonly spaceId?: string;
+  readonly spaceName?: string;
+  readonly text: string;
+}
+
+function bunnyCompletionActivityLabel(completion: WebuiBunnyTaskCompletion): string {
+  if (completion.state === "completed") return "已完成";
+  if (completion.state === "cancelled") return "已取消";
+  if (completion.state === "taken_over") return "已接管";
+  return "已结束";
+}
+
+/** The task activity the 动态 feed shows, newest first, capped at `limit`. */
+export function webuiBunnyActivity(
+  spaces: readonly WebuiBunnySpace[],
+  assignments: readonly WebuiBunnyAssignment[],
+  limit = WEBUI_BUNNY_ACTIVITY_LIMIT,
+): readonly WebuiBunnyActivityItem[] {
+  const spaceNames = new Map(spaces.map((space) => [space.id, space.name] as const));
+  const items: WebuiBunnyActivityItem[] = [];
+  for (const task of assignments) {
+    const title = task.title || task.sessionId;
+    const spaceId = task.spaceId;
+    const spaceName = spaceId ? spaceNames.get(spaceId) : undefined;
+    const base = {
+      sessionId: task.sessionId,
+      title,
+      ...(spaceId ? { spaceId } : {}),
+      ...(spaceName ? { spaceName } : {}),
+    };
+    if (task.createdAtMs !== undefined) {
+      items.push({
+        ...base,
+        id: `${task.sessionId}:dispatched`,
+        kind: "dispatched",
+        at: task.createdAtMs,
+        text: `派发了任务「${title}」`,
+      });
+    }
+    if (task.turnStartedAt !== undefined) {
+      items.push({
+        ...base,
+        id: `${task.sessionId}:started`,
+        kind: "started",
+        at: task.turnStartedAt,
+        text: `开始执行任务「${title}」`,
+      });
+    }
+    if (task.turnEndedAt !== undefined) {
+      items.push({
+        ...base,
+        id: `${task.sessionId}:ended`,
+        kind: "ended",
+        at: task.turnEndedAt,
+        text: `任务「${title}」结束一轮`,
+      });
+    }
+    if (task.completion?.at !== undefined) {
+      items.push({
+        ...base,
+        id: `${task.sessionId}:closed`,
+        kind: "closed",
+        at: task.completion.at,
+        text: `结案：任务「${title}」${bunnyCompletionActivityLabel(task.completion)}`,
+      });
+    }
+  }
+  return items
+    .sort((left, right) => right.at - left.at || left.id.localeCompare(right.id))
+    .slice(0, Math.max(0, limit));
 }
 
 const MINUTE_MS = 60_000;

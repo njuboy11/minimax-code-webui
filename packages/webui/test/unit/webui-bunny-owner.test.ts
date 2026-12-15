@@ -13,6 +13,7 @@ import {
   createWebuiBunnyOwner,
   readWebuiBunnyModelPresets,
   WEBUI_BUNNY_NAME_REQUIRED,
+  WEBUI_BUNNY_PIN_UNAVAILABLE,
   WEBUI_BUNNY_NO_PRESETS,
   type WebuiBunnyMutation,
 } from "../../src/client/features/bunny/application/bunny-owner.js";
@@ -217,6 +218,61 @@ describe("the panel's own state", () => {
     // `s1` is the first Space the list kept, and the panel is open, so that is
     // what the open panel names now.
     expect(owner.getSnapshot().spaceId).toBe("s1");
+  });
+});
+
+describe("the workbench pins", () => {
+  it("reads the user's pins from the host", async () => {
+    const { port } = scripted({
+      getBunnyPinnedSpaces: async () => ["s2", "s2", "s1"],
+    });
+    const owner = createWebuiBunnyOwner({ port });
+    await owner.probe();
+    await owner.loadPinnedSpaces();
+    expect(owner.getSnapshot().pinnedSpaceIds).toEqual(["s2", "s1"]);
+  });
+
+  it("writes a toggle to the host, not to this browser", async () => {
+    const setBunnyPinnedSpaces = vi.fn(async ({ spaceIds }: { spaceIds: readonly string[] }) => spaceIds);
+    const { port } = scripted({
+      getBunnyPinnedSpaces: async () => ["s1"],
+      setBunnyPinnedSpaces,
+    });
+    const owner = createWebuiBunnyOwner({ port });
+    await owner.probe();
+    await owner.loadPinnedSpaces();
+    await expect(owner.togglePinnedSpace("s2")).resolves.toEqual({ ok: true });
+    expect(setBunnyPinnedSpaces).toHaveBeenCalledWith({ spaceIds: ["s1", "s2"] });
+    expect(owner.getSnapshot().pinnedSpaceIds).toEqual(["s1", "s2"]);
+    await expect(owner.togglePinnedSpace("s1")).resolves.toEqual({ ok: true });
+    expect(setBunnyPinnedSpaces).toHaveBeenLastCalledWith({ spaceIds: ["s2"] });
+    expect(owner.getSnapshot().pinnedSpaceIds).toEqual(["s2"]);
+  });
+
+  it("rolls a failed pin write back, and says a host without the operation cannot save", async () => {
+    const { port } = scripted({
+      getBunnyPinnedSpaces: async () => ["s1"],
+      setBunnyPinnedSpaces: async () => {
+        throw new Error("写入失败");
+      },
+    });
+    const owner = createWebuiBunnyOwner({ port });
+    await owner.probe();
+    await owner.loadPinnedSpaces();
+    await expect(owner.togglePinnedSpace("s2")).resolves.toEqual({
+      ok: false,
+      message: "写入失败",
+      kind: "failed",
+    });
+    expect(owner.getSnapshot().pinnedSpaceIds).toEqual(["s1"]);
+
+    const unwired = createWebuiBunnyOwner({ port: scripted().port });
+    await unwired.probe();
+    await expect(unwired.togglePinnedSpace("s1")).resolves.toEqual({
+      ok: false,
+      message: WEBUI_BUNNY_PIN_UNAVAILABLE,
+      kind: "unavailable",
+    });
   });
 });
 

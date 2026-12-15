@@ -52,6 +52,8 @@ export interface WebuiBunnySnapshot {
   readonly spaceId?: string;
   /** Whether the host's own view state has been read for this mount. */
   readonly viewStateRestored: boolean;
+  /** The Spaces the user pinned; stored on the host, so it follows the reader across devices. */
+  readonly pinnedSpaceIds: readonly string[];
   readonly plans?: WebuiBunnyModelPlans;
   readonly plansStatus: WebuiBunnyLoadStatus;
   /** The Space a detail read answered for, and its brief (goal + summary). */
@@ -95,6 +97,10 @@ export interface WebuiBunnyOwner {
   readonly setPanelOpen: (open: boolean) => void;
   /** Selects a Space, and records that. */
   readonly selectSpace: (spaceId: string | undefined) => void;
+  /** Reads the user's pinned Spaces from the host. */
+  readonly loadPinnedSpaces: () => Promise<void>;
+  /** Pins or unpins a Space on the host; rolls back the local state when the write fails. */
+  readonly togglePinnedSpace: (spaceId: string) => Promise<WebuiBunnyMutation>;
   /** Reads what the root may choose and what it currently matches. */
   readonly loadModelPlans: () => Promise<void>;
   /** Reads one Space's brief (goal + summary). */
@@ -115,6 +121,9 @@ export const WEBUI_BUNNY_UNAVAILABLE = "当前运行时不支持 Bunny。";
 export const WEBUI_BUNNY_READ_FAILED = "读取 Bunny 工作台失败。";
 export const WEBUI_BUNNY_FAILED = "操作 Bunny 失败。";
 export const WEBUI_BUNNY_NAME_REQUIRED = "事项名称不能为空。";
+/** What a pin write says when the host has no place to keep it. */
+export const WEBUI_BUNNY_PIN_UNAVAILABLE = "当前运行时不支持保存置顶。";
+export const WEBUI_BUNNY_PIN_FAILED = "保存置顶失败。";
 /** What the settings page says when the runtime offers nothing to choose from. */
 export const WEBUI_BUNNY_NO_PRESETS = "暂时没有可选预设。";
 
@@ -133,6 +142,7 @@ const INITIAL: WebuiBunnySnapshot = {
   status: "idle",
   panelOpen: true,
   viewStateRestored: false,
+  pinnedSpaceIds: [],
   plansStatus: "idle",
   detailStatus: "idle",
 };
@@ -296,6 +306,23 @@ export function createWebuiBunnyOwner(
     })();
   };
 
+  const loadPinnedSpaces = async (): Promise<void> => {
+    const read = port.getBunnyPinnedSpaces;
+    if (!read) return;
+    try {
+      const ids = await read();
+      publish({
+        ...snapshot,
+        pinnedSpaceIds: Array.isArray(ids)
+          ? [...new Set(ids.filter((id): id is string => typeof id === "string" && id.length > 0))]
+          : [],
+      });
+    } catch {
+      // A pin read that failed leaves the current pins on screen; toggling still
+      // reports its own failure through the returned mutation.
+    }
+  };
+
   const restoreViewState = async (): Promise<void> => {
     const read = port.getBunnyViewState;
     if (!read) {
@@ -408,6 +435,7 @@ export function createWebuiBunnyOwner(
       return { ok: true, root };
     },
     loadWorkbench,
+    loadPinnedSpaces,
     restoreViewState,
     setPanelOpen: (open) => {
       if (open === snapshot.panelOpen) return;
@@ -444,6 +472,32 @@ export function createWebuiBunnyOwner(
       const write = port.changeBunnyTaskModel;
       if (!write) return unavailable();
       return mutate(() => write({ model }), loadModelPlans);
+    },
+    togglePinnedSpace: async (spaceId) => {
+      const write = port.setBunnyPinnedSpaces;
+      if (!write) {
+        const message = WEBUI_BUNNY_PIN_UNAVAILABLE;
+        publish({ ...snapshot, actionError: message });
+        return { ok: false, message, kind: "unavailable" };
+      }
+      const previous = snapshot.pinnedSpaceIds;
+      const next = previous.includes(spaceId)
+        ? previous.filter((id) => id !== spaceId)
+        : [...previous, spaceId];
+      publish({ ...snapshot, pinnedSpaceIds: next, actionError: undefined });
+      try {
+        const saved = await write({ spaceIds: next });
+        publish({
+          ...snapshot,
+          pinnedSpaceIds: Array.isArray(saved) ? saved : next,
+          actionError: undefined,
+        });
+        return { ok: true };
+      } catch (error) {
+        const message = messageOf(error, WEBUI_BUNNY_PIN_FAILED);
+        publish({ ...snapshot, pinnedSpaceIds: previous, actionError: message });
+        return { ok: false, message, kind: "failed" };
+      }
     },
     createSpace: async (name, goal) => {
       const trimmed = name.trim();

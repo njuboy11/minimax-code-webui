@@ -27,13 +27,16 @@ import { BunnyTaskStatusIcon } from "./BunnyTaskRow.js";
  */
 export type WebuiBunnyStatusFilter = "all" | "todo" | "running" | "finished";
 
-/** What the filter says, in the control's own words. */
+/** What the task-status filter says, in the control's own words. */
 export const WEBUI_BUNNY_STATUS_FILTER_LABEL: Readonly<Record<WebuiBunnyStatusFilter, string>> = {
-  all: "未设置",
+  all: "全部",
   todo: "待办",
   running: "进行中",
-  finished: "已完成",
+  finished: "已结束",
 };
+
+/** The caption that keeps the filter's scope unambiguous: it filters tasks, not the Space. */
+export const WEBUI_BUNNY_STATUS_FILTER_CAPTION = "任务状态";
 
 export interface BunnySpaceRowMenuProps {
   readonly name: string;
@@ -193,11 +196,11 @@ const STATUS_FILTERS: readonly Exclude<WebuiBunnyStatusFilter, "all">[] = [
 ];
 
 /**
- * The detail page's status filter.
+ * The detail page's task-status filter.
  *
  * A Space has no status of its own in the kernel, so this filters the tasks
- * the page shows: 未设置 is every task, and the three states are the groups a
- * task can be in.
+ * the 任务 tab shows and is labelled as a task filter. 全部 is every task, and
+ * the three states are the groups a task can be in.
  */
 export function BunnyStatusFilterMenu({
   value,
@@ -215,7 +218,7 @@ export function BunnyStatusFilterMenu({
       onClose={() => setOpen(false)}
       managed
       role="menu"
-      ariaLabel="按状态筛选任务"
+      ariaLabel="按任务状态筛选任务"
       align="end"
       className="webui-bunny-menu"
       testId="bunny-status-filter-panel"
@@ -253,7 +256,7 @@ export function BunnyStatusFilterMenu({
         data-testid="bunny-status-filter-all"
         onClick={() => choose("all")}
       >
-        清除状态
+        全部任务
       </WebuiMenuItem>
     </WebuiDropdown>
   );

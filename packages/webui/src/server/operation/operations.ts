@@ -296,6 +296,8 @@ export function createOperationRegistry(
   registerOperation(registry, entry("listBunnyAssignments"));
   registerOperation(registry, entry("getBunnyViewState"));
   registerOperation(registry, entry("reportBunnyViewState"));
+  registerOperation(registry, entry("getBunnyPinnedSpaces"));
+  registerOperation(registry, entry("setBunnyPinnedSpaces"));
   registerOperation(registry, entry("getBunnyModelPlans"));
   registerOperation(registry, entry("applyBunnyModelPreset"));
   registerOperation(registry, entry("changeBunnyTaskModel"));

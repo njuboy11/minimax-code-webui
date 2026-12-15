@@ -41,6 +41,12 @@ export interface BunnyPort {
     readonly panelOpen: boolean;
     readonly spaceId?: string;
   }) => Promise<{ readonly success: true }>;
+  /** The Spaces the user pinned in the workbench (a server-side user preference). */
+  readonly getBunnyPinnedSpaces?: () => Promise<readonly string[]>;
+  /** Replaces the pinned Spaces; answers with the stored, deduplicated list. */
+  readonly setBunnyPinnedSpaces?: (request: {
+    readonly spaceIds: readonly string[];
+  }) => Promise<readonly string[]>;
   /** The presets a root may take, the one it matches, and its task-model override. */
   readonly getBunnyModelPlans?: (request: {
     readonly sessionId: string;

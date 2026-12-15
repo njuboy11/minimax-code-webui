@@ -646,6 +646,10 @@ export interface WebuiRuntimeCliService {
     readonly panelOpen: boolean;
     readonly spaceId?: string;
   }): void;
+  /** The Spaces the user pinned in the workbench, stored in the user's Bunny settings. */
+  getBunnyPinnedSpaces?(): Promise<readonly string[]>;
+  /** Replaces the pinned Spaces; answers with the stored, deduplicated list. */
+  setBunnyPinnedSpaces?(spaceIds: readonly string[]): Promise<readonly string[]>;
   getBunnyModelPlans?(sessionId: string): Promise<{
     readonly modelPresets?: readonly {
       readonly id: string;

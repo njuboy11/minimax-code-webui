@@ -22,29 +22,29 @@ import { useWebuiBunnySnapshot } from "../bindings/use-bunny-snapshot.js";
 import type { WebuiBunnyMutation, WebuiBunnyOwner } from "../application/bunny-owner.js";
 import {
   WEBUI_BUNNY_WORKBENCH_TITLE,
+  webuiBunnyActivity,
   webuiBunnyLatestProgress,
   webuiBunnySpaceRows,
+  type WebuiBunnyActivityItem,
   type WebuiBunnySpaceRow,
   type WebuiBunnyTaskRow,
 } from "../projection/bunny-view.js";
 import { BunnyAvatar } from "./BunnyAvatar.js";
 import { BunnySpaceDetailView, type BunnySpaceDetailViewProps } from "./BunnySpaceDetail.js";
 import type { BunnyDetailTab, WebuiBunnyAssetFilter } from "./BunnySpaceDetail.js";
-import {
-  BunnySpaceListView,
-  readWebuiBunnyPinnedIds,
-  writeWebuiBunnyPinnedIds,
-  WEBUI_BUNNY_PINNED_KEY,
-} from "./BunnySpaceList.js";
+import { BunnySpaceListView } from "./BunnySpaceList.js";
 import type { WebuiBunnyStatusFilter } from "./BunnyMenus.js";
 import { webuiBunnyTaskQuote } from "./BunnyTaskRow.js";
 
 const noop = (): void => undefined;
 const noopDetail = (_spaceId: string, _tab: BunnyDetailTab): void => undefined;
 const NO_PROGRESS: ReadonlyMap<string, string> = new Map();
+const NO_ACTIVITY: readonly WebuiBunnyActivityItem[] = [];
 
 /** How often the 资料 are re-read while the panel is open. */
 const WEBUI_BUNNY_ASSETS_REFRESH_MS = 30_000;
+/** How often the task list (and with it the 动态 feed) is re-read while the panel is open. */
+const WEBUI_BUNNY_WORKBENCH_REFRESH_MS = 15_000;
 /** A page of the catalog, and how many pages one read follows. */
 const WEBUI_BUNNY_ASSETS_PAGE_LIMIT = 200;
 const WEBUI_BUNNY_ASSETS_MAX_PAGES = 5;
@@ -112,6 +112,8 @@ export interface BunnyWorkbenchViewProps {
   readonly onToggleGroup?: (key: string) => void;
   readonly pinnedIds?: readonly string[];
   readonly onTogglePin?: (spaceId: string) => void;
+  /** Recent task activity, newest first. */
+  readonly activity?: readonly WebuiBunnyActivityItem[];
   readonly progressBySpaceId?: ReadonlyMap<string, string>;
   readonly onOpenDetail?: (spaceId: string, tab: BunnyDetailTab) => void;
   readonly onOpenArtifact?: (artifact: WebuiArtifact) => void;
@@ -179,6 +181,7 @@ export function BunnyWorkbenchView(props: BunnyWorkbenchViewProps): ReactElement
             onToggleGroup={props.onToggleGroup ?? noop}
             pinnedIds={props.pinnedIds ?? []}
             onTogglePin={props.onTogglePin ?? noop}
+            activity={props.activity ?? NO_ACTIVITY}
             progressBySpaceId={props.progressBySpaceId ?? NO_PROGRESS}
             {...(props.selectedSpaceId === undefined ? {} : { selectedSpaceId: props.selectedSpaceId })}
             onSelectSpace={props.onSelectSpace}
@@ -220,16 +223,13 @@ export function BunnyWorkbenchPanel({
   // 资料 belong to the workspace business's catalog, so they are read through
   // its slice: the Bunny owner holds Spaces and tasks, not deliveries.
   const listArtifacts = useWebuiPortSlice("workspace")?.listArtifacts;
-  const storage = useWebuiBrowserCapabilities().storage;
+  const dom = useWebuiBrowserCapabilities().dom;
 
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
   const [renamingId, setRenamingId] = useState<string>();
   const [expandedIds, setExpandedIds] = useState<readonly string[]>([]);
   const [collapsedGroups, setCollapsedGroups] = useState<readonly string[]>([]);
-  const [pinnedIds, setPinnedIds] = useState<readonly string[]>(() =>
-    readWebuiBunnyPinnedIds(storage.getItem(WEBUI_BUNNY_PINNED_KEY)),
-  );
   const [detailView, setDetailView] = useState<{
     readonly spaceId: string;
     readonly tab: BunnyDetailTab;
@@ -249,6 +249,7 @@ export function BunnyWorkbenchPanel({
     if (restored.current) return;
     restored.current = true;
     void (async () => {
+      await owner.loadPinnedSpaces();
       await owner.restoreViewState();
       await owner.loadWorkbench();
     })();
@@ -257,8 +258,22 @@ export function BunnyWorkbenchPanel({
   // panel is closed, and a stale list is the first thing the reader would see.
   const wasOpen = useRef(snapshot.panelOpen);
   useEffect(() => {
-    if (snapshot.panelOpen && !wasOpen.current) void owner.loadWorkbench();
+    if (snapshot.panelOpen && !wasOpen.current) {
+      void owner.loadWorkbench();
+      void owner.loadPinnedSpaces();
+    }
     wasOpen.current = snapshot.panelOpen;
+  }, [owner, snapshot.panelOpen]);
+
+  // The activity feed is read from the tasks' own lifecycle; while the panel
+  // stays open, re-read quietly so a dispatch or closure shows up without a
+  // manual collapse-and-reopen.
+  useEffect(() => {
+    if (!snapshot.panelOpen) return;
+    const timer = setInterval(() => {
+      void owner.loadWorkbench();
+    }, WEBUI_BUNNY_WORKBENCH_REFRESH_MS);
+    return () => clearInterval(timer);
   }, [owner, snapshot.panelOpen]);
 
   // What the Spaces delivered, re-read when the panel opens, when the list has
@@ -342,13 +357,7 @@ export function BunnyWorkbenchPanel({
   };
 
   const togglePin = (spaceId: string): void => {
-    const next = pinnedIds.includes(spaceId)
-      ? pinnedIds.filter((id) => id !== spaceId)
-      : [...pinnedIds, spaceId];
-    setPinnedIds(next);
-    // The pin is this browser's own preference; the storage adapter already
-    // keeps a refused write from taking the choice away.
-    storage.setItem(WEBUI_BUNNY_PINNED_KEY, writeWebuiBunnyPinnedIds(next));
+    void owner.togglePinnedSpace(spaceId).then(announce);
   };
 
   const quote = (row: WebuiBunnyTaskRow): void => {
@@ -358,15 +367,31 @@ export function BunnyWorkbenchPanel({
   };
 
   const copySessionId = (row: WebuiBunnyTaskRow): void => {
-    const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
-    if (!clipboard?.writeText) {
-      show({ tone: "error", message: "这个浏览器不允许复制。" });
-      return;
-    }
-    void clipboard.writeText(row.sessionId).then(
-      () => show({ tone: "success", message: "已复制会话 ID" }),
-      () => show({ tone: "error", message: "复制会话 ID 失败。" }),
-    );
+    const text = row.sessionId;
+    const copy = async (): Promise<boolean> => {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(text);
+          return true;
+        } catch {
+          // The async clipboard can be refused on a plain-http origin; fall
+          // back to the DOM copy every other copy action uses.
+        }
+      }
+      try {
+        dom.copyTextFallback(text);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    void copy().then((copied) => {
+      show(
+        copied
+          ? { tone: "success", message: "已复制会话 ID" }
+          : { tone: "error", message: "复制会话 ID 失败。" },
+      );
+    });
   };
 
   const now = Date.now();
@@ -377,6 +402,7 @@ export function BunnyWorkbenchPanel({
   const progressBySpaceId = new Map(
     [...briefs].map(([spaceId, brief]) => [spaceId, brief.progress] as const),
   );
+  const activity = webuiBunnyActivity(snapshot.spaces, snapshot.assignments);
   const detailRow = detailView
     ? allRows.find((row) => row.id === detailView.spaceId)
     : undefined;
@@ -446,8 +472,9 @@ export function BunnyWorkbenchPanel({
       onToggleExpand={toggleExpand}
       collapsedGroups={collapsedGroups}
       onToggleGroup={toggleGroup}
-      pinnedIds={pinnedIds}
+      pinnedIds={snapshot.pinnedSpaceIds}
       onTogglePin={togglePin}
+      activity={activity}
       progressBySpaceId={progressBySpaceId}
       onOpenDetail={openDetail}
       {...(onOpenArtifact ? { onOpenArtifact } : {})}

@@ -190,6 +190,9 @@ interface CliBunnyPort {
   ensure(): Promise<{ bunny: { agentName: string; mainSessionId: string } }>;
   viewState(): CliBunnyViewState | undefined;
   reportViewState(input: Omit<CliBunnyViewState, "reportedAtMs">): void;
+  /** Workbench pins, stored in the user's Bunny settings. */
+  pinnedSpaceIds?(): Promise<readonly string[]>;
+  setPinnedSpaceIds?(ids: readonly string[]): Promise<readonly string[]>;
   /**
    * The task model the next dispatched task takes; `undefined` when none is saved.
    *
@@ -1137,6 +1140,19 @@ export class CliService {
         ? { panelOpen: true, spaceId: input.spaceId }
         : { panelOpen: false },
     );
+  }
+
+  async getBunnyPinnedSpaces(): Promise<readonly string[]> {
+    const bunny = this.requireBunny();
+    const member = bunny.pinnedSpaceIds;
+    return member ? await member.call(bunny) : [];
+  }
+
+  async setBunnyPinnedSpaces(spaceIds: readonly string[]): Promise<readonly string[]> {
+    const bunny = this.requireBunny();
+    const member = bunny.setPinnedSpaceIds;
+    if (!member) throw new Error("Runtime does not support Bunny pinned spaces.");
+    return member.call(bunny, spaceIds);
   }
 
   async listBunnySpaces(): Promise<CliBunnySpace[]> {

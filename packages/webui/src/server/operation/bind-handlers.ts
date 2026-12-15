@@ -89,6 +89,8 @@ import {
   listBunnyAssignmentsOperation,
   getBunnyViewStateOperation,
   reportBunnyViewStateOperation,
+  getBunnyPinnedSpacesOperation,
+  setBunnyPinnedSpacesOperation,
   getBunnyModelPlansOperation,
   applyBunnyModelPresetOperation,
   changeBunnyTaskModelOperation,
@@ -554,6 +556,18 @@ export const WEBUI_OPERATION_BINDINGS = {
     args: (body) => [body],
     result: identity,
     missing: optionalPolicy("reportBunnyViewState", BUNNY_MISSING),
+  }),
+  getBunnyPinnedSpaces: bind("bunny")("getBunnyPinnedSpaces")("getBunnyPinnedSpaces")({
+    operation: getBunnyPinnedSpacesOperation,
+    args: () => [],
+    result: identity,
+    missing: optionalPolicy("getBunnyPinnedSpaces", BUNNY_MISSING),
+  }),
+  setBunnyPinnedSpaces: bind("bunny")("setBunnyPinnedSpaces")("setBunnyPinnedSpaces")({
+    operation: setBunnyPinnedSpacesOperation,
+    args: (body) => [body],
+    result: identity,
+    missing: optionalPolicy("setBunnyPinnedSpaces", BUNNY_MISSING),
   }),
   getBunnyModelPlans: bind("bunny")("getBunnyModelPlans")("getBunnyModelPlans")({
     operation: getBunnyModelPlansOperation,

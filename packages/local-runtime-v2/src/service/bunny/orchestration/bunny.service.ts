@@ -24,8 +24,18 @@ import {
 } from '../reset/bunny-backups.js';
 
 const PERMISSION_MODE_KEY = 'bunny.permissionMode';
+/** Workbench pins live with the user's Bunny settings, not in a browser. */
+const PINNED_SPACES_KEY = 'bunny.pinnedSpaceIds';
 /** Home entry holding the Bunny database; reset backs it up but never moves it. */
 const BUNNY_DATABASE_ENTRY = 'data';
+
+function readPinnedSpaceIds(raw: unknown): readonly string[] {
+  if (!Array.isArray(raw)) return [];
+  const ids = raw
+    .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+    .map((id) => id.trim());
+  return [...new Set(ids)];
+}
 
 /** Serializes entry, reset and restore so concurrent clicks never create duplicate Agents or roots. */
 export class BunnyService {
@@ -36,6 +46,14 @@ export class BunnyService {
   }
   viewState() {
     return this.latestView;
+  }
+  async pinnedSpaceIds(): Promise<readonly string[]> {
+    return readPinnedSpaceIds(await this.options.preferences.get(PINNED_SPACES_KEY));
+  }
+  async setPinnedSpaceIds(ids: readonly string[]): Promise<readonly string[]> {
+    const next = readPinnedSpaceIds(ids);
+    await this.options.preferences.set(PINNED_SPACES_KEY, next);
+    return next;
   }
   async initializedAtMs(): Promise<number> {
     const value = await this.options.preferences.get('bunny.initializedAtMs');
@@ -57,6 +75,7 @@ export class BunnyService {
         // Reset means "as never set", so the row goes away instead of holding null: a null row
         // still records a choice and would keep a remote default from ever applying again.
         await this.options.preferences.delete('bunny.taskModel');
+        await this.options.preferences.delete(PINNED_SPACES_KEY);
         await this.options.preferences.set('bunny.initializedAtMs', date.getTime());
         const homeDir = resolveBunnyHomeDir(this.options.dataDir);
         await this.initializeDirectory(homeDir);

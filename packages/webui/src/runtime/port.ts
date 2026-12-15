@@ -519,6 +519,12 @@ export interface WebuiHarnessPort {
     readonly panelOpen: boolean;
     readonly spaceId?: string;
   }): Promise<{ readonly success: true }>;
+  /** The Spaces the user pinned in the workbench (a server-side user preference). */
+  getBunnyPinnedSpaces?(): Promise<readonly string[]>;
+  /** Replaces the pinned Spaces; answers with the stored, deduplicated list. */
+  setBunnyPinnedSpaces?(request: {
+    readonly spaceIds: readonly string[];
+  }): Promise<readonly string[]>;
   /** The presets a root may take, the one it matches, and its task-model override. */
   getBunnyModelPlans?(request: {
     readonly sessionId: string;
