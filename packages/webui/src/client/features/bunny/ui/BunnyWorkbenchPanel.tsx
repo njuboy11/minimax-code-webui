@@ -6,7 +6,14 @@
 // `renderToStaticMarkup`; this package has no jsdom. `BunnyWorkbenchPanel` is
 // the thin part: it reads the owner, the workspace business's 资料 catalog and
 // the browser's own pins, and holds what the reader opened.
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import {
   IconLayoutSidebarRightCollapse,
   IconLayoutSidebarRightExpand,
@@ -16,10 +23,6 @@ import {
 import { WebuiIconButton } from "../../../ui/button.js";
 import { useWebuiToast, useWebuiToastError } from "../../../ui/toast.js";
 import { useWebuiBrowserCapabilities } from "../../../bindings/browser-capabilities.js";
-import {
-  navigateToWebuiSession,
-  useWebuiConversationTabsOptional,
-} from "../../../bindings/conversation-tabs.js";
 import { useWebuiPortSlice } from "../../../bindings/port-slices-context.js";
 import type { WebuiArtifact, WebuiArtifactPage } from "../../../../shared/contracts/artifacts.js";
 import { useWebuiBunnySnapshot } from "../bindings/use-bunny-snapshot.js";
@@ -34,7 +37,21 @@ import {
   type WebuiBunnySpaceRow,
   type WebuiBunnyTaskRow,
 } from "../projection/bunny-view.js";
+import {
+  activeWebuiBunnyPanelTask,
+  closeWebuiBunnyPanelTaskTab,
+  createWebuiBunnyPanelTabsState,
+  openWebuiBunnyPanelTaskTab,
+  selectWebuiBunnyPanelTab,
+  webuiBunnyPanelTabEntries,
+  webuiBunnyPanelTaskTabId,
+  WEBUI_BUNNY_PANEL_WORKBENCH_TAB_ID,
+  type WebuiBunnyPanelTabEntry,
+  type WebuiBunnyPanelTabsState,
+} from "../projection/bunny-panel-tabs.js";
 import { BunnyAvatar } from "./BunnyAvatar.js";
+import { BunnyPanelTabsView } from "./BunnyPanelTabs.js";
+import { BunnyTaskConversation } from "./BunnyTaskConversation.js";
 import { BunnySpaceDetailView, type BunnySpaceDetailViewProps } from "./BunnySpaceDetail.js";
 import type { BunnyDetailTab, WebuiBunnyAssetFilter } from "./BunnySpaceDetail.js";
 import { BunnySpaceListView } from "./BunnySpaceList.js";
@@ -43,6 +60,16 @@ import { webuiBunnyTaskQuote } from "./BunnyTaskRow.js";
 
 const noop = (): void => undefined;
 const noopDetail = (_spaceId: string, _tab: BunnyDetailTab): void => undefined;
+const noopPanelTab = (_tabId: string): void => undefined;
+const noopPanelTabClose = (_sessionId: string): void => undefined;
+const WORKBENCH_TAB_FALLBACK: readonly WebuiBunnyPanelTabEntry[] = [
+  {
+    id: WEBUI_BUNNY_PANEL_WORKBENCH_TAB_ID,
+    kind: "workbench",
+    title: WEBUI_BUNNY_WORKBENCH_TITLE,
+    closable: false,
+  },
+];
 const NO_PROGRESS: ReadonlyMap<string, string> = new Map();
 const NO_ACTIVITY: readonly WebuiBunnyActivityItem[] = [];
 
@@ -126,27 +153,48 @@ export interface BunnyWorkbenchViewProps {
   readonly onToggleActivity?: () => void;
   readonly progressBySpaceId?: ReadonlyMap<string, string>;
   readonly onOpenDetail?: (spaceId: string, tab: BunnyDetailTab) => void;
-  /** Primary task action: open the task's conversation in a top tab. */
+  /** Primary task action: open the task's conversation in a panel tab. */
   readonly onOpenTask?: (row: WebuiBunnyTaskRow) => void;
   readonly onOpenArtifact?: (artifact: WebuiArtifact) => void;
   /** The Space whose own page is showing, when one is. */
   readonly detail?: BunnySpaceDetailViewProps;
+  /** The panel's tab strip: the 工作台 tab plus task conversation tabs. */
+  readonly panelTabs?: readonly WebuiBunnyPanelTabEntry[];
+  readonly activePanelTabId?: string;
+  readonly onSelectPanelTab?: (tabId: string) => void;
+  readonly onClosePanelTab?: (sessionId: string) => void;
+  /** The active task tab's conversation, when a task tab is showing. */
+  readonly taskConversation?: ReactNode;
+  /** The panel's dragged width in pixels; the stylesheet width applies until then. */
+  readonly panelWidth?: number;
+  readonly onResizeStart?: (event: ReactPointerEvent<HTMLDivElement>) => void;
 }
 
 /** The panel, as a pure render of its props. */
 export function BunnyWorkbenchView(props: BunnyWorkbenchViewProps): ReactElement {
   const { open } = props;
   const now = props.now ?? Date.now();
+  const panelTabs = props.panelTabs ?? WORKBENCH_TAB_FALLBACK;
+  const activePanelTabId = props.activePanelTabId ?? WEBUI_BUNNY_PANEL_WORKBENCH_TAB_ID;
   return (
     <aside
       className="webui-bunny-panel"
       data-webui-bunny-panel="true"
       data-webui-bunny-open={open ? "true" : "false"}
       aria-label={WEBUI_BUNNY_WORKBENCH_TITLE}
+      style={props.panelWidth === undefined ? undefined : { width: `${props.panelWidth}px` }}
     >
       <header className="webui-bunny-panel-header">
-        <BunnyAvatar />
-        {open ? <h2 className="webui-bunny-panel-title">{WEBUI_BUNNY_WORKBENCH_TITLE}</h2> : null}
+        {open ? (
+          <BunnyPanelTabsView
+            tabs={panelTabs}
+            activeTabId={activePanelTabId}
+            onSelect={props.onSelectPanelTab ?? noopPanelTab}
+            onClose={props.onClosePanelTab ?? noopPanelTabClose}
+          />
+        ) : (
+          <BunnyAvatar />
+        )}
         <div className="webui-bunny-panel-actions">
           <WebuiIconButton
             tone="bare"
@@ -173,8 +221,21 @@ export function BunnyWorkbenchView(props: BunnyWorkbenchViewProps): ReactElement
           </WebuiIconButton>
         </div>
       </header>
+      {open && props.onResizeStart ? (
+        <div
+          className="webui-bunny-panel-resize"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="调整工作台宽度"
+          data-testid="bunny-panel-resize"
+          onPointerDown={props.onResizeStart}
+        />
+      ) : null}
       {open ? (
-        props.detail ? (
+        activePanelTabId !== WEBUI_BUNNY_PANEL_WORKBENCH_TAB_ID &&
+        props.taskConversation !== undefined ? (
+          props.taskConversation
+        ) : props.detail ? (
           <BunnySpaceDetailView {...props.detail} />
         ) : (
           <BunnySpaceListView
@@ -240,8 +301,12 @@ export function BunnyWorkbenchPanel({
   // its slice: the Bunny owner holds Spaces and tasks, not deliveries.
   const listArtifacts = useWebuiPortSlice("workspace")?.listArtifacts;
   const dom = useWebuiBrowserCapabilities().dom;
-  const conversationTabs = useWebuiConversationTabsOptional();
 
+  const [panelTabs, setPanelTabs] = useState<WebuiBunnyPanelTabsState>(() =>
+    createWebuiBunnyPanelTabsState(),
+  );
+  const [taskDrafts, setTaskDrafts] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const [panelWidth, setPanelWidth] = useState<number>();
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
   // The 动态 feed starts folded every time the panel opens; it is not sticky.
@@ -384,18 +449,53 @@ export function BunnyWorkbenchPanel({
     void owner.togglePinnedSpace(spaceId).then(announce);
   };
 
+  // Opening a task row only switches the panel's own tab: the main
+  // conversation's session, route, scroll position and draft are untouched.
   const openTask = (row: WebuiBunnyTaskRow): void => {
-    const title = row.title || row.sessionId;
-    const workbenchSessionId = snapshot.root?.mainSessionId;
-    if (conversationTabs) {
-      conversationTabs.openTaskTab({
+    setPanelTabs((current) =>
+      openWebuiBunnyPanelTaskTab(current, {
         sessionId: row.sessionId,
-        title,
-        ...(workbenchSessionId ? { workbenchSessionId } : {}),
-      });
-      return;
-    }
-    navigateToWebuiSession(row.sessionId);
+        title: row.title,
+      }),
+    );
+  };
+
+  const updateTaskDraft = (sessionId: string, value: string): void => {
+    setTaskDrafts((current) => {
+      if ((current.get(sessionId) ?? "") === value) return current;
+      const next = new Map(current);
+      if (value) next.set(sessionId, value);
+      else next.delete(sessionId);
+      return next;
+    });
+  };
+
+  const consumeTaskDraft = (sessionId: string): void => {
+    setTaskDrafts((current) => {
+      if (!current.has(sessionId)) return current;
+      const next = new Map(current);
+      next.delete(sessionId);
+      return next;
+    });
+  };
+
+  const startResize = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    if (typeof window === "undefined") return;
+    event.preventDefault();
+    const panel = event.currentTarget.parentElement;
+    const startWidth = panel?.getBoundingClientRect().width ?? 420;
+    const startX = event.clientX;
+    const onMove = (moveEvent: PointerEvent): void => {
+      const upper = Math.max(400, Math.min(960, window.innerWidth - 420));
+      const next = Math.min(Math.max(startWidth + (startX - moveEvent.clientX), 360), upper);
+      setPanelWidth(next);
+    };
+    const onUp = (): void => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
   };
 
   const quote = (row: WebuiBunnyTaskRow): void => {
@@ -492,6 +592,19 @@ export function BunnyWorkbenchPanel({
         }
       : undefined;
 
+  const activeTask = activeWebuiBunnyPanelTask(panelTabs);
+  const taskConversation =
+    activeTask === undefined ? undefined : (
+      <BunnyTaskConversation
+        key={activeTask.sessionId}
+        sessionId={activeTask.sessionId}
+        title={activeTask.title}
+        draft={taskDrafts.get(activeTask.sessionId) ?? ""}
+        onDraftChange={(value) => updateTaskDraft(activeTask.sessionId, value)}
+        onConsumeDraft={() => consumeTaskDraft(activeTask.sessionId)}
+      />
+    );
+
   return (
     <BunnyWorkbenchView
       open={snapshot.panelOpen}
@@ -523,6 +636,27 @@ export function BunnyWorkbenchPanel({
       onOpenTask={openTask}
       {...(onOpenArtifact ? { onOpenArtifact } : {})}
       {...(detail === undefined ? {} : { detail })}
+      panelTabs={webuiBunnyPanelTabEntries(panelTabs)}
+      activePanelTabId={panelTabs.activeTabId}
+      onSelectPanelTab={(tabId) => {
+        // The workbench tab's content is 我的事项; switching back lands on the
+        // list rather than leaving a previous detail page under another tab.
+        if (tabId === WEBUI_BUNNY_PANEL_WORKBENCH_TAB_ID) {
+          setDetailView(undefined);
+          setRenamingId(undefined);
+        }
+        setPanelTabs((current) => selectWebuiBunnyPanelTab(current, tabId));
+      }}
+      onClosePanelTab={(sessionId) => {
+        if (panelTabs.activeTabId === webuiBunnyPanelTaskTabId(sessionId)) {
+          setDetailView(undefined);
+          setRenamingId(undefined);
+        }
+        setPanelTabs((current) => closeWebuiBunnyPanelTaskTab(current, sessionId));
+      }}
+      {...(taskConversation === undefined ? {} : { taskConversation })}
+      {...(panelWidth === undefined ? {} : { panelWidth })}
+      onResizeStart={startResize}
     />
   );
 }

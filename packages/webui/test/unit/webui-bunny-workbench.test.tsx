@@ -38,13 +38,21 @@ import {
   webuiBunnyTaskQuote,
 } from "../../src/client/features/bunny/ui/BunnyTaskRow.js";
 import {
-  closeWebuiConversationTab,
-  createInitialWebuiConversationTabsState,
-  ensureWebuiWorkbenchTab,
-  openWebuiTaskTab,
-  webuiConversationTabsDisplay,
-} from "../../src/client/bindings/conversation-tabs.js";
-import { ConversationTabsView } from "../../src/client/shell/ConversationTabs.js";
+  activeWebuiBunnyPanelTask,
+  closeWebuiBunnyPanelTaskTab,
+  createWebuiBunnyPanelTabsState,
+  openWebuiBunnyPanelTaskTab,
+  selectWebuiBunnyPanelTab,
+  webuiBunnyPanelTabEntries,
+} from "../../src/client/features/bunny/projection/bunny-panel-tabs.js";
+import { BunnyPanelTabsView } from "../../src/client/features/bunny/ui/BunnyPanelTabs.js";
+import { BunnyTaskComposerView } from "../../src/client/features/bunny/ui/BunnyTaskComposer.js";
+import {
+  BunnyTaskConversationHeader,
+  BunnyTaskMessagesView,
+} from "../../src/client/features/bunny/ui/BunnyTaskConversation.js";
+import { projectWebuiTranscriptView } from "../../src/client/features/transcript/projection/transcript-view-model.public.js";
+import type { WebuiClientMessage } from "../../src/client/features/transcript/contracts/message-view.js";
 import type { WebuiBunnyAssignment } from "../../src/shared/contracts/bunny.js";
 import type { WebuiArtifact } from "../../src/shared/contracts/artifacts.js";
 
@@ -538,7 +546,7 @@ describe("one Space's page", () => {
   });
 });
 
-describe("task rows and the conversation tabs", () => {
+describe("task rows and the panel's own tabs", () => {
   it("makes a task row open the task conversation when handed the action", () => {
     const markup = renderToStaticMarkup(
       createElement(BunnyTaskRowView, {
@@ -555,85 +563,243 @@ describe("task rows and the conversation tabs", () => {
     expect(markup).toContain("webui-bunny-task-open-chevron");
   });
 
-  it("opens one tab per task, keeps the workbench tab, and dedupes repeats", () => {
-    const initial = createInitialWebuiConversationTabsState();
-    const workbench = ensureWebuiWorkbenchTab(initial, "root");
-    expect(workbench.tabs).toEqual([
-      { id: "bunny-workbench", sessionId: "root", kind: "bunny-workbench", title: "Bunny 工作台" },
+  it("opens one tab per task inside the panel, keeps the workbench tab, and dedupes repeats", () => {
+    const initial = createWebuiBunnyPanelTabsState();
+    expect(webuiBunnyPanelTabEntries(initial)).toEqual([
+      { id: "workbench", kind: "workbench", title: "Bunny 工作台", closable: false },
     ]);
-    const one = openWebuiTaskTab(workbench, {
-      sessionId: "task-a",
-      title: "任务 A",
-      workbenchSessionId: "root",
-    });
-    expect(one.tabs.map((tab) => [tab.kind, tab.title])).toEqual([
-      ["bunny-workbench", "Bunny 工作台"],
+    expect(activeWebuiBunnyPanelTask(initial)).toBeUndefined();
+
+    const one = openWebuiBunnyPanelTaskTab(initial, { sessionId: "task-a", title: "任务 A" });
+    expect(one.activeTabId).toBe("task:task-a");
+    expect(webuiBunnyPanelTabEntries(one).map((tab) => [tab.kind, tab.title])).toEqual([
+      ["workbench", "Bunny 工作台"],
       ["task", "任务 A"],
     ]);
-    const repeat = openWebuiTaskTab(one, {
-      sessionId: "task-a",
-      title: "任务 A",
-      workbenchSessionId: "root",
-    });
+    expect(activeWebuiBunnyPanelTask(one)).toEqual({ sessionId: "task-a", title: "任务 A" });
+
+    // 重复点击同一任务只聚焦已有标签，不重复新增，也不新建状态。
+    const repeat = openWebuiBunnyPanelTaskTab(one, { sessionId: "task-a", title: "任务 A" });
     expect(repeat).toBe(one);
-    expect(repeat.tabs).toHaveLength(2);
-    const renamed = openWebuiTaskTab(one, {
-      sessionId: "task-a",
-      title: "任务 A（改名）",
-      workbenchSessionId: "root",
-    });
-    expect(renamed.tabs.map((tab) => tab.title)).toEqual(["Bunny 工作台", "任务 A（改名）"]);
-    const two = openWebuiTaskTab(one, {
-      sessionId: "task-b",
-      title: "任务 B",
-      workbenchSessionId: "root",
-    });
-    expect(two.tabs).toHaveLength(3);
-    // The workbench tab cannot be closed; a task tab can.
-    expect(closeWebuiConversationTab(two, "bunny-workbench")).toBe(two);
-    expect(closeWebuiConversationTab(two, "task:task-a").tabs.map((tab) => tab.title)).toEqual([
-      "Bunny 工作台",
-      "任务 B",
-    ]);
+    expect(repeat.tasks).toHaveLength(1);
+
+    const renamed = openWebuiBunnyPanelTaskTab(one, { sessionId: "task-a", title: "任务 A（改名）" });
+    expect(renamed.tasks.map((tab) => tab.title)).toEqual(["任务 A（改名）"]);
+
+    const two = openWebuiBunnyPanelTaskTab(one, { sessionId: "task-b", title: "任务 B" });
+    expect(two.tasks).toHaveLength(2);
+    expect(two.activeTabId).toBe("task:task-b");
+
+    // 点工作台标签只切回工作台；点任务标签只切到对应任务。
+    const back = selectWebuiBunnyPanelTab(two, "workbench");
+    expect(back.activeTabId).toBe("workbench");
+    expect(activeWebuiBunnyPanelTask(back)).toBeUndefined();
+    const again = selectWebuiBunnyPanelTab(back, "task:task-a");
+    expect(again.activeTabId).toBe("task:task-a");
+
+    // 关闭非当前任务标签不动当前标签；关闭当前任务标签回到工作台标签。
+    const closedInactive = closeWebuiBunnyPanelTaskTab(again, "task-b");
+    expect(closedInactive.activeTabId).toBe("task:task-a");
+    expect(closedInactive.tasks.map((tab) => tab.sessionId)).toEqual(["task-a"]);
+    const closedActive = closeWebuiBunnyPanelTaskTab(closedInactive, "task-a");
+    expect(closedActive.activeTabId).toBe("workbench");
+    expect(closedActive.tasks).toEqual([]);
+    // 工作台标签不可关闭；未知任务关闭不改变状态。
+    expect(closeWebuiBunnyPanelTaskTab(closedActive, "task-a")).toBe(closedActive);
   });
 
-  it("shows the strip only on the workbench or an open task tab", () => {
-    const state = openWebuiTaskTab(createInitialWebuiConversationTabsState(), {
-      sessionId: "task-a",
-      title: "任务 A",
-      workbenchSessionId: "root",
-    });
-    expect(webuiConversationTabsDisplay(state, "root", true).map((tab) => tab.kind)).toEqual([
-      "bunny-workbench",
-      "task",
-    ]);
-    expect(webuiConversationTabsDisplay(state, "task-a", false).map((tab) => tab.kind)).toEqual([
-      "bunny-workbench",
-      "task",
-    ]);
-    expect(webuiConversationTabsDisplay(state, "other", false)).toEqual([]);
-    expect(webuiConversationTabsDisplay(state, undefined, true)).toEqual([]);
-  });
-
-  it("draws the tab strip with the active tab and closable task tabs", () => {
-    const state = openWebuiTaskTab(createInitialWebuiConversationTabsState(), {
+  it("draws the panel tab strip with bunny/task glyphs, active state, truncation and close buttons", () => {
+    const state = openWebuiBunnyPanelTaskTab(createWebuiBunnyPanelTabsState(), {
       sessionId: "task-a",
       title: "一个很长很长的任务名字用于确认标签会截断显示",
-      workbenchSessionId: "root",
     });
     const markup = renderToStaticMarkup(
-      createElement(ConversationTabsView, {
-        tabs: state.tabs,
-        activeSessionId: "task-a",
+      createElement(BunnyPanelTabsView, {
+        tabs: webuiBunnyPanelTabEntries(state),
+        activeTabId: state.activeTabId,
+        onSelect: () => undefined,
         onClose: () => undefined,
       }),
     );
-    expect(markup).toContain('data-testid="conversation-tabs"');
+    expect(markup).toContain('data-testid="bunny-panel-tabs"');
+    expect(markup).toContain('role="tablist"');
     expect(markup).toContain("Bunny 工作台");
     expect(markup).toContain("一个很长很长的任务名字用于确认标签会截断显示");
-    expect(markup).toContain('aria-selected="true"');
-    expect(markup.match(/data-testid="conversation-tab-close"/g)).toHaveLength(1);
-    expect(markup).toContain('href="#session=root"');
-    expect(markup).toContain('href="#session=task-a"');
+    expect(markup).toContain('data-testid="bunny-panel-tab-workbench"');
+    expect(markup).toContain('data-testid="bunny-panel-tab-task"');
+    expect(markup).toContain("webui-bunny-panel-tab-icon");
+    // Active task tab is selected and visibly marked; workbench tab is not.
+    expect(markup).toMatch(
+      /webui-bunny-panel-tab webui-bunny-panel-tab--active"[^>]*data-webui-bunny-panel-tab-kind="task"/u,
+    );
+    expect(markup).toMatch(
+      /data-webui-bunny-panel-tab-kind="task"[^>]*data-webui-bunny-panel-tab-active="true"/u,
+    );
+    expect(markup).toMatch(
+      /data-webui-bunny-panel-tab-kind="workbench"[^>]*data-webui-bunny-panel-tab-active="false"/u,
+    );
+    expect(markup.match(/aria-selected="true"/gu)).toHaveLength(1);
+    expect(markup.match(/data-testid="bunny-panel-tab-close"/gu)).toHaveLength(1);
+    expect(markup).toContain('title="一个很长很长的任务名字用于确认标签会截断显示"');
+    // The strip switches tabs in the panel; it never carries session-route links.
+    expect(markup).not.toContain("href=");
+  });
+
+  it("shows the active task conversation in the panel instead of the 我的事项 view", () => {
+    const state = openWebuiBunnyPanelTaskTab(createWebuiBunnyPanelTabsState(), {
+      sessionId: "task-a",
+      title: "任务 A",
+    });
+    const taskMarkup = workbench({
+      rows,
+      panelTabs: webuiBunnyPanelTabEntries(state),
+      activePanelTabId: state.activeTabId,
+      onSelectPanelTab: () => undefined,
+      onClosePanelTab: () => undefined,
+      taskConversation: createElement("div", { "data-testid": "fake-task-conversation" }, "任务对话内容"),
+      onResizeStart: () => undefined,
+    });
+    expect(taskMarkup).toContain('data-testid="bunny-panel-tabs"');
+    expect(taskMarkup).toContain("Bunny 工作台");
+    expect(taskMarkup).toContain("任务 A");
+    expect(taskMarkup).toContain('data-testid="fake-task-conversation"');
+    expect(taskMarkup).toContain('data-testid="bunny-panel-resize"');
+    expect(taskMarkup).not.toContain("我的事项");
+
+    const workbenchMarkup = workbench({
+      rows,
+      panelTabs: webuiBunnyPanelTabEntries(state),
+      activePanelTabId: "workbench",
+      taskConversation: createElement("div", { "data-testid": "fake-task-conversation" }, "任务对话内容"),
+    });
+    expect(workbenchMarkup).toContain("我的事项");
+    expect(workbenchMarkup).not.toContain('data-testid="fake-task-conversation"');
+  });
+
+  it("renders the task header with 由 Bunny 发送 at the top right", () => {
+    const markup = renderToStaticMarkup(
+      createElement(BunnyTaskConversationHeader, { title: "回报链路测试任务" }),
+    );
+    expect(markup).toContain('data-testid="bunny-task-conversation-head"');
+    expect(markup).toContain("回报链路测试任务");
+    expect(markup).toContain('data-testid="bunny-task-sender"');
+    expect(markup).toContain("由 Bunny 发送");
+    expect(markup.indexOf("回报链路测试任务")).toBeLessThan(markup.indexOf("由 Bunny 发送"));
+  });
+
+  it("renders a task conversation's first message card, duration, thinking block and assistant body", () => {
+    const userMessage: WebuiClientMessage = {
+      msgId: "task-user-1",
+      turnId: "task-turn-1",
+      timestamp: now - 5000,
+      role: "user",
+      msgContent: "查一下发布说明",
+      actions: { fork: false, rewind: true, edit: true },
+    };
+    const assistantMessage: WebuiClientMessage = {
+      msgId: "task-assistant-1",
+      turnId: "task-turn-1",
+      timestamp: now,
+      role: "assistant",
+      msgContent: "这是助手回答",
+      thinkingContent: "先看资料目录",
+      thinkingDurationMs: 850,
+      usage: { request_duration_ms: 3000, output_tokens: 300 },
+      actions: { fork: true, rewind: false, edit: false },
+    };
+    const view = projectWebuiTranscriptView({
+      sessionId: "task-a",
+      visiblePage: { messages: [userMessage, assistantMessage] },
+      streamMessages: [],
+      streamPhase: "done",
+      processingStartedAtMs: undefined,
+      loading: false,
+      error: undefined,
+    });
+    const markup = renderToStaticMarkup(
+      createElement(BunnyTaskMessagesView, {
+        sessionId: "task-a",
+        view,
+        loading: false,
+      }),
+    );
+    expect(markup).toContain('data-testid="bunny-task-messages"');
+    expect(markup).toContain('data-webui-bunny-task-first="true"');
+    expect(markup).toContain("查一下发布说明");
+    expect(markup).toContain("共执行 3 秒");
+    expect(markup).toContain("思考过程");
+    expect(markup).toContain("这是助手回答");
+    // Read-only transcript: copy stays, mutation actions (edit/rewind/fork) are stripped.
+    expect(markup).toContain('data-testid="user-message-copy-button"');
+    expect(markup).not.toContain('data-testid="user-message-edit-button"');
+    expect(markup).not.toContain('data-testid="user-message-rewind-button"');
+    expect(markup).not.toContain('data-testid="message-fork-button"');
+  });
+
+  it("draws the task composer's plus, shield, model picker, microphone and send controls", () => {
+    const base = {
+      draft: "",
+      onDraftChange: () => undefined,
+      onKeyDown: () => undefined,
+      onSend: () => undefined,
+      onStop: () => undefined,
+      sending: false,
+      submitBlocked: true,
+      attachments: [],
+      onRemoveAttachment: () => undefined,
+      onOpenAttach: () => undefined,
+      permissionMode: "default" as const,
+      onPermissionChange: () => undefined,
+      models: [],
+      onSelectModel: () => undefined,
+      onModelSettingChange: () => undefined,
+      micListening: false,
+      onToggleMic: () => undefined,
+    };
+    const markup = renderToStaticMarkup(createElement(BunnyTaskComposerView, base));
+    expect(markup).toContain('data-testid="bunny-task-composer"');
+    expect(markup).toContain('data-testid="bunny-task-input"');
+    expect(markup).toContain('data-testid="bunny-task-attach"');
+    expect(markup).toContain('data-testid="bunny-task-permission"');
+    expect(markup).toContain('aria-label="授权模式：请求批准"');
+    expect(markup).toContain('data-webui-model-selector="true"');
+    expect(markup).toContain('data-testid="bunny-task-mic"');
+    expect(markup).toContain('data-testid="bunny-task-send"');
+    expect(markup).toContain("输入消息");
+    expect(markup.match(/<button[^>]*data-testid="bunny-task-send"[^>]*>/u)?.[0]).toContain("disabled");
+
+    const ready = renderToStaticMarkup(
+      createElement(BunnyTaskComposerView, {
+        ...base,
+        draft: "继续做",
+        submitBlocked: false,
+        attachments: [
+          {
+            id: "a1",
+            fileName: "资料.md",
+            mimeType: "text/markdown",
+            sizeBytes: 12,
+            dataUrl: "data:text/markdown;base64,YQ==",
+            kind: "file",
+          },
+        ],
+        onRemoveAttachment: () => undefined,
+      }),
+    );
+    expect(ready).toContain("继续做");
+    expect(ready).toContain("资料.md");
+    expect(ready).toContain('data-testid="bunny-task-attachments"');
+    expect(ready.match(/<button[^>]*data-testid="bunny-task-send"[^>]*>/u)?.[0]).not.toContain("disabled");
+
+    const sending = renderToStaticMarkup(
+      createElement(BunnyTaskComposerView, { ...base, draft: "继续做", submitBlocked: false, sending: true }),
+    );
+    expect(sending).toContain('data-testid="bunny-task-stop"');
+    expect(sending).not.toContain('data-testid="bunny-task-send"');
+
+    const listening = renderToStaticMarkup(
+      createElement(BunnyTaskComposerView, { ...base, micListening: true }),
+    );
+    expect(listening).toContain("webui-bunny-task-mic--listening");
   });
 });

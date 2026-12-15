@@ -5,7 +5,8 @@
  *
  * Everything here reads the semantic tokens, so the panel follows the light and
  * dark bindings like every other surface. The panel is a column of its own: a
- * 320px body when it is expanded and a 52px strip when it is not, so collapsing
+ * body about three tenths of the window wide when it is expanded (and drag-
+ * resizable from its left edge) and a 52px strip when it is not, so collapsing
  * it takes the list away without taking the way back.
  */
 @layer components {
@@ -35,16 +36,23 @@
   }
 
   .webui-bunny-panel {
+    position: relative;
     display: flex;
     min-height: 0;
     flex: 0 0 auto;
     flex-direction: column;
+    overflow: hidden;
     border-left: 0.5px solid var(--border_default);
     background: var(--bg_default_primary);
   }
 
+  /* About three tenths of the window (the official layout's proportion), with a
+   * floor wide enough to read a conversation and a ceiling so the main column
+   * keeps its room on a wide screen. The left-edge handle drags it wider. */
   .webui-bunny-panel[data-webui-bunny-open="true"] {
-    width: 320px;
+    width: clamp(420px, 32vw, 760px);
+    min-width: 360px;
+    max-width: 70vw;
   }
 
   .webui-bunny-panel[data-webui-bunny-open="false"] {
@@ -58,7 +66,107 @@
     align-items: center;
     gap: var(--spacing_8);
     border-bottom: 0.5px solid var(--border_light);
-    padding: 0 var(--spacing_8) 0 var(--spacing_12);
+    padding: 0 var(--spacing_8);
+  }
+
+  /* The panel's own tab strip: the permanent 「Bunny 工作台」 tab and one tab
+   * per task conversation. It scrolls horizontally instead of squeezing the
+   * header's actions off. */
+  .webui-bunny-panel-tabs {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: var(--spacing_4);
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 4px 0;
+    scrollbar-width: none;
+  }
+
+  .webui-bunny-panel-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .webui-bunny-panel-tab {
+    display: inline-flex;
+    min-width: 0;
+    max-width: 196px;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: 2px;
+    border: 0.5px solid transparent;
+    border-radius: var(--radius_8);
+    background: transparent;
+    color: var(--text_default_secondary);
+  }
+
+  /* The permanent workbench tab never shrinks: when task tabs crowd the
+   * strip, the task titles truncate first so 「Bunny 工作台」 stays readable. */
+  .webui-bunny-panel-tab--workbench {
+    max-width: none;
+    flex: 0 0 auto;
+  }
+
+  .webui-bunny-panel-tab:hover {
+    color: var(--text_default_primary);
+  }
+
+  /* The selected tab is unmistakable: a filled card, primary text and an
+   * accent rule along its bottom edge. The previous top-strip tabs were hard
+   * to tell apart at rest; this one never is. */
+  .webui-bunny-panel-tab--active {
+    border-color: var(--border_default);
+    background: var(--bg_default_secondary);
+    color: var(--text_default_primary);
+    box-shadow: inset 0 -2px 0 var(--border_accent);
+  }
+
+  .webui-bunny-panel-tab-button {
+    display: inline-flex;
+    min-width: 0;
+    height: 30px;
+    align-items: center;
+    gap: var(--spacing_4);
+    padding: 0 var(--spacing_8);
+    color: inherit;
+    font-size: var(--size_12);
+    font-weight: var(--weight_medium);
+    line-height: var(--line_height_16);
+  }
+
+  .webui-bunny-panel-tab-icon {
+    width: 14px;
+    height: 14px;
+    flex: 0 0 14px;
+  }
+
+  .webui-bunny-panel-tab-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .webui-bunny-panel-tab-close {
+    flex: none;
+    margin-right: 2px;
+  }
+
+  /* The drag handle on the panel's left edge. */
+  .webui-bunny-panel-resize {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 5;
+    width: 6px;
+    cursor: col-resize;
+  }
+
+  .webui-bunny-panel-resize:hover,
+  .webui-bunny-panel-resize:active {
+    background: var(--bg_interaction_tertiary_hover);
   }
 
   .webui-bunny-panel[data-webui-bunny-open="false"] .webui-bunny-panel-header {
@@ -985,4 +1093,238 @@
     min-width: 0;
     font-weight: var(--weight_medium);
   }
+  /* ------------------------------ a task's conversation in a panel tab */
+
+  .webui-bunny-task-conversation {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+  }
+
+  .webui-bunny-task-head {
+    display: flex;
+    min-width: 0;
+    flex: none;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--spacing_8);
+    border-bottom: 0.5px solid var(--border_light);
+    padding: var(--spacing_8) var(--spacing_12);
+  }
+
+  .webui-bunny-task-head-title {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text_default_primary);
+    font-size: var(--size_14);
+    font-weight: var(--weight_medium);
+    line-height: var(--line_height_20);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .webui-bunny-task-sender {
+    flex: none;
+    color: var(--text_default_tertiary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+    white-space: nowrap;
+  }
+
+  .webui-bunny-task-scroll {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: var(--spacing_12);
+  }
+
+  .webui-bunny-task-messages {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--spacing_8);
+  }
+
+  .webui-bunny-task-message {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .webui-bunny-task-message .webui-message {
+    margin-bottom: 0;
+  }
+
+  /* The task's messages are read in a narrower column than the main
+   * conversation's, so the user's bubble fills more of it and the first one
+   * reads as a card: the prompt Bunny sent the task. */
+  .webui-bunny-task-message .webui-message .webui-user-bubble {
+    max-width: 92%;
+    border: 0.5px solid var(--border_default);
+    border-radius: var(--radius_12);
+    background: var(--bg_default_secondary);
+  }
+
+  .webui-bunny-task-message[data-webui-bunny-task-first="true"]
+    .webui-message
+    .webui-user-bubble {
+    border-color: var(--border_accent);
+    background: var(--bg_grouped_secondary);
+  }
+
+  /* The task composer: the same visual vocabulary as the main composer —
+   * rounded card, field, plus / shield / model / microphone / send — sized for
+   * the panel and wired to the task session. */
+  .webui-bunny-task-composer {
+    display: flex;
+    min-width: 0;
+    flex: none;
+    flex-direction: column;
+    gap: var(--spacing_6);
+    border-top: 0.5px solid var(--border_light);
+    background: var(--bg_default_primary);
+    padding: var(--spacing_8) var(--spacing_12) var(--spacing_12);
+  }
+
+  .webui-bunny-task-attachments {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing_6);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .webui-bunny-task-attachment {
+    display: inline-flex;
+    max-width: 100%;
+    align-items: center;
+    gap: var(--spacing_4);
+    border: 0.5px solid var(--border_light);
+    border-radius: var(--radius_8);
+    background: var(--bg_default_secondary);
+    color: var(--text_default_secondary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+    padding: 2px 4px 2px 8px;
+  }
+
+  .webui-bunny-task-attachment-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .webui-bunny-task-attachment-remove {
+    flex: none;
+  }
+
+  .webui-bunny-task-composer-card {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--spacing_4);
+    border: 0.5px solid var(--border_default);
+    border-radius: var(--radius_12);
+    background: var(--bg_default_secondary);
+    padding: var(--spacing_8);
+  }
+
+  .webui-bunny-task-composer-card .webui-bunny-task-composer-input {
+    width: 100%;
+    min-height: 44px;
+    border: 0;
+    border-radius: var(--radius_8);
+    background-color: transparent;
+    color: var(--text_default_primary);
+    line-height: var(--line_height_20);
+    padding: var(--spacing_4) var(--spacing_6);
+    resize: none;
+  }
+
+  .webui-bunny-task-composer-card .webui-bunny-task-composer-input:focus,
+  .webui-bunny-task-composer-card .webui-bunny-task-composer-input:focus-visible {
+    border: 0;
+    outline: none;
+    box-shadow: none;
+  }
+
+  .webui-bunny-task-composer-toolbar {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--spacing_4);
+  }
+
+  .webui-bunny-task-composer-actions {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 3.2px;
+    margin-left: auto;
+  }
+
+  .webui-bunny-task-composer-actions > .webui-model-selector {
+    min-width: 0;
+    max-width: 100%;
+    flex: 0 1 auto;
+  }
+
+  .webui-bunny-task-composer-actions .webui-model-selector-trigger {
+    max-width: 100%;
+  }
+
+  .webui-bunny-task-permission-icon {
+    width: 16px;
+    height: 16px;
+  }
+
+  .webui-bunny-task-mic--listening {
+    color: var(--icon_default_accent);
+  }
+
+  .webui-bunny-permission-menu {
+    min-width: 248px;
+    max-width: 300px;
+    padding: var(--spacing_4);
+  }
+
+  .webui-bunny-permission-item {
+    height: auto;
+    min-height: 48px;
+    align-items: flex-start;
+    padding-top: var(--spacing_6);
+    padding-bottom: var(--spacing_6);
+  }
+
+  .webui-bunny-permission-copy {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 2px;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .webui-bunny-permission-label {
+    color: var(--text_default_primary);
+    font-size: var(--size_14);
+    line-height: var(--line_height_20);
+  }
+
+  .webui-bunny-permission-description {
+    color: var(--text_default_tertiary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+
 }
