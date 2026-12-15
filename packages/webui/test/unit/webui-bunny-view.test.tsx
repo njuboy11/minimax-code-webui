@@ -25,6 +25,7 @@ import {
   webuiBunnySpaceRows,
   webuiBunnyTaskCountBySpace,
   webuiBunnyTaskModel,
+  webuiBunnyTaskModelEntry,
   webuiBunnyTaskModelForKey,
   webuiBunnyTaskModelOptions,
   webuiBunnyTaskModelValue,
@@ -61,6 +62,7 @@ import type {
   WebuiBunnyModelPreset,
 } from "../../src/shared/contracts/bunny.js";
 import type { WebuiArtifact } from "../../src/shared/contracts/artifacts.js";
+import type { WebuiModelEntry } from "../../src/shared/contracts/models.js";
 
 const assignments: readonly WebuiBunnyAssignment[] = [
   { sessionId: "a1", title: "写发布说明", state: "running", spaceId: "s1", updatedAtMs: 3 },
@@ -477,6 +479,67 @@ describe("the task model a pick stands for", () => {
     // saved, and the runtime applies its own task rule.
     const reset = webuiBunnyTaskModelForPick(model, { thinkingEffort: null });
     expect(reset).not.toHaveProperty("effort");
+  });
+
+  it("overlays the saved task model's effort and context limit onto its catalogue entry", () => {
+    const catalogue = [
+      {
+        providerId: "minimax",
+        modelId: "MiniMax-M4",
+        displayName: "M4",
+        selected: true,
+        enabled: true,
+        variant: "thinking",
+        thinking: { effort: "max" },
+        contextLimit: 400_000,
+        effortOptions: ["low", "medium", "high", "xhigh", "max", "default"],
+        contextWindowOptions: [400_000, 1_000_000],
+      },
+      {
+        providerId: "minimax",
+        modelId: "DeepSeek-Flash",
+        displayName: "DeepSeek-Flash-1214",
+        enabled: true,
+        variant: "thinking",
+        contextLimit: 400_000,
+        effortOptions: ["low", "medium", "high", "xhigh", "max", "default"],
+        contextWindowOptions: [400_000, 1_000_000],
+      },
+    ] as unknown as readonly WebuiModelEntry[];
+    const entry = webuiBunnyTaskModelEntry(catalogue, {
+      providerId: "minimax",
+      modelId: "DeepSeek-Flash",
+      variant: "thinking",
+      effort: "max",
+      contextLimit: 1_000_000,
+    });
+    expect(entry?.displayName).toBe("DeepSeek-Flash-1214");
+    expect(entry?.thinking).toEqual({ effort: "max" });
+    expect(entry?.contextLimit).toBe(1_000_000);
+    expect(entry?.variant).toBe("thinking");
+    // The base catalogue row still supplies the option lists the picker draws.
+    expect(entry?.contextWindowOptions).toEqual([400_000, 1_000_000]);
+    expect(entry?.effortOptions).toEqual(["low", "medium", "high", "xhigh", "max", "default"]);
+
+    // Picking one dimension keeps the other from the saved task model.
+    expect(
+      webuiBunnyTaskModelForPick(entry!, { contextLimit: 400_000 }),
+    ).toMatchObject({ effort: "max", contextLimit: 400_000 });
+    expect(
+      webuiBunnyTaskModelForPick(entry!, { thinkingEffort: "high" }),
+    ).toMatchObject({ effort: "high", contextLimit: 1_000_000 });
+
+    // A task model without saved effort/context must not inherit the root
+    // selection's stored values.
+    const bare = webuiBunnyTaskModelEntry(catalogue, {
+      providerId: "minimax",
+      modelId: "DeepSeek-Flash",
+    });
+    expect(bare?.thinking).toBeUndefined();
+    expect(bare?.contextLimit).toBeUndefined();
+    expect(
+      webuiBunnyTaskModelEntry(catalogue, { providerId: "p", modelId: "missing" }),
+    ).toBeUndefined();
   });
 });
 

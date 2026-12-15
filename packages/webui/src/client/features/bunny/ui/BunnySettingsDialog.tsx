@@ -46,6 +46,7 @@ import {
   webuiBunnyEffortLabel,
   webuiBunnyModelSummary,
   webuiBunnyTaskModel,
+  webuiBunnyTaskModelEntry,
 } from "../projection/bunny-view.js";
 
 export type WebuiBunnySettingsTab = "general" | "remote" | "plugins";
@@ -199,17 +200,19 @@ export function BunnySettingsDialog(props: BunnySettingsDialogProps): ReactEleme
   const enabledModels = models.filter((model) => model.enabled !== false);
   const selected = models.find((model) => model.selected);
   const taskModel = webuiBunnyTaskModel(snapshot.plans);
-  const taskEntry = taskModel
-    ? enabledModels.find(
-        (model) => model.providerId === taskModel.providerId && model.modelId === taskModel.modelId,
-      )
-    : undefined;
+  // The picker reads the current level and context window off this entry; the
+  // catalogue's own entry only carries the root selection's stored parameters,
+  // so the task model's saved effort/contextLimit are overlaid here.
+  const taskEntry = webuiBunnyTaskModelEntry(enabledModels, taskModel);
   const taskTriggerLabel =
     snapshot.plansStatus === "error"
       ? WEBUI_BUNNY_TASK_MODEL_UNREADABLE
       : taskModel
         ? webuiBunnyModelSummary(taskModel)
         : WEBUI_BUNNY_TASK_MODEL_UNSET;
+  const taskTriggerLevel = taskEntry
+    ? chipLevelLabel(resolveEffortOptions(taskEntry), taskModel?.effort)
+    : webuiBunnyEffortLabel(taskModel);
 
   const pickCoordinator = async (
     model: WebuiModelEntry,
@@ -251,7 +254,7 @@ export function BunnySettingsDialog(props: BunnySettingsDialogProps): ReactEleme
       models={enabledModels}
       selected={taskEntry}
       triggerLabel={taskTriggerLabel}
-      triggerLevel={webuiBunnyEffortLabel(taskModel)}
+      triggerLevel={taskTriggerLevel}
       onSelect={(model, draft) => void pickTaskModel(model, draft)}
       onSettingChange={(model, draft) => void pickTaskModel(model, draft)}
     />

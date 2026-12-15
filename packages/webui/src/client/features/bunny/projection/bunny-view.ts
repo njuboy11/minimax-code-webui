@@ -13,6 +13,7 @@ import type {
   WebuiBunnyTaskCompletion,
 } from "../../../../shared/contracts/bunny.js";
 import type { WebuiArtifact } from "../../../../shared/contracts/artifacts.js";
+import type { WebuiModelEntry } from "../../../../shared/contracts/models.js";
 
 export const WEBUI_BUNNY_WORKBENCH_TITLE = "Bunny 工作台";
 export const WEBUI_BUNNY_SPACES_TITLE = "我的事项";
@@ -430,6 +431,40 @@ export function webuiBunnyTaskModel(
   const override = plans?.taskModel;
   if (override) return override;
   return webuiBunnyCurrentPreset(plans)?.task;
+}
+
+/**
+ * The catalogue entry a task-model picker shows, overlaid with the saved task
+ * model's own variant, effort and context limit.
+ *
+ * The catalogue entry the picker receives is the root session's view: only its
+ * selected model carries the session's stored thinking and context window, so a
+ * task model that is not the root's model would otherwise read as `default`
+ * with the catalogue's default context window. Overlaying the task model's own
+ * fields makes the picker show what the task will actually run with; the base
+ * entry still supplies the display name and the model's option lists.
+ */
+export function webuiBunnyTaskModelEntry(
+  models: readonly WebuiModelEntry[],
+  taskModel: WebuiBunnyModelRef | undefined,
+): WebuiModelEntry | undefined {
+  if (!taskModel) return undefined;
+  const base = models.find(
+    (model) => model.providerId === taskModel.providerId && model.modelId === taskModel.modelId,
+  );
+  if (!base) return undefined;
+  const {
+    variant: _baseVariant,
+    thinking: _baseThinking,
+    contextLimit: _baseContextLimit,
+    ...rest
+  } = base;
+  return {
+    ...rest,
+    ...(taskModel.variant !== undefined ? { variant: taskModel.variant } : {}),
+    ...(taskModel.effort !== undefined ? { thinking: { effort: taskModel.effort } } : {}),
+    ...(taskModel.contextLimit !== undefined ? { contextLimit: taskModel.contextLimit } : {}),
+  };
 }
 
 /** A preset's own display text, in the reader's locale where the runtime has one. */

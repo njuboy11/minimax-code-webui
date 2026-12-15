@@ -179,6 +179,7 @@ export function createWebuiBunnyOwner(
   let probeInFlight: Promise<WebuiBunnyRoot | undefined> | undefined;
   let workbenchInFlight: Promise<void> | undefined;
   let plansInFlight: Promise<void> | undefined;
+  let plansReadSeq = 0;
 
   const publish = (next: WebuiBunnySnapshot): void => {
     if (disposed) return;
@@ -351,15 +352,17 @@ export function createWebuiBunnyOwner(
       publish({ ...snapshot, plansStatus: "error" });
       return Promise.resolve();
     }
-    plansInFlight = (async () => {
+    const seq = ++plansReadSeq;
+    const request = (async () => {
       const root = await ensureRoot();
       if (!root) {
-        publish({ ...snapshot, plansStatus: "error" });
+        if (seq === plansReadSeq) publish({ ...snapshot, plansStatus: "error" });
         return;
       }
-      publish({ ...snapshot, plansStatus: "loading" });
+      if (seq === plansReadSeq) publish({ ...snapshot, plansStatus: "loading" });
       try {
         const plans = await read({ sessionId: root.mainSessionId });
+        if (seq !== plansReadSeq) return;
         publish({
           ...snapshot,
           plansStatus: "ready",
@@ -370,12 +373,25 @@ export function createWebuiBunnyOwner(
           },
         });
       } catch {
-        publish({ ...snapshot, plansStatus: "error" });
+        if (seq === plansReadSeq) publish({ ...snapshot, plansStatus: "error" });
       } finally {
         plansInFlight = undefined;
       }
     })();
-    return plansInFlight;
+    plansInFlight = request;
+    return request;
+  };
+
+  /**
+   * Read the plans again after a write.
+   *
+   * A read that was already in flight when the write landed can only carry the
+   * pre-write plan. Let it settle first, then issue a fresh read, so the
+   * settings page shows the saved task model instead of the stale join.
+   */
+  const reloadModelPlans = async (): Promise<void> => {
+    if (plansInFlight) await plansInFlight;
+    await loadModelPlans();
   };
 
   const unavailable = (): WebuiBunnyMutation => {
@@ -466,12 +482,12 @@ export function createWebuiBunnyOwner(
         (preset) => preset.id === presetId,
       );
       if (!offered) return unavailable();
-      return mutate(() => write({ sessionId: root.mainSessionId, presetId }), loadModelPlans);
+      return mutate(() => write({ sessionId: root.mainSessionId, presetId }), reloadModelPlans);
     },
     changeTaskModel: async (model) => {
       const write = port.changeBunnyTaskModel;
       if (!write) return unavailable();
-      return mutate(() => write({ model }), loadModelPlans);
+      return mutate(() => write({ model }), reloadModelPlans);
     },
     togglePinnedSpace: async (spaceId) => {
       const write = port.setBunnyPinnedSpaces;

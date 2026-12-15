@@ -351,4 +351,38 @@ describe("the model plans", () => {
     const outcome = await owner.changeTaskModel(null);
     expect(outcome).toEqual({ ok: false, message: "写入失败", kind: "failed" });
   });
+
+  it("re-reads the plans after a task-model write even when an earlier read was in flight", async () => {
+    let resolveFirst: ((value: WebuiBunnyModelPlans) => void) | undefined;
+    let calls = 0;
+    const savedTaskModel = {
+      providerId: "minimax",
+      modelId: "DeepSeek-Flash",
+      variant: "thinking",
+      effort: "max",
+      contextLimit: 1_000_000,
+    };
+    const getBunnyModelPlans = vi.fn(async () => {
+      calls += 1;
+      if (calls === 1) {
+        return new Promise<WebuiBunnyModelPlans>((resolve) => {
+          resolveFirst = resolve;
+        });
+      }
+      return plan({ taskModel: savedTaskModel });
+    });
+    const changeBunnyTaskModel = vi.fn(async () => ({ success: true as const }));
+    const { port } = scripted({ getBunnyModelPlans, changeBunnyTaskModel });
+    const owner = createWebuiBunnyOwner({ port });
+    await owner.probe();
+    const initial = owner.loadModelPlans();
+    const changed = owner.changeTaskModel(savedTaskModel);
+    // Let the write settle while the first plans read is still in flight.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    resolveFirst?.(plan({ taskModel: { providerId: "p", modelId: "old", effort: "low" } }));
+    await initial;
+    await expect(changed).resolves.toEqual({ ok: true });
+    expect(getBunnyModelPlans).toHaveBeenCalledTimes(2);
+    expect(owner.getSnapshot().plans?.taskModel).toEqual(savedTaskModel);
+  });
 });
