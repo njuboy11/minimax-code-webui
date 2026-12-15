@@ -659,7 +659,11 @@
   html[data-webui-density="compact"] .webui-session-disclosure {
     height: 26px;
   }
-  html[data-webui-density="compact"] .webui-mavis-button-regular {
+  /* The mode cards are regular-size buttons with their own fixed 118px
+   * two-line geometry (icon + title + description): shrinking the button box
+   * here overflows the 114px inner card above and below, colliding with the
+   * 模式 header and the next section's 应用 header. */
+  html[data-webui-density="compact"] .webui-mavis-button-regular:not(.webui-mode-card) {
     height: 32px;
   }
   html[data-webui-density="compact"] .webui-mavis-button-compact,
@@ -725,7 +729,7 @@
   html[data-webui-density="airy"] .webui-session-disclosure {
     height: 34px;
   }
-  html[data-webui-density="airy"] .webui-mavis-button-regular {
+  html[data-webui-density="airy"] .webui-mavis-button-regular:not(.webui-mode-card) {
     height: 40px;
   }
   html[data-webui-density="airy"] .webui-mavis-button-compact,
