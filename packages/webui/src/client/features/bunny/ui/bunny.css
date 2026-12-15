@@ -5,7 +5,7 @@
  *
  * Everything here reads the semantic tokens, so the panel follows the light and
  * dark bindings like every other surface. The panel is a column of its own: a
- * body about three tenths of the window wide when it is expanded (and drag-
+ * body about a quarter of the window wide when it is expanded (and drag-
  * resizable from its left edge) and a 52px strip when it is not, so collapsing
  * it takes the list away without taking the way back.
  */
@@ -46,11 +46,12 @@
     background: var(--bg_default_primary);
   }
 
-  /* About three tenths of the window (the official layout's proportion), with a
-   * floor wide enough to read a conversation and a ceiling so the main column
-   * keeps its room on a wide screen. The left-edge handle drags it wider. */
+  /* About a quarter of the window (narrower than the official proportion so the
+   * main conversation keeps its room), with a floor wide enough to read a
+   * conversation and a ceiling for wide screens. The left-edge handle drags it
+   * wider when the reader wants more. */
   .webui-bunny-panel[data-webui-bunny-open="true"] {
-    width: clamp(420px, 32vw, 760px);
+    width: clamp(360px, 26vw, 600px);
     min-width: 360px;
     max-width: 70vw;
   }
