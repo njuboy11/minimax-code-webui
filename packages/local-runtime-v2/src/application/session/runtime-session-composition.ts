@@ -36,6 +36,7 @@ import {
   createCanonicalRecoveryLoggerAdapter,
   initializeSessionSystem,
   QueueServiceError,
+  type CoordinatorRoster,
   type SessionAgentDefinitionBackfillSkip,
   type SessionBackfillDiagnostics,
   type SessionSystemFactPorts,
@@ -106,6 +107,8 @@ export interface RuntimeSessionCompositionInput {
   readonly compatibility: V1SessionCompatibility;
   readonly agentSessionPorts: AgentSessionPorts;
   readonly agentService: LocalAgentService;
+  /** Built-in coordinator Agents, read once from the bundled catalog. */
+  readonly coordinatorRoster?: CoordinatorRoster;
   readonly agentReferenceProjection: NonNullable<
     ProductionAgentProductCapabilities['inputPreparation']['agentReferenceProjection']
   >;
@@ -293,6 +296,7 @@ export function createProductionSessionComposition(
       rootAgents: [BUNNY_AGENT_NAME],
       ...initializeBunnySpaceReview({ review: input.safety }),
     }),
+    ...(input.coordinatorRoster ? { coordinatorRoster: input.coordinatorRoster } : {}),
     sourceProjectionEnabled: isLocalSourceProvenanceEnabled(input.runtimeOwnerKind),
     dataDir: input.dataDir,
     agents: input.agentSessionPorts.directory,

@@ -31,7 +31,7 @@ export interface AssignmentStatusOptions {
       ownerSessionId: string;
       statuses: 'running'[];
       limit: number;
-    }): Promise<{ items: readonly BackgroundTaskItem[] }>;
+    }): Promise<{ items: readonly BackgroundTaskItem[] } | readonly BackgroundTaskItem[]>;
   };
 }
 
@@ -174,11 +174,16 @@ async function hasBackgroundWork(
   background: NonNullable<AssignmentStatusOptions['backgroundTasks']>,
   sessionId: string,
 ): Promise<boolean> {
-  const { items } = await background.list({
+  const listed = await background.list({
     ownerSessionId: sessionId,
     statuses: ['running'],
     limit: BACKGROUND_SCAN_LIMIT,
   });
+  // The runtime peripheral port returns the task array directly while the assignment
+  // port was typed with an `{ items }` envelope; accept both shapes.
+  const items: readonly BackgroundTaskItem[] = Array.isArray(listed)
+    ? listed
+    : ((listed as { readonly items?: readonly BackgroundTaskItem[] } | undefined)?.items ?? []);
   return items.some(
     (task) => !(task.kind === 'bash' && task.metadata?.executionMode === 'managed_foreground'),
   );

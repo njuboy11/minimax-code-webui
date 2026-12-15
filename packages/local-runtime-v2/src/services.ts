@@ -221,8 +221,10 @@ import {
   BUNNY_DATABASE_DIR,
   BUNNY_TRASH_DIR,
   ComposerSendBehaviorPreference,
+  createCoordinatorRoster,
   initializeSessionApplicationSystem,
   sessionIsCoordinator,
+  type CoordinatorRoster,
   type InitializedSessionApplicationSystem,
   type SessionLifecycleService,
   type SessionSystemOwner,
@@ -516,30 +518,41 @@ export async function createRuntimeServices(
   const serviceLogger = resolvePluginServiceLogger(options.logger);
   const readAgentHostConfig =
     options.compatibility.agentHost.preparation.configBuilder.config;
-  const productionSessionComposition = createProductionSessionComposition({
-    ...options,
-    baseProduct: options.compatibility.agentHost,
-    compatibility: options.compatibility.sessionV2,
-    refreshOfficialModels:
-      options.compatibility.modelProvider?.refreshOfficialModels,
-    safety,
-    logger: serviceLogger,
-    nowMs,
-    publishGlobalEvent: writeGlobalEvent,
-    agentSessionPorts,
-    modelConfig: createLocalModelSystemConfigPort(readAgentHostConfig),
-    agentReferenceProjection: createRuntimeAgentReferenceProjection(
-      options.compatibility,
-      options.agentService,
-      serviceLogger,
-    ),
-    inspector,
-    internalTurnPromptReads,
-    miniappAvailable: resolveRuntimeMiniAppOptions(options) !== undefined,
-    browserUse: browserUseComposition.service,
-    promptSnapshots,
-    globalInstructions,
-  });
+  const coordinatorRoster = await readRuntimeCoordinatorRoster(
+    options.agentService,
+    serviceLogger,
+  );
+  let productionSessionComposition: ProductionSessionComposition;
+  try {
+    productionSessionComposition = createProductionSessionComposition({
+      ...options,
+      baseProduct: options.compatibility.agentHost,
+      compatibility: options.compatibility.sessionV2,
+      refreshOfficialModels:
+        options.compatibility.modelProvider?.refreshOfficialModels,
+      safety,
+      logger: serviceLogger,
+      nowMs,
+      publishGlobalEvent: writeGlobalEvent,
+      agentSessionPorts,
+      coordinatorRoster,
+      modelConfig: createLocalModelSystemConfigPort(readAgentHostConfig),
+      agentReferenceProjection: createRuntimeAgentReferenceProjection(
+        options.compatibility,
+        options.agentService,
+        serviceLogger,
+      ),
+      inspector,
+      internalTurnPromptReads,
+      miniappAvailable: resolveRuntimeMiniAppOptions(options) !== undefined,
+      browserUse: browserUseComposition.service,
+      promptSnapshots,
+      globalInstructions,
+    });
+  } catch (error) {
+    coordinatorRoster.close?.();
+    throw error;
+  }
   bindSessionSystem(productionSessionComposition.sessionSystem);
   const {
     bunnyStore,
@@ -1602,4 +1615,69 @@ function initializeRuntimeSandbox(
     evalReporter: options.compatibility.sandbox.eval,
     sandboxDescriptors: options.overrides?.sandbox?.descriptors,
   });
+}
+
+const COORDINATOR_ROSTER_RETRY_DELAYS_MS: readonly number[] = [
+  5_000, 30_000, 120_000, 600_000,
+];
+
+async function readRuntimeCoordinatorRoster(
+  agents: Pick<LocalAgentService, "listBuiltinDefinitions">,
+  logger: Pick<PluginServiceLogger, "error" | "info">,
+): Promise<CoordinatorRoster> {
+  if (typeof agents.listBuiltinDefinitions !== "function") {
+    return createCoordinatorRoster([]);
+  }
+  try {
+    return createCoordinatorRoster(await agents.listBuiltinDefinitions());
+  } catch (error) {
+    logger.error(
+      { error: describeError(error) },
+      "Built-in coordinator Agents could not be read; every Session is ordinary",
+    );
+    let read: CoordinatorRoster | undefined;
+    let closed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = (index: number) => {
+      timer = setTimeout(() => {
+        timer = undefined;
+        if (closed) return;
+        void agents
+          .listBuiltinDefinitions()
+          .then((definitions) => {
+            if (closed) return;
+            read = createCoordinatorRoster(definitions);
+            logger.info(
+              { retry: index + 1 },
+              "Built-in coordinator Agents were read on retry",
+            );
+          })
+          .catch((retryError) => {
+            if (closed) return;
+            if (index + 1 < COORDINATOR_ROSTER_RETRY_DELAYS_MS.length) {
+              schedule(index + 1);
+              return;
+            }
+            logger.error(
+              {
+                error: describeError(retryError),
+                retries: COORDINATOR_ROSTER_RETRY_DELAYS_MS.length,
+              },
+              "Built-in coordinator Agents could not be read after retries; every Session stays ordinary",
+            );
+          });
+      }, COORDINATOR_ROSTER_RETRY_DELAYS_MS[index] ?? 0);
+      timer.unref?.();
+    };
+    schedule(0);
+    return {
+      coordinationOf: (agentName) => read?.coordinationOf(agentName),
+      available: () => read !== undefined,
+      close: () => {
+        closed = true;
+        if (timer) clearTimeout(timer);
+        timer = undefined;
+      },
+    };
+  }
 }
