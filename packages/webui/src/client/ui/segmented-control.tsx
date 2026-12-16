@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactElement } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 
 import { WebuiButton } from "./button.js";
 import { WebuiRadio } from "./field.js";
@@ -7,6 +7,8 @@ import { WebuiMotionSlot } from "./page.js";
 export interface WebuiSegmentedControlOption<Value extends string = string> {
   readonly value: Value;
   readonly label: string;
+  /** Optional leading glyph for recipes that pair a label with an icon. */
+  readonly icon?: ReactNode;
 }
 
 export interface WebuiSegmentedControlProps<Value extends string = string> {
@@ -24,7 +26,7 @@ export interface WebuiSegmentedControlProps<Value extends string = string> {
    * the same track fill and the same selected fill, which are the `--bg_grouped_primary` and
    * `--bg_grouped_secondary` roles.
    */
-  readonly variant?: "default" | "page-header";
+  readonly variant?: "default" | "page-header" | "rail-scope";
   readonly className?: string;
   readonly testId?: string;
   readonly itemTestIdPrefix?: string;
@@ -56,6 +58,7 @@ export function WebuiSegmentedControl<Value extends string = string>({
   const rootClassName = [
     "webui-segmented-control",
     variant === "page-header" ? "webui-segmented-control--page-header" : undefined,
+    variant === "rail-scope" ? "webui-segmented-control--rail-scope" : undefined,
     className,
   ]
     .filter(Boolean)
@@ -131,7 +134,16 @@ export function WebuiSegmentedControl<Value extends string = string>({
                   onChange={() => onChange(option.value)}
                   className="webui-segmented-control__radio"
                 />
-                <span title={option.label}>{option.label}</span>
+                {option.icon ? (
+                  <span className="webui-segmented-control__option-content">
+                    <span className="webui-segmented-control__option-icon" aria-hidden="true">
+                      {option.icon}
+                    </span>
+                    <span title={option.label}>{option.label}</span>
+                  </span>
+                ) : (
+                  <span title={option.label}>{option.label}</span>
+                )}
               </label>
             </WebuiMotionSlot>
           );
@@ -165,7 +177,16 @@ export function WebuiSegmentedControl<Value extends string = string>({
             data-testid={itemTestIdPrefix ? `${itemTestIdPrefix}-${option.value}` : undefined}
             onClick={() => onChange(option.value)}
           >
-            {option.label}
+            {option.icon ? (
+              <span className="webui-segmented-control__option-content">
+                <span className="webui-segmented-control__option-icon" aria-hidden="true">
+                  {option.icon}
+                </span>
+                <span>{option.label}</span>
+              </span>
+            ) : (
+              option.label
+            )}
           </WebuiButton>
         );
       })}

@@ -299,6 +299,60 @@
     border-top: 1px solid var(--border_light);
     padding-top: var(--spacing_8);
   }
+
+  /* The 本地 / 云端 switch sits between the navigation rows and the
+   * project-first list. The track's geometry is the shared segmented
+   * control's rail-scope recipe; this only places it in the rail. */
+  .webui-rail-scope-switch {
+    margin: var(--spacing_12) 0 var(--spacing_8);
+  }
+  .webui-rail-scope-panel[hidden] { display: none; }
+  /* The cloud pane stands in for cloud projects and cloud tasks. Until the
+   * kernel exposes those services both groups are empty states, and the
+   * short note says why. */
+  .webui-rail-cloud {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing_12);
+    padding: var(--spacing_4) 0 var(--spacing_16);
+  }
+  .webui-rail-cloud-group {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--spacing_4);
+  }
+  .webui-rail-cloud-row {
+    display: flex;
+    min-height: 28px;
+    align-items: center;
+    gap: var(--spacing_2);
+    padding: 0 var(--spacing_8);
+    color: var(--text_label_tertiary_default);
+    font-size: var(--size_14);
+    line-height: var(--line_height_20);
+  }
+  .webui-rail-cloud-chevron {
+    width: 12px;
+    height: 12px;
+    flex: 0 0 12px;
+  }
+  .webui-rail-cloud-empty {
+    margin: 0;
+    padding: 0 var(--spacing_8);
+    color: var(--text_default_tertiary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
+  .webui-rail-cloud-hint {
+    margin: 0;
+    padding: var(--spacing_8);
+    border-radius: var(--radius_8);
+    background: var(--bg_grouped_tertiary);
+    color: var(--text_default_tertiary);
+    font-size: var(--size_12);
+    line-height: var(--line_height_16);
+  }
   .webui-project-list-skeleton {
     display: flex;
     flex-direction: column;
