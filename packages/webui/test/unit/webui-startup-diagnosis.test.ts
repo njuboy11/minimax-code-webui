@@ -19,8 +19,8 @@ describe("the startup diagnosis", () => {
   });
 
   it("reads the service's HTTP address off the socket address", () => {
-    expect(httpBaseFromWebsocketUrl("ws://192.168.31.19:2233")).toBe(
-      "http://192.168.31.19:2233",
+    expect(httpBaseFromWebsocketUrl("ws://192.168.1.10:2233")).toBe(
+      "http://192.168.1.10:2233",
     );
     expect(httpBaseFromWebsocketUrl("wss://example.test/")).toBe("https://example.test");
   });
@@ -30,7 +30,7 @@ describe("the startup diagnosis", () => {
     vi.stubGlobal("fetch", fetch);
     await expect(
       diagnoseWebuiStartup({
-        websocketUrl: "ws://192.168.31.19:2233",
+        websocketUrl: "ws://192.168.1.10:2233",
         token: "stale-token",
       }),
     ).resolves.toBe("credential_rejected");
@@ -44,7 +44,7 @@ describe("the startup diagnosis", () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ status: 200 })));
     await expect(
       diagnoseWebuiStartup({
-        websocketUrl: "ws://192.168.31.19:2233",
+        websocketUrl: "ws://192.168.1.10:2233",
         token: "token",
       }),
     ).resolves.toBe("service_reachable");
@@ -59,7 +59,7 @@ describe("the startup diagnosis", () => {
     );
     await expect(
       diagnoseWebuiStartup({
-        websocketUrl: "ws://192.168.31.19:2233",
+        websocketUrl: "ws://192.168.1.10:2233",
         token: "token",
       }),
     ).resolves.toBe("service_unreachable");

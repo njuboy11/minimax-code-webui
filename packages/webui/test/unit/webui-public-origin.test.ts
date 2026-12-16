@@ -22,7 +22,7 @@ import {
 } from "../../src/server/access-policy.js";
 import { websocketUrl } from "../../src/server/http/client-assets.js";
 
-const PUBLISHED_HOST = "minimax-1.taila3f28f.ts.net";
+const PUBLISHED_HOST = "minimax-1.example.ts.net";
 const published = parsePublicOrigins(`https://${PUBLISHED_HOST}`);
 
 interface RecordedSocket {
@@ -160,8 +160,8 @@ describe("the websocket address the page is given", () => {
   });
 
   it("stays what it was for a host that is not published", () => {
-    expect(websocketUrl(assetContext("192.168.31.19:2233", []))).toBe("ws://192.168.31.19:2233");
-    expect(websocketUrl(assetContext("192.168.31.19", undefined))).toBe("ws://192.168.31.19:2233");
+    expect(websocketUrl(assetContext("192.168.1.10:2233", []))).toBe("ws://192.168.1.10:2233");
+    expect(websocketUrl(assetContext("192.168.1.10", undefined))).toBe("ws://192.168.1.10:2233");
   });
 });
 
@@ -211,8 +211,8 @@ describe("the admission with a published origin", () => {
 
   it("leaves an unpaginated origin on the bound port as it was", () => {
     expect(admitWebSocketUpgrade(
-      requestWith({ host: "192.168.31.19:2233", origin: "http://192.168.31.19:2233" }) as never,
-      new URL("ws://192.168.31.19:2233/?token=current-token"),
+      requestWith({ host: "192.168.1.10:2233", origin: "http://192.168.1.10:2233" }) as never,
+      new URL("ws://192.168.1.10:2233/?token=current-token"),
       recordingSocket().socket as never,
       context,
     )).toEqual({ admitted: true });

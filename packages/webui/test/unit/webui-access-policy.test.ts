@@ -60,12 +60,12 @@ describe("the WebSocket admission", () => {
     const openContext = { ...context, fullAccess: true };
     const record = recordingSocket();
     expect(admitWebSocketUpgrade(
-      requestWith({ host: "192.168.31.19:2233", origin: "http://192.168.31.19:2233" }) as never,
-      new URL("ws://192.168.31.19:2233/"), record.socket as never, openContext,
+      requestWith({ host: "192.168.1.10:2233", origin: "http://192.168.1.10:2233" }) as never,
+      new URL("ws://192.168.1.10:2233/"), record.socket as never, openContext,
     )).toEqual({ admitted: true });
     expect(admitWebSocketUpgrade(
-      requestWith({ host: "192.168.31.19:2233", origin: "http://other.example" }) as never,
-      new URL("ws://192.168.31.19:2233/"), recordingSocket().socket as never, openContext,
+      requestWith({ host: "192.168.1.10:2233", origin: "http://other.example" }) as never,
+      new URL("ws://192.168.1.10:2233/"), recordingSocket().socket as never, openContext,
     )).toMatchObject({ admitted: false, status: 403, reason: "Forbidden Origin" });
     expect(admitWebSocketUpgrade(
       requestWith({ host: "other.example:2233" }) as never,
@@ -77,8 +77,8 @@ describe("the WebSocket admission", () => {
   it("admits a request from the page's own origin that presents the credential", () => {
     const record = recordingSocket();
     const outcome = admitWebSocketUpgrade(
-      requestWith({ host: "192.168.31.19:2233", origin: "http://192.168.31.19:2233" }) as never,
-      new URL("ws://192.168.31.19:2233/?token=current-token"),
+      requestWith({ host: "192.168.1.10:2233", origin: "http://192.168.1.10:2233" }) as never,
+      new URL("ws://192.168.1.10:2233/?token=current-token"),
       record.socket as never,
       context,
     );
@@ -90,8 +90,8 @@ describe("the WebSocket admission", () => {
   it("refuses a foreign origin with a status line the browser can read", () => {
     const record = recordingSocket();
     const outcome = admitWebSocketUpgrade(
-      requestWith({ host: "192.168.31.19:2233", origin: "http://192.168.31.19:50473" }) as never,
-      new URL("ws://192.168.31.19:2233/?token=current-token"),
+      requestWith({ host: "192.168.1.10:2233", origin: "http://192.168.1.10:50473" }) as never,
+      new URL("ws://192.168.1.10:2233/?token=current-token"),
       record.socket as never,
       context,
     );
@@ -107,8 +107,8 @@ describe("the WebSocket admission", () => {
   it("refuses a stale credential with 401", () => {
     const record = recordingSocket();
     const outcome = admitWebSocketUpgrade(
-      requestWith({ host: "192.168.31.19:2233", origin: "http://192.168.31.19:2233" }) as never,
-      new URL("ws://192.168.31.19:2233/?token=token-of-an-earlier-run"),
+      requestWith({ host: "192.168.1.10:2233", origin: "http://192.168.1.10:2233" }) as never,
+      new URL("ws://192.168.1.10:2233/?token=token-of-an-earlier-run"),
       record.socket as never,
       context,
     );
@@ -122,11 +122,11 @@ describe("the WebSocket admission", () => {
     const record = recordingSocket();
     const outcome = admitWebSocketUpgrade(
       requestWith({
-        host: "192.168.31.19:2233",
-        origin: "http://192.168.31.19:2233",
+        host: "192.168.1.10:2233",
+        origin: "http://192.168.1.10:2233",
         cookie: "webui_credential=current-token",
       }) as never,
-      new URL("ws://192.168.31.19:2233/"),
+      new URL("ws://192.168.1.10:2233/"),
       record.socket as never,
       context,
     );
@@ -191,11 +191,11 @@ describe("the credential a cookie carries", () => {
     const record = recordingSocket();
     const outcome = admitWebSocketUpgrade(
       requestWith({
-        host: "192.168.31.19:2233",
-        origin: "http://192.168.31.19:2233",
+        host: "192.168.1.10:2233",
+        origin: "http://192.168.1.10:2233",
         cookie: "webui_credential=%",
       }) as never,
-      new URL("ws://192.168.31.19:2233/"),
+      new URL("ws://192.168.1.10:2233/"),
       record.socket as never,
       context,
     );
@@ -208,11 +208,11 @@ describe("the credential a cookie carries", () => {
     // there is admitted whatever a stale cookie beside it looks like.
     const outcome = admitWebSocketUpgrade(
       requestWith({
-        host: "192.168.31.19:2233",
-        origin: "http://192.168.31.19:2233",
+        host: "192.168.1.10:2233",
+        origin: "http://192.168.1.10:2233",
         cookie: "webui_credential=%",
       }) as never,
-      new URL("ws://192.168.31.19:2233/?token=current-token"),
+      new URL("ws://192.168.1.10:2233/?token=current-token"),
       recordingSocket().socket as never,
       context,
     );
