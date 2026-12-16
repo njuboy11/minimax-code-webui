@@ -36,7 +36,6 @@ import {
 import { useWebuiToast } from "../ui/toast.js";
 import type { WebuiRailDragItem } from "../features/sessions/projection/rail-drag.js";
 import {
-  createWebuiRailSectionId,
   readWebuiHiddenProjects,
   readWebuiPinnedOrder,
   readWebuiRailSections,
@@ -116,7 +115,6 @@ export interface SessionRailActions {
   readonly railSections: readonly WebuiRailSection[];
   readonly pinnedOrder: readonly string[];
   readonly hiddenProjects: Readonly<Record<string, boolean>>;
-  readonly onCreateRailSection: (name: string) => "created" | "duplicate" | "empty";
   readonly onRenameRailSection: (section: WebuiRailSection, name: string) => "renamed" | "duplicate" | "empty";
   readonly onDeleteRailSection: (section: WebuiRailSection) => void;
   readonly onRemoveSessionFromSection: (sectionId: string, sessionId: string) => void;
@@ -224,20 +222,6 @@ export function useSessionRailActions({
   };
   const handleArchiveSession = (session: WebuiClientSession) => {
     void workflows.archive(session.sessionId).catch(fail);
-  };
-  const handleCreateRailSection = (name: string): "created" | "duplicate" | "empty" => {
-    const trimmed = name.trim();
-    if (!trimmed) return "empty";
-    if (railSections.some((section) => section.name === trimmed)) {
-      showToast({ tone: "warning", message: "已有同名分区，换一个名字试试" });
-      return "duplicate";
-    }
-    const next = writeWebuiRailSections(storage, [
-      ...railSections,
-      { id: createWebuiRailSectionId(), name: trimmed, sessionIds: [], projectKeys: [] },
-    ]);
-    setRailSections(next);
-    return "created";
   };
   const handleRenameRailSection = (
     section: WebuiRailSection,
@@ -471,7 +455,6 @@ export function useSessionRailActions({
     railSections,
     pinnedOrder,
     hiddenProjects,
-    onCreateRailSection: handleCreateRailSection,
     onRenameRailSection: handleRenameRailSection,
     onDeleteRailSection: handleDeleteRailSection,
     onRemoveSessionFromSection: handleRemoveSessionFromSection,

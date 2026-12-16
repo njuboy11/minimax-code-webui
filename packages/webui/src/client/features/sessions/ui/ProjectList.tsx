@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type DragEvent as ReactDragEvent, type MouseEvent, type ReactElement } from "react";
+import { useMemo, useState, type DragEvent as ReactDragEvent, type MouseEvent, type ReactElement } from "react";
 
 import {
   WebuiIconContextArchive,
@@ -49,10 +49,6 @@ import {
 
 import { FeedbackEmpty } from "../../../ui/feedback.js";
 
-type RailSectionDialogState =
-  | { readonly mode: "create" }
-  | { readonly mode: "rename"; readonly section: WebuiRailSection };
-
 /** Project rows consume rail-owned display state and return named view actions. */
 export function ProjectList({
   projects,
@@ -94,14 +90,11 @@ export function ProjectList({
   error,
   projectLoadError,
   railSections = [],
-  recentTasks = [],
-  onCreateRailSection,
   onRenameRailSection,
   onDeleteRailSection,
   onRemoveSessionFromSection,
   onDropRailItem,
   onPinSessionToPinnedSection,
-  onRequestRemoveProjects,
 }: {
   readonly projects: readonly WebuiProjectGroup[];
   readonly pinnedProjectGroups: readonly WebuiProjectGroup[];
@@ -153,71 +146,30 @@ export function ProjectList({
   readonly projectLoadError?: string;
   /** Self-made sections (browser-local); each holds sessions and/or projects. */
   readonly railSections?: readonly WebuiRailSection[];
-  /** Sessions not pinned, for the 任务 section. */
-  readonly recentTasks?: readonly WebuiClientSession[];
-  readonly onCreateRailSection?: (name: string) => "created" | "duplicate" | "empty";
   readonly onRenameRailSection?: (section: WebuiRailSection, name: string) => "renamed" | "duplicate" | "empty";
   readonly onDeleteRailSection?: (section: WebuiRailSection) => void;
   readonly onRemoveSessionFromSection?: (sectionId: string, sessionId: string) => void;
   readonly onDropRailItem?: (sectionId: string, item: WebuiRailDragItem, beforeId?: string) => void;
   readonly onPinSessionToPinnedSection?: (sessionId: string, beforeId?: string) => void;
-  readonly onRequestRemoveProjects?: (projects: readonly WebuiProjectGroup[]) => void;
 }): ReactElement {
   const { dom } = useWebuiBrowserCapabilities();
-  const [managing, setManaging] = useState(false);
-  const [selectedProjectKeys, setSelectedProjectKeys] = useState<ReadonlySet<string>>(() => new Set());
   const [collapsedSections, setCollapsedSections] = useState<ReadonlySet<string>>(() => new Set());
-  const [visibleTaskCount, setVisibleTaskCount] = useState(PROJECT_SESSION_BATCH_SIZE);
-  const [sectionDialog, setSectionDialog] = useState<RailSectionDialogState | null>(null);
+  const [renamingSection, setRenamingSection] = useState<WebuiRailSection | null>(null);
   const [sectionName, setSectionName] = useState("");
   const [sectionError, setSectionError] = useState("");
 
-  const allProjects = useMemo(
-    () => [...pinnedProjectGroups, ...projects],
+  const projectsByKey = useMemo(
+    () => new Map([...pinnedProjectGroups, ...projects].map((project) => [project.key, project])),
     [pinnedProjectGroups, projects],
   );
-  const projectsByKey = useMemo(
-    () => new Map(allProjects.map((project) => [project.key, project])),
-    [allProjects],
-  );
-  const allSelected =
-    allProjects.length > 0 && allProjects.every((project) => selectedProjectKeys.has(project.key));
-  const toggleProjectSelection = (key: string): void => {
-    setSelectedProjectKeys((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
-  const toggleAllProjects = (): void => {
-    if (allSelected) setSelectedProjectKeys(new Set());
-    else setSelectedProjectKeys(new Set(allProjects.map((project) => project.key)));
-  };
-  useEffect(() => {
-    if (!managing) return;
-    setSelectedProjectKeys((current) => {
-      const valid = new Set(allProjects.map((project) => project.key));
-      const next = new Set([...current].filter((key) => valid.has(key)));
-      return next.size === current.size ? current : next;
-    });
-  }, [allProjects, managing]);
-
-  const openCreateSection = (): void => {
-    setSectionName("");
-    setSectionError("");
-    setSectionDialog({ mode: "create" });
-  };
   const openRenameSection = (section: WebuiRailSection): void => {
     setSectionName(section.name);
     setSectionError("");
-    setSectionDialog({ mode: "rename", section });
+    setRenamingSection(section);
   };
   const submitSectionDialog = (): void => {
-    if (!sectionDialog) return;
-    const result = sectionDialog.mode === "create"
-      ? onCreateRailSection?.(sectionName)
-      : onRenameRailSection?.(sectionDialog.section, sectionName);
+    if (!renamingSection) return;
+    const result = onRenameRailSection?.(renamingSection, sectionName);
     if (result === "duplicate") {
       setSectionError("已有同名分区，换一个名字试试");
       return;
@@ -226,7 +178,7 @@ export function ProjectList({
       setSectionError("请输入分区名称");
       return;
     }
-    setSectionDialog(null);
+    setRenamingSection(null);
   };
   const dropOnSection = (sectionId: string, event: ReactDragEvent<HTMLElement>, beforeId?: string): void => {
     const item = readWebuiRailDragItem(event.dataTransfer);
@@ -309,44 +261,20 @@ export function ProjectList({
         const expanded = expandedProjects.has(project.key);
         const projectName = projectNames?.[project.key] ?? project.name;
         const visibleSessions = visibleSessionsByProject.get(project.key) ?? { sessionIds: [], hasMore: false };
-        const selected = selectedProjectKeys.has(project.key);
         return (
           <li key={project.key}>
-            <div
-              className="webui-project-row group/project"
-              data-webui-project-managing={managing ? "true" : undefined}
-            >
-              {managing ? (
-                <input
-                  type="checkbox"
-                  className="webui-rail-project-checkbox"
-                  aria-label={`选择项目 ${projectName}`}
-                  data-testid={`rail-manage-checkbox-${project.key}`}
-                  checked={selected}
-                  onChange={() => toggleProjectSelection(project.key)}
-                  onClick={(event) => event.stopPropagation()}
-                />
-              ) : null}
+            <div className="webui-project-row group/project">
               <WebuiButton
                 variant="selectable-row"
                 size="rail"
-                aria-expanded={managing ? undefined : expanded}
-                aria-pressed={managing ? selected : undefined}
+                aria-expanded={expanded}
                 onClick={() => {
-                  if (managing) {
-                    toggleProjectSelection(project.key);
-                    return;
-                  }
                   onProjectSelect?.(project.workspaceDir);
                   onToggleProject(project.key);
                 }}
-                onContextMenu={(event) => {
-                  if (!managing) onOpenProjectMenu(event, project);
-                }}
-                draggable={!managing}
-                onDragStart={(event) => {
-                  if (!managing) dragProject(event as unknown as ReactDragEvent<HTMLElement>, project.key);
-                }}
+                onContextMenu={(event) => onOpenProjectMenu(event, project)}
+                draggable
+                onDragStart={(event) => dragProject(event as unknown as ReactDragEvent<HTMLElement>, project.key)}
                 data-webui-project-link={project.key}
                 title={project.workspaceDir}
                 className="webui-project-card"
@@ -354,72 +282,59 @@ export function ProjectList({
                 <WebuiIconFolder className="webui-project-folder-icon flex-shrink-0" />
                 <span className="webui-project-row-labels">
                   <span className="webui-project-name">{projectName}</span>
-                  {managing && project.workspaceDir ? (
-                    <span
-                      className="webui-project-row-path"
-                      data-testid={`rail-manage-path-${project.key}`}
-                      title={project.workspaceDir}
-                    >
-                      {project.workspaceDir}
-                    </span>
-                  ) : null}
                 </span>
               </WebuiButton>
-              {!managing ? (
-                <WebuiMotionSlot kind="feedback-opacity">
-                  <div className="webui-project-row-actions" aria-hidden="false">
-                  {project.workspaceDir &&
-                  (onRenameProject || onToggleProjectPin || onArchiveProject) ? (
-                    <WebuiIconButton
-                      tone="bare"
-                      size="rail"
-                      label={`${projectName} 项目操作`}
-                      title="项目操作"
-                      onClick={(event) => onOpenProjectMenu(event, project)}
-                    >
-                      <WebuiIconMore />
-                    </WebuiIconButton>
-                  ) : null}
-                  {onCreateTaskInProject ? (
-                    <WebuiIconButton
-                      tone="bare"
-                      size="rail"
-                      label={`在 ${projectName} 中新建任务`}
-                      title="新建任务"
-                      onClick={(event) => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        onCreateTaskInProject(project);
-                      }}
-                    >
-                      <WebuiIconProjectAdd />
-                    </WebuiIconButton>
-                  ) : null}
-                  </div>
-                </WebuiMotionSlot>
-              ) : null}
+              <WebuiMotionSlot kind="feedback-opacity">
+                <div className="webui-project-row-actions" aria-hidden="false">
+                {project.workspaceDir &&
+                (onRenameProject || onToggleProjectPin || onArchiveProject) ? (
+                  <WebuiIconButton
+                    tone="bare"
+                    size="rail"
+                    label={`${projectName} 项目操作`}
+                    title="项目操作"
+                    onClick={(event) => onOpenProjectMenu(event, project)}
+                  >
+                    <WebuiIconMore />
+                  </WebuiIconButton>
+                ) : null}
+                {onCreateTaskInProject ? (
+                  <WebuiIconButton
+                    tone="bare"
+                    size="rail"
+                    label={`在 ${projectName} 中新建任务`}
+                    title="新建任务"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      onCreateTaskInProject(project);
+                    }}
+                  >
+                    <WebuiIconProjectAdd />
+                  </WebuiIconButton>
+                ) : null}
+                </div>
+              </WebuiMotionSlot>
             </div>
-            {!managing ? (
-              <ProjectExpansion
-                projectKey={project.key}
-                expanded={expanded}
-                sessionsById={sessionsById}
-                childrenByParentId={childrenByParentId}
-                visibleSessionIds={visibleSessions.sessionIds}
-                hasMore={visibleSessions.hasMore}
-                expandedSessionIds={expandedSessions}
-                selectedSessionId={selectedSessionId}
-                activity={activity}
-                now={now}
-                pinnedSessions={pinnedSessionState}
-                onToggleChildren={onToggleChildren}
-                onShowMore={onShowMore}
-                onToggleSessionPin={onToggleSessionPin}
-                onArchiveSession={onArchiveSession}
-                onSessionContextMenu={onSessionContextMenu}
-                onSessionDragStart={dragSession}
-              />
-            ) : null}
+            <ProjectExpansion
+              projectKey={project.key}
+              expanded={expanded}
+              sessionsById={sessionsById}
+              childrenByParentId={childrenByParentId}
+              visibleSessionIds={visibleSessions.sessionIds}
+              hasMore={visibleSessions.hasMore}
+              expandedSessionIds={expandedSessions}
+              selectedSessionId={selectedSessionId}
+              activity={activity}
+              now={now}
+              pinnedSessions={pinnedSessionState}
+              onToggleChildren={onToggleChildren}
+              onShowMore={onShowMore}
+              onToggleSessionPin={onToggleSessionPin}
+              onArchiveSession={onArchiveSession}
+              onSessionContextMenu={onSessionContextMenu}
+              onSessionDragStart={dragSession}
+            />
           </li>
         );
       })}
@@ -535,78 +450,8 @@ export function ProjectList({
     );
   };
 
-  const visibleTasks = recentTasks.slice(0, visibleTaskCount);
-  const hasMoreTasks = recentTasks.length > visibleTasks.length;
-
   return (
     <>
-      {!managing ? (
-        <div className="webui-rail-section-toolbar" data-testid="rail-section-toolbar">
-          <WebuiButton
-            variant="quiet-action"
-            size="inline"
-            className="webui-rail-toolbar-button"
-            data-testid="rail-new-section"
-            onClick={openCreateSection}
-          >
-            新建分区
-          </WebuiButton>
-          <WebuiButton
-            variant="quiet-action"
-            size="inline"
-            className="webui-rail-toolbar-button"
-            data-testid="rail-manage-projects"
-            onClick={() => {
-              setManaging(true);
-              setSelectedProjectKeys(new Set());
-            }}
-          >
-            批量操作
-          </WebuiButton>
-        </div>
-      ) : (
-        <div className="webui-rail-manage-bar" data-testid="rail-manage-bar">
-          <span className="webui-rail-manage-count" data-testid="rail-manage-count">
-            已选 {selectedProjectKeys.size} 个
-          </span>
-          <div className="webui-rail-manage-actions">
-            <WebuiButton
-              variant="quiet-action"
-              size="inline"
-              className="webui-rail-toolbar-button"
-              data-testid="rail-manage-select-all"
-              onClick={toggleAllProjects}
-            >
-              {allSelected ? "取消全选" : "全选"}
-            </WebuiButton>
-            <WebuiButton
-              variant="danger-soft"
-              size="inline"
-              className="webui-rail-toolbar-button"
-              data-testid="rail-manage-remove"
-              disabled={selectedProjectKeys.size === 0}
-              onClick={() => {
-                const selectedProjects = allProjects.filter((project) => selectedProjectKeys.has(project.key));
-                if (selectedProjects.length > 0) onRequestRemoveProjects?.(selectedProjects);
-              }}
-            >
-              移除
-            </WebuiButton>
-            <WebuiButton
-              variant="quiet-action"
-              size="inline"
-              className="webui-rail-toolbar-button"
-              data-testid="rail-manage-done"
-              onClick={() => {
-                setManaging(false);
-                setSelectedProjectKeys(new Set());
-              }}
-            >
-              完成
-            </WebuiButton>
-          </div>
-        </div>
-      )}
       <div className="webui-project-sections">
         <RailSectionHeader
           label="置顶"
@@ -776,60 +621,27 @@ export function ProjectList({
             )}
           </div>
         </WebuiDisclosure>
-
-        <RailSectionHeader
-          label="任务"
-          expanded
-          onToggle={() => undefined}
-          testId="tasks"
-        />
-        <div className="webui-project-section-content" data-webui-section-expanded="true">
-          <div className="webui-project-section-content-inner" data-webui-tasks-section="true">
-            {visibleTasks.length > 0 ? (
-              <WebuiStack as="ul" gap="hairline" data-webui-recent-tasks="true">
-                {visibleTasks.map((session) => renderSessionRow(session, { pinned: false }))}
-              </WebuiStack>
-            ) : (
-              <p className="webui-rail-drop-hint" data-testid="rail-tasks-empty">暂无任务记录</p>
-            )}
-            {hasMoreTasks ? (
-              <div className="px-1 pt-px">
-                <WebuiButton
-                  variant="selectable-row"
-                  size="compact"
-                  className="webui-project-session-more text-text_default_secondary"
-                  data-testid="rail-tasks-more"
-                  onClick={() => setVisibleTaskCount((count) => count + PROJECT_SESSION_BATCH_SIZE)}
-                  aria-label="显示更多任务"
-                >
-                  更多
-                </WebuiButton>
-              </div>
-            ) : null}
-          </div>
-        </div>
       </div>
-      {sectionDialog ? (
+      {renamingSection ? (
         <WebuiDialog
           id="rail-section-dialog"
           open
-          title={sectionDialog.mode === "create" ? "新建分区" : "重命名分区"}
-          description={sectionDialog.mode === "create" ? "随心整理聊天和项目" : undefined}
+          title="重命名分区"
           portalTarget={dom.portalTarget()}
-          onClose={() => setSectionDialog(null)}
+          onClose={() => setRenamingSection(null)}
           dismissOnEscape
           width="compact"
           testId="rail-section-dialog"
           footer={
             <WebuiDialogActions>
-              <WebuiButton variant="secondary" type="button" onClick={() => setSectionDialog(null)}>取消</WebuiButton>
+              <WebuiButton variant="secondary" type="button" onClick={() => setRenamingSection(null)}>取消</WebuiButton>
               <WebuiButton
                 variant="primary"
                 type="button"
                 data-testid="rail-section-submit"
                 onClick={submitSectionDialog}
               >
-                {sectionDialog.mode === "create" ? "创建分区" : "保存"}
+                保存
               </WebuiButton>
             </WebuiDialogActions>
           }

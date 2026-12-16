@@ -117,7 +117,6 @@ function WebuiProjectListView({
   railSections = [],
   pinnedOrder = [],
   hiddenProjects,
-  onCreateRailSection,
   onRenameRailSection,
   onDeleteRailSection,
   onRemoveSessionFromSection,
@@ -156,7 +155,6 @@ function WebuiProjectListView({
   readonly railSections?: readonly WebuiRailSection[];
   readonly pinnedOrder?: readonly string[];
   readonly hiddenProjects?: Readonly<Record<string, boolean>>;
-  readonly onCreateRailSection?: (name: string) => "created" | "duplicate" | "empty";
   readonly onRenameRailSection?: (
     section: WebuiRailSection,
     name: string,
@@ -273,19 +271,6 @@ function WebuiProjectListView({
       return right.updatedAt - left.updatedAt;
     });
   }, [page.sessions, pinnedSessions, pinnedOrder, query]);
-  const recentTasks = useMemo(() => {
-    const hidden = hiddenProjects ?? {};
-    return [...filterWebuiSessionsByQuery(
-      page.sessions.filter((session) => {
-        if (pinnedSessions?.[session.sessionId]) return false;
-        const key = session.isDefaultWorkspace
-          ? "__webui_unassigned_project__"
-          : session.workspaceDir?.trim() || "__webui_unassigned_project__";
-        return !hidden[key];
-      }),
-      query ?? "",
-    )].sort((left, right) => right.updatedAt - left.updatedAt);
-  }, [page.sessions, pinnedSessions, query, hiddenProjects]);
   const [pinnedSectionExpanded, setPinnedSectionExpanded] = useState(true);
   const [projectSectionExpanded, setProjectSectionExpanded] = useState(true);
   const [expandedProjects, setExpandedProjects] = useState<ReadonlySet<string>>(
@@ -692,14 +677,11 @@ function WebuiProjectListView({
         onToggleProjectPin={onToggleProjectPin}
         onArchiveProject={onArchiveProject}
         railSections={railSections}
-        recentTasks={recentTasks}
-        onCreateRailSection={onCreateRailSection}
         onRenameRailSection={onRenameRailSection}
         onDeleteRailSection={onDeleteRailSection}
         onRemoveSessionFromSection={onRemoveSessionFromSection}
         onDropRailItem={onDropRailItem}
         onPinSessionToPinnedSection={onPinSessionToPinnedSection}
-        onRequestRemoveProjects={requestRemoveProjects}
         error={error}
         projectLoadError={projectLoadError}
       />

@@ -1348,8 +1348,9 @@ describe("WebUI shell layout", () => {
     // the 接入 IM tab, so the count moved from 12 to 13. The
     // retired rail view tabs and session-favourites control are absent; the
     // remaining controls are backed by their current actions. The Agent Team
-    // section (including its 自定义 Agent row) was removed from the rail, so
-    // the count moved from 19 to 18.
+    // section (including its 自定义 Agent row) was removed from the rail, and
+    // the rail's 新建分区 / 批量操作 row and 任务 section header were removed,
+    // so the count moved from 19 to 15.
     const html = renderShell();
     const controlTags: string[] = [];
     const re = /<(button|div|a|input|textarea|select)\b[^>]*>/gu;
@@ -1371,10 +1372,15 @@ describe("WebUI shell layout", () => {
     // was the only thing that brought it back.
     // The 应用 launcher joined the ledger when it replaced the inert 网站 row.
     // Native Design opens its authenticated standalone browser page.
-    expect(operable).toHaveLength(18);
+    expect(operable).toHaveLength(15);
     expect(html).not.toMatch(/data-testid="rail-agent-team"/u);
     expect(html).not.toMatch(/data-testid="rail-scope-switch"/u);
     expect(html).not.toMatch(/data-webui-rail-scope-panel/u);
+    expect(html).not.toMatch(/data-testid="rail-section-toolbar"/u);
+    expect(html).not.toMatch(/data-testid="rail-new-section"/u);
+    expect(html).not.toMatch(/data-testid="rail-manage-projects"/u);
+    expect(html).not.toMatch(/data-webui-rail-section-id="tasks"/u);
+    expect(html).not.toMatch(/data-webui-tasks-section/u);
     expect(html).toMatch(/data-webui-nav-item="Design"/u);
     expect(html).toMatch(/data-webui-nav-item="应用"/u);
     expect(html).toMatch(/data-webui-model-selector="true"/u);
