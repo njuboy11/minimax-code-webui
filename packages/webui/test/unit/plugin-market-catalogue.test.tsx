@@ -27,7 +27,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PluginCatalogue } from "../../src/client/features/plugins/ui/PluginCatalogue.js";
-import { buildPluginMarketplaceSections, PluginMarketplaceFilters } from "../../src/client/features/plugins/ui/PluginMarketplace.js";
+import { buildPluginMarketplaceSections, PluginMarketplace, PluginMarketplaceFilters } from "../../src/client/features/plugins/ui/PluginMarketplace.js";
 import { MarketplaceCategory } from "@mavis/protocol/local";
 import { projectWebuiPluginCatalogue } from "../../src/client/features/plugins/projection/catalogue-view.js";
 import type { WebuiPluginRow } from "../../src/client/features/plugins/contracts/plugin-rows.js";
@@ -144,6 +144,24 @@ describe("plugin marketplace catalogue", () => {
   it("labels each page for what it lists", () => {
     expect(marketplace("plugins")).toContain('aria-pressed="true">插件</button>');
     expect(marketplace("skills")).toContain('aria-pressed="true">技能</button>');
+  });
+
+  it("renders a Chinese empty state when the kernel has no Skill hub", () => {
+    const html = renderToStaticMarkup(
+      createElement(PluginMarketplace, {
+        area: "skills",
+        rows: [],
+        marketTotal: 0,
+        visibleMarketTotal: 0,
+        showAll: false,
+        onToggleAll: () => {},
+        onIntent: () => {},
+        skillHubUnavailable: true,
+      }),
+    );
+    expect(html).toContain("当前内核版本不提供 Skill 仓库");
+    expect(html).toContain('data-testid="skill-hub-unavailable"');
+    expect(html).not.toContain("This kernel does not expose");
   });
 });
 

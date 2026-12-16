@@ -195,6 +195,7 @@ export function PluginMarketplace({
   hideToggle = false,
   loading = false,
   sections,
+  skillHubUnavailable = false,
 }: {
   readonly area: "plugins" | "skills";
   readonly rows: readonly WebuiPluginCatalogueRow[];
@@ -206,11 +207,21 @@ export function PluginMarketplace({
   readonly hideToggle?: boolean;
   readonly loading?: boolean;
   readonly sections?: readonly PluginMarketplaceSection[];
+  /** The pinned kernel does not expose `listSkillHub`; show the Chinese empty state. */
+  readonly skillHubUnavailable?: boolean;
 }): ReactElement {
   const noun = area === "skills" ? "技能" : "插件";
   const expandedListId = useId();
+  const emptyState = skillHubUnavailable ? (
+    <FeedbackEmpty
+      title="当前内核版本不提供 Skill 仓库"
+      testId="skill-hub-unavailable"
+    />
+  ) : (
+    <FeedbackEmpty title="暂无内容" />
+  );
   if (sections) {
-    return loading ? <FeedbackSkeleton rows={12} testId="plugin-market-skeleton" /> : sections.length === 0 || sections.every((section) => section.rows.length === 0) ? <FeedbackEmpty title="暂无内容" /> : (
+    return loading ? <FeedbackSkeleton rows={12} testId="plugin-market-skeleton" /> : sections.length === 0 || sections.every((section) => section.rows.length === 0) ? emptyState : (
       <>
         {sections.map((section) => (
           <section
@@ -261,7 +272,7 @@ export function PluginMarketplace({
         {loading ? (
           <FeedbackSkeleton rows={12} testId="plugin-market-skeleton" />
         ) : rows.length === 0 ? (
-          <FeedbackEmpty title="暂无内容" />
+          emptyState
         ) : (
           <PluginRowList className="webui-plugin-grid">
             {rows.slice(0, MARKET_PREVIEW_COUNT).map((row, index) => (

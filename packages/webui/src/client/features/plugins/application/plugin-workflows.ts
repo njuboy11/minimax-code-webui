@@ -60,6 +60,12 @@ export interface WebuiPluginListingState {
   readonly tagDefinitions?: readonly { key: string; displayName: string }[];
   /** `null` means "not knowable from this response" (the skill hub pages). */
   readonly skillTotal?: number | null;
+  /**
+   * The kernel on this host does not implement `listSkillHub`. The Skill
+   * marketplace tab stays visible and renders a Chinese empty state instead of
+   * surfacing the kernel's English management-action error.
+   */
+  readonly skillHubUnavailable?: boolean;
   readonly loading: boolean;
   readonly error?: string;
 }
@@ -120,6 +126,16 @@ const MARKETPLACE_CATEGORY: Readonly<Record<string, number>> = {
 
 function message(reason: unknown): string {
   return webuiPluginFailureTextFrom(reason);
+}
+
+/**
+ * Whether a failed skill-hub read is the kernel saying this action does not
+ * exist in the pinned kernel (0.8.5 answers `listSkillHub` with this sentence).
+ * Other failures (network, auth, etc.) stay errors and keep their own message.
+ */
+function isSkillHubUnavailable(reason: unknown): boolean {
+  const message = reason instanceof Error ? reason.message : String(reason);
+  return /does not expose the listSkillHub management action/i.test(message);
 }
 
 /** The typed row helpers the component used, kept here so the owner owns them. */
@@ -396,6 +412,7 @@ export function createWebuiPluginWorkflows(deps: {
           ...((cached?.skillTotal ?? retained?.skillTotal) !== undefined
             ? { skillTotal: cached?.skillTotal ?? retained?.skillTotal }
             : {}),
+          ...(cached?.skillHubUnavailable ? { skillHubUnavailable: true } : {}),
           loading: cached ? false : retained?.loading ?? true,
         },
       };
@@ -410,6 +427,7 @@ export function createWebuiPluginWorkflows(deps: {
         ...(composed.pluginTotal !== undefined ? { pluginTotal: composed.pluginTotal } : {}),
         ...(composed.tagDefinitions !== undefined ? { tagDefinitions: composed.tagDefinitions } : {}),
         ...(composed.skillTotal !== undefined ? { skillTotal: composed.skillTotal } : {}),
+        ...(composed.skillHubUnavailable ? { skillHubUnavailable: true } : {}),
       };
       listingCache.set(selectionKey(selection), nextListing);
       set((current) => ({
@@ -439,6 +457,7 @@ export function createWebuiPluginWorkflows(deps: {
     readonly pluginTotal?: number;
     readonly tagDefinitions?: readonly { key: string; displayName: string }[];
     readonly skillTotal?: number | null;
+    readonly skillHubUnavailable?: boolean;
   }> => {
     const { area, view, query, category } = selection;
     if (area === "plugins" && view === "market") {
@@ -526,10 +545,15 @@ export function createWebuiPluginWorkflows(deps: {
       return { rows: webuiPluginRows(await call("listInstalledPlugins", { limit: 100, keyword: query || undefined }), "plugins") };
     }
     if (area === "skills" && view === "market") {
-      const result = await call("listSkillHub", { limit: 100, keyword: query || undefined });
-      const listed = webuiPluginRows(result, "skills");
-      const hasMore = Boolean(result && typeof result === "object" && (result as Record<string, unknown>).hasMore === true);
-      return { rows: listed, skillTotal: hasMore ? null : listed.length };
+      try {
+        const result = await call("listSkillHub", { limit: 100, keyword: query || undefined });
+        const listed = webuiPluginRows(result, "skills");
+        const hasMore = Boolean(result && typeof result === "object" && (result as Record<string, unknown>).hasMore === true);
+        return { rows: listed, skillTotal: hasMore ? null : listed.length };
+      } catch (reason) {
+        if (!isSkillHubUnavailable(reason)) throw reason;
+        return { rows: [], skillTotal: 0, skillHubUnavailable: true };
+      }
     }
     if (area === "skills") {
       // Runtime skills intentionally exclude disabled entries; the management

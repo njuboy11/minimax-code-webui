@@ -188,6 +188,10 @@ export function PluginCatalogue({
    * two-column card grid, the shared 768px measure and the 「查看全部」 preview
    * are all keyed off it, which is what keeps 技能 laid out exactly like 插件. */
   const { isMarketCatalogue, marketTotal } = catalogueView;
+  const skillHubUnavailable =
+    area === "skills" &&
+    view === "market" &&
+    listing.skillHubUnavailable === true;
   const marketplaceSections = useMemo(
     () => area === "plugins" && view === "market"
       ? buildPluginMarketplaceSections(catalogueView.rows, tagDefinitions, query)
@@ -680,6 +684,7 @@ export function PluginCatalogue({
             visibleMarketTotal={visibleMarketTotal}
             loading={listing.loading}
             sections={area === "plugins" ? marketplaceSections : undefined}
+            skillHubUnavailable={skillHubUnavailable}
             showAll={showAllCatalogue}
             onToggleAll={() => setShowAllCatalogue((value) => !value)}
             onIntent={(intent) => mutate(intent)}

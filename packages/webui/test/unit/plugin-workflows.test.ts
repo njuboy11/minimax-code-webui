@@ -114,6 +114,54 @@ describe("the plugin listing has one owner", () => {
     );
   });
 
+  it("marks the Skill marketplace unavailable instead of surfacing the kernel error", async () => {
+    const workflows = createWebuiPluginWorkflows({
+      port: {
+        pluginManagement: (request) => {
+          if (request.action === "listSkillHub") {
+            return Promise.reject(
+              new Error(
+                "This kernel does not expose the listSkillHub management action.",
+              ),
+            );
+          }
+          return Promise.resolve({ plugins: [] });
+        },
+      },
+    });
+    await workflows.loadListing({
+      ...initialWebuiPluginSelection,
+      area: "skills",
+      view: "market",
+    });
+    const listing = workflows.getSnapshot().listing;
+    expect(listing.rows).toEqual([]);
+    expect(listing.loading).toBe(false);
+    expect(listing.skillHubUnavailable).toBe(true);
+    expect(listing.error).toBeUndefined();
+  });
+
+  it("keeps other Skill marketplace failures as errors", async () => {
+    const workflows = createWebuiPluginWorkflows({
+      port: {
+        pluginManagement: (request) => {
+          if (request.action === "listSkillHub") {
+            return Promise.reject(new Error("network unavailable"));
+          }
+          return Promise.resolve({ plugins: [] });
+        },
+      },
+    });
+    await workflows.loadListing({
+      ...initialWebuiPluginSelection,
+      area: "skills",
+      view: "market",
+    });
+    const listing = workflows.getSnapshot().listing;
+    expect(listing.skillHubUnavailable).toBeUndefined();
+    expect(listing.error).toBe("network unavailable");
+  });
+
   it("merges marketplace rows with installed state for the market view", async () => {
     const workflows = createWebuiPluginFold();
     await workflows.loadListing(initialWebuiPluginSelection);
