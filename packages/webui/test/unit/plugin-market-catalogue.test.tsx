@@ -27,7 +27,6 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PluginCatalogue } from "../../src/client/features/plugins/ui/PluginCatalogue.js";
-import { AgentTeamRailSection } from "../../src/client/shell/AgentTeamRailSection.js";
 import { buildPluginMarketplaceSections, PluginMarketplaceFilters } from "../../src/client/features/plugins/ui/PluginMarketplace.js";
 import { MarketplaceCategory } from "@mavis/protocol/local";
 import { projectWebuiPluginCatalogue } from "../../src/client/features/plugins/projection/catalogue-view.js";
@@ -347,30 +346,11 @@ describe("plugin marketplace data paths", () => {
   });
 });
 
-describe("Agent Team rail section and custom-agent entry", () => {
-  it("renders the Agent Team heading and the custom-agent entry without a host", () => {
-    const markup = renderToStaticMarkup(
-      createElement(AgentTeamRailSection, {
-        onChatWithAgent: async () => undefined,
-        onOpenCustomAgents: () => undefined,
-      }),
-    );
-    expect(markup).toContain('data-testid="rail-agent-team"');
-    expect(markup).toContain("Agent 团队");
-    expect(markup).toContain("自定义 Agent");
-    expect(markup).toContain('data-webui-nav-item="自定义 Agent"');
-  });
-
-  it("lets the rail entry open the create-agent form on every click", () => {
+describe("plugin management agents area", () => {
+  it("keeps the catalogue's own create-agent entry", () => {
     const catalogue = squashWhitespace(readWebuiSource("features/plugins/ui/PluginCatalogue.tsx"));
-    expect(catalogue).toContain("openCreateAgentSignal");
     expect(catalogue).toContain('openCreate("agents")');
-    const shell = squashWhitespace(readWebuiSource("shell/WebuiClientFoundationApp.tsx"));
-    expect(shell).toContain("<AgentTeamRailSection");
-    expect(shell).toContain("agentTeamEntry={agentTeamRailEntry}");
-    expect(shell).toContain("openCreateAgentSignal={agentCreateSignal}");
-    expect(shell).toContain('dispatchShellSurface({ type: "open-plugin-management", area: "agents" })');
-    expect(shell).toContain("onOpenCustomAgents={openCustomAgentCreate}");
+    expect(catalogue).not.toContain("openCreateAgentSignal");
   });
 
   it("keeps the shell able to open plugin management on the agents area", () => {

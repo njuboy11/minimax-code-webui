@@ -51,7 +51,6 @@ import {
 } from "../features/shell/projection/shell-surface.js";
 import { ConversationUsageBanner } from "../features/account/ui/ConversationUsageBanner.js";
 import { PluginCatalogue } from "../features/plugins/ui/PluginCatalogue.js";
-import { AgentTeamRailSection } from "./AgentTeamRailSection.js";
 import { WebuiComposer } from "../features/composer/ui/WebuiComposer.js";
 import { WebuiExternalDeletionNotice } from "../features/sessions/ui/ExternalDeletionDraftNotice.public.js";
 import { WebuiSessionTranscript } from "../features/transcript/ui/SessionTranscript.js";
@@ -342,10 +341,6 @@ export function WebuiClientFoundationApp(
   // conversation rather than floating above it, so the rail stays the only way
   // back out of it — every conversation navigation has to return here.
   const [shellSurface, setShellSurface] = useState(initialWebuiShellSurface);
-  /* Bumped by the rail's 「自定义 Agent」 entry so the plugin page opens its
-   * create-agent form on every click, including one after the form was closed
-   * while the page stayed mounted. Reset when the plugin surface closes. */
-  const [agentCreateSignal, setAgentCreateSignal] = useState(0);
   const dispatchShellSurface = useCallback((command: WebuiShellSurfaceCommand) => {
     setShellSurface((current) => reduceWebuiShellSurface(current, command));
   }, []);
@@ -765,12 +760,8 @@ export function WebuiClientFoundationApp(
     [dispatchShellSurface],
   );
   const openPluginManagement = useCallback((area: WebuiPluginManagementArea) => {
-    if (area !== "agents") setAgentCreateSignal(0);
     dispatchShellSurface({ type: "open-plugin-management", area });
   }, [dispatchShellSurface]);
-  useEffect(() => {
-    if (!pluginManagementOpen) setAgentCreateSignal(0);
-  }, [pluginManagementOpen]);
   // The panel/tab state belongs to the workspace business: the shell reads the
   // slice for the session it shows and dispatches; it owns neither.
   const workspacePanelOwner = workspaceQueries.panel;
@@ -1265,8 +1256,7 @@ export function WebuiClientFoundationApp(
       ) : null}
     </>
   ) : undefined;
-  /* Starting a chat with an agent is one policy whether the click came from
-   * the plugin catalogue or the rail's Agent Team section: both go through the
+  /* Starting a chat with an agent from the plugin catalogue goes through the
    * task use case, so the admission reservation and catalogue refresh happen
    * once, here, with nothing mounted. */
   const startAgentChat = useCallback(async (name: string) => {
@@ -1280,16 +1270,6 @@ export function WebuiClientFoundationApp(
     if (outcome.selected) selectSession(outcome.sessionId);
     handleSessionCreatedViewEffect(outcome.sessionId, outcome.selected, teamModeOff);
   }, [application, selectSession, handleSessionCreatedViewEffect, teamModeOff]);
-  const openCustomAgentCreate = useCallback(() => {
-    setAgentCreateSignal((current) => current + 1);
-    dispatchShellSurface({ type: "open-plugin-management", area: "agents" });
-  }, [dispatchShellSurface]);
-  const agentTeamRailEntry = (
-    <AgentTeamRailSection
-      onChatWithAgent={startAgentChat}
-      onOpenCustomAgents={openCustomAgentCreate}
-    />
-  );
   // 「使用 Bunny 管理任务」, at the right of the band under the home input. It
   // is a way into Bunny's own conversation, not a second submit.
   const bunnyAction = bunnyAvailable ? (
@@ -1401,7 +1381,6 @@ export function WebuiClientFoundationApp(
               selectedSessionId={selectedSessionId}
               hasSearchResults={railPage.sessions.length > 0}
               {...(bunnyRailEntry === undefined ? {} : { bunnyEntry: bunnyRailEntry })}
-              agentTeamEntry={agentTeamRailEntry}
               projectList={{
                 teamModeLabel: props.teamModeLabel, page: railPage, treePage: railTreePage,
                 projectRecords, projectLoadError: projectState.error, query: railSearchQuery,
@@ -1482,7 +1461,7 @@ export function WebuiClientFoundationApp(
                   }}
                 />
               </WebuiZoneBoundary>
-              : pluginManagementArea ? <WebuiZoneBoundary zone="plugins"><PluginCatalogue initialArea={pluginManagementArea} openCreateAgentSignal={agentCreateSignal} selectedSessionId={selectedSessionId} onChatWithAgent={startAgentChat} /></WebuiZoneBoundary> : <WebuiPage as="div" kind="content" className="contents">
+              : pluginManagementArea ? <WebuiZoneBoundary zone="plugins"><PluginCatalogue initialArea={pluginManagementArea} selectedSessionId={selectedSessionId} onChatWithAgent={startAgentChat} /></WebuiZoneBoundary> : <WebuiPage as="div" kind="content" className="contents">
             <ConversationSurface
               home={homeMode}
               title={selectedSession?.title}

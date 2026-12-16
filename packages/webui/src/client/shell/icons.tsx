@@ -4,7 +4,7 @@ import type { ReactElement } from "react";
 import {
   IconAlertTriangle, IconApps, IconArchive, IconArrowUp, IconBell, IconBug, IconCirclePlus,
   IconCalendarEvent, IconCaretRightFilled, IconChartBar, IconCheck, IconChevronDown, IconChevronLeft,
-  IconChevronRight, IconClipboard, IconCloud, IconCode, IconCopy, IconDatabase, IconDeviceLaptop, IconDeviceMobile, IconDots,
+  IconChevronRight, IconClipboard, IconCode, IconCopy, IconDatabase, IconDeviceMobile, IconDots,
   IconDownload, IconEdit, IconFile, IconFileCode, IconFileImport, IconFolder, IconFolderPlus,
   IconBrandGolang, IconBrandPython, IconBrandSvelte, IconCoffee,
   IconFileTypeBmp, IconFileTypeCss, IconFileTypeCsv, IconFileTypeDoc, IconFileTypeDocx,
@@ -61,9 +61,6 @@ export function WebuiIconPlugins({ className }: WebuiIconProps): ReactElement { 
 export function WebuiIconSchedule({ className }: WebuiIconProps): ReactElement { return glyph(IconCalendarEvent, className); }
 export function WebuiIconSites({ className }: WebuiIconProps): ReactElement { return glyph(IconLayoutDashboard, className); }
 export function WebuiIconRemote({ className }: WebuiIconProps): ReactElement { return glyph(IconDeviceMobile, className); }
-/** The rail scope switch: this machine is the laptop, cloud is the cloud. */
-export function WebuiIconLocalScope({ className }: WebuiIconProps): ReactElement { return glyph(IconDeviceLaptop, className, 16); }
-export function WebuiIconCloudScope({ className }: WebuiIconProps): ReactElement { return glyph(IconCloud, className, 16); }
 export function WebuiIconBell({ className }: WebuiIconProps): ReactElement { return glyph(IconBell, className, 20); }
 export function WebuiIconAttach({ className }: WebuiIconProps): ReactElement { return glyph(IconPaperclip, className); }
 export function WebuiIconChevronDown({ className }: WebuiIconProps): ReactElement { return glyph(IconChevronDown, className, 16); }

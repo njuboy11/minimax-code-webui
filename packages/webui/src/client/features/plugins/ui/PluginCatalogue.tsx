@@ -69,14 +69,10 @@ const sameSelection = (
 
 export function PluginCatalogue({
   initialArea = "plugins",
-  openCreateAgentSignal,
   onChatWithAgent,
   selectedSessionId,
 }: {
   readonly initialArea?: Area;
-  /** Bumped by the shell when the rail's 「自定义 Agent」 entry asks to open the
-   * create form; `0` means no pending request. */
-  readonly openCreateAgentSignal?: number;
   readonly onChatWithAgent?: (name: string) => Promise<void>;
   readonly selectedSessionId?: string;
 }): ReactElement {
@@ -396,16 +392,6 @@ export function PluginCatalogue({
       target === "mcp" ? "mcp" : target === "agents" ? "agent" : "skill",
     );
   };
-  /* The rail's 「自定义 Agent」 entry opens this page's agents area and asks for
-   * the create form. The guard is the signal itself: one request opens the form
-   * once, and a later render with the same signal leaves the user's closed
-   * dialog closed. */
-  const handledCreateAgentSignal = useRef(0);
-  useEffect(() => {
-    if (!openCreateAgentSignal || openCreateAgentSignal === handledCreateAgentSignal.current) return;
-    handledCreateAgentSignal.current = openCreateAgentSignal;
-    openCreate("agents");
-  }, [openCreateAgentSignal]);
 
   return (
     <WebuiPage
