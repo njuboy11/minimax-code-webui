@@ -38,9 +38,11 @@ import type { WebuiRailDragItem } from "../features/sessions/projection/rail-dra
 import {
   readWebuiHiddenProjects,
   readWebuiPinnedOrder,
+  readWebuiProjectOrder,
   readWebuiRailSections,
   writeWebuiHiddenProjects,
   writeWebuiPinnedOrder,
+  writeWebuiProjectOrder,
   writeWebuiRailSections,
   type WebuiRailSection,
 } from "../platform/sidebar-preferences.js";
@@ -115,6 +117,8 @@ export interface SessionRailActions {
   readonly railSections: readonly WebuiRailSection[];
   readonly pinnedOrder: readonly string[];
   readonly hiddenProjects: Readonly<Record<string, boolean>>;
+  readonly projectOrder: readonly string[];
+  readonly onSaveProjectOrder: (order: readonly string[]) => void;
   readonly onRenameRailSection: (section: WebuiRailSection, name: string) => "renamed" | "duplicate" | "empty";
   readonly onDeleteRailSection: (section: WebuiRailSection) => void;
   readonly onRemoveSessionFromSection: (sectionId: string, sessionId: string) => void;
@@ -151,6 +155,9 @@ export function useSessionRailActions({
   );
   const [hiddenProjects, setHiddenProjects] = useState<Readonly<Record<string, boolean>>>(() =>
     readWebuiHiddenProjects(storage),
+  );
+  const [projectOrder, setProjectOrder] = useState<readonly string[]>(() =>
+    readWebuiProjectOrder(storage),
   );
   const [railCollapsed, setRailCollapsed] = useState(false);
   // Rail session search. `railSearchOpen` mirrors whether the input is
@@ -311,6 +318,9 @@ export function useSessionRailActions({
     else next.push(sessionId);
     setPinnedOrder(writeWebuiPinnedOrder(storage, next));
   };
+  const handleSaveProjectOrder = (order: readonly string[]) => {
+    setProjectOrder(writeWebuiProjectOrder(storage, order));
+  };
   const handleRemoveProjects = (projects: readonly { readonly key: string }[]) => {
     if (projects.length === 0) return;
     const next = { ...hiddenProjects };
@@ -455,6 +465,8 @@ export function useSessionRailActions({
     railSections,
     pinnedOrder,
     hiddenProjects,
+    projectOrder,
+    onSaveProjectOrder: handleSaveProjectOrder,
     onRenameRailSection: handleRenameRailSection,
     onDeleteRailSection: handleDeleteRailSection,
     onRemoveSessionFromSection: handleRemoveSessionFromSection,

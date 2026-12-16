@@ -24,6 +24,75 @@ export interface WebuiProjectGroup {
   readonly sessionIds: readonly string[];
   readonly updatedAt: number;
   readonly pinned?: boolean;
+  /** Project record id, i.e. creation order, when the rail has project records. */
+  readonly projectId?: number;
+}
+
+export const WEBUI_UNASSIGNED_PROJECT_KEY = "__webui_unassigned_project__";
+
+export type WebuiProjectDropPosition = "before" | "after";
+
+/**
+ * The 项目 section's order.
+ *
+ * Two layers, in this order:
+ * 1. The person's dragged order (`savedOrder`), which wins once they rearrange
+ *    the list. Keys it does not mention keep the default order and follow it.
+ * 2. The default order: named projects by creation order (`projectId`), so it
+ *    is stable and does not reshuffle when sessions run; projects built without
+ *    records fall back to most recent activity.
+ *
+ * 未选项目 is always last, dragged or not, so it cannot sit in front of named
+ * projects.
+ */
+export function sortWebuiProjects(
+  projects: readonly WebuiProjectGroup[],
+  savedOrder: readonly string[] = [],
+): readonly WebuiProjectGroup[] {
+  const savedRank = new Map(savedOrder.map((key, index) => [key, index]));
+  const compareDefault = (left: WebuiProjectGroup, right: WebuiProjectGroup): number => {
+    if (
+      left.projectId !== undefined &&
+      right.projectId !== undefined &&
+      left.projectId !== right.projectId
+    ) {
+      return left.projectId - right.projectId;
+    }
+    return right.updatedAt - left.updatedAt;
+  };
+  return [...projects].sort((left, right) => {
+    const leftUnassigned = left.key === WEBUI_UNASSIGNED_PROJECT_KEY;
+    const rightUnassigned = right.key === WEBUI_UNASSIGNED_PROJECT_KEY;
+    if (leftUnassigned !== rightUnassigned) return leftUnassigned ? 1 : -1;
+    if (leftUnassigned && rightUnassigned) return 0;
+    const leftRank = savedRank.get(left.key);
+    const rightRank = savedRank.get(right.key);
+    if (leftRank !== undefined && rightRank !== undefined) return leftRank - rightRank;
+    if (leftRank !== undefined) return -1;
+    if (rightRank !== undefined) return 1;
+    return compareDefault(left, right);
+  });
+}
+
+/**
+ * Moves `draggedKey` before or after `targetKey` in the named project list.
+ * A target that is not one of the named rows (未选项目, which stays last) puts
+ * the dragged project at the end. Unknown or self drops leave the list as-is.
+ */
+export function moveWebuiProjectKey(
+  orderedKeys: readonly string[],
+  draggedKey: string,
+  targetKey: string,
+  position: WebuiProjectDropPosition,
+): readonly string[] {
+  if (draggedKey === targetKey || !orderedKeys.includes(draggedKey)) return orderedKeys;
+  const without = orderedKeys.filter((key) => key !== draggedKey);
+  const targetIndex = without.indexOf(targetKey);
+  if (targetIndex < 0) return [...without, draggedKey];
+  const insertAt = position === "after" ? targetIndex + 1 : targetIndex;
+  const next = [...without];
+  next.splice(insertAt, 0, draggedKey);
+  return next;
 }
 
 /**

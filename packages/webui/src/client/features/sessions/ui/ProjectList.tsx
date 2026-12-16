@@ -19,7 +19,9 @@ import { sessionHash } from "../../../projection/common/router.js";
 import type { WebuiSessionActivityMap } from "../projection/session-activity.js";
 import {
   PROJECT_SESSION_BATCH_SIZE,
+  WEBUI_UNASSIGNED_PROJECT_KEY,
   matchesWebuiSessionQuery,
+  type WebuiProjectDropPosition,
   type WebuiProjectGroup,
   filterWebuiProjectsByQuery,
   sortWebuiProjectSessionIds,
@@ -95,6 +97,7 @@ export function ProjectList({
   onRemoveSessionFromSection,
   onDropRailItem,
   onPinSessionToPinnedSection,
+  onMoveProject,
 }: {
   readonly projects: readonly WebuiProjectGroup[];
   readonly pinnedProjectGroups: readonly WebuiProjectGroup[];
@@ -151,12 +154,23 @@ export function ProjectList({
   readonly onRemoveSessionFromSection?: (sectionId: string, sessionId: string) => void;
   readonly onDropRailItem?: (sectionId: string, item: WebuiRailDragItem, beforeId?: string) => void;
   readonly onPinSessionToPinnedSection?: (sessionId: string, beforeId?: string) => void;
+  /** Reorders a named project inside the 项目 section (saved browser-locally). */
+  readonly onMoveProject?: (
+    draggedKey: string,
+    targetKey: string,
+    position: WebuiProjectDropPosition,
+  ) => void;
 }): ReactElement {
   const { dom } = useWebuiBrowserCapabilities();
   const [collapsedSections, setCollapsedSections] = useState<ReadonlySet<string>>(() => new Set());
   const [renamingSection, setRenamingSection] = useState<WebuiRailSection | null>(null);
   const [sectionName, setSectionName] = useState("");
   const [sectionError, setSectionError] = useState("");
+  const [draggingProjectKey, setDraggingProjectKey] = useState<string | null>(null);
+  const [projectDropTarget, setProjectDropTarget] = useState<{
+    readonly key: string;
+    readonly position: WebuiProjectDropPosition;
+  } | null>(null);
 
   const projectsByKey = useMemo(
     () => new Map([...pinnedProjectGroups, ...projects].map((project) => [project.key, project])),
@@ -194,6 +208,10 @@ export function ProjectList({
   const dragProject = (event: ReactDragEvent<HTMLElement>, projectKey: string): void => {
     writeWebuiRailDragItem(event.dataTransfer, { kind: "project", id: projectKey });
     if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+  };
+  const clearProjectDrag = (): void => {
+    setDraggingProjectKey(null);
+    setProjectDropTarget(null);
   };
   const dropOnPinned = (event: ReactDragEvent<HTMLElement>, beforeSessionId?: string): void => {
     const item = readWebuiRailDragItem(event.dataTransfer);
@@ -255,91 +273,147 @@ export function ProjectList({
     );
   }
 
-  const renderProjects = (items: readonly WebuiProjectGroup[]) => (
-    <WebuiStack as="ul" gap="hairline" data-webui-project-list-items="true">
-      {items.map((project) => {
-        const expanded = expandedProjects.has(project.key);
-        const projectName = projectNames?.[project.key] ?? project.name;
-        const visibleSessions = visibleSessionsByProject.get(project.key) ?? { sessionIds: [], hasMore: false };
-        return (
-          <li key={project.key}>
-            <div className="webui-project-row group/project">
-              <WebuiButton
-                variant="selectable-row"
-                size="rail"
-                aria-expanded={expanded}
-                onClick={() => {
-                  onProjectSelect?.(project.workspaceDir);
-                  onToggleProject(project.key);
-                }}
-                onContextMenu={(event) => onOpenProjectMenu(event, project)}
-                draggable
-                onDragStart={(event) => dragProject(event as unknown as ReactDragEvent<HTMLElement>, project.key)}
-                data-webui-project-link={project.key}
-                title={project.workspaceDir}
-                className="webui-project-card"
+  const renderProjects = (
+    items: readonly WebuiProjectGroup[],
+    options?: { readonly reorderable?: boolean },
+  ) => {
+    const reorderable = options?.reorderable === true;
+    return (
+      <WebuiStack as="ul" gap="hairline" data-webui-project-list-items="true">
+        {items.map((project) => {
+          const expanded = expandedProjects.has(project.key);
+          const projectName = projectNames?.[project.key] ?? project.name;
+          const visibleSessions = visibleSessionsByProject.get(project.key) ?? { sessionIds: [], hasMore: false };
+          const isUnassigned = project.key === WEBUI_UNASSIGNED_PROJECT_KEY;
+          const dropPosition =
+            reorderable && projectDropTarget?.key === project.key
+              ? projectDropTarget.position
+              : undefined;
+          const dropPositionAt = (event: ReactDragEvent<HTMLElement>): WebuiProjectDropPosition => {
+            if (isUnassigned) return "before";
+            if (projectDropTarget?.key === project.key) return projectDropTarget.position;
+            const rect = event.currentTarget.getBoundingClientRect();
+            return event.clientY < rect.top + rect.height / 2 ? "before" : "after";
+          };
+          return (
+            <li key={project.key}>
+              <div
+                className="webui-project-row group/project"
+                data-webui-project-drop={dropPosition}
+                onDragOver={
+                  reorderable
+                    ? (event) => {
+                        if (!onMoveProject || !draggingProjectKey || draggingProjectKey === project.key) return;
+                        event.preventDefault();
+                        if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+                        const position = dropPositionAt(event);
+                        setProjectDropTarget((current) =>
+                          current?.key === project.key && current.position === position
+                            ? current
+                            : { key: project.key, position },
+                        );
+                      }
+                    : undefined
+                }
+                onDrop={
+                  reorderable
+                    ? (event) => {
+                        if (!onMoveProject || !draggingProjectKey) return;
+                        const position = dropPositionAt(event);
+                        const item = readWebuiRailDragItem(event.dataTransfer);
+                        clearProjectDrag();
+                        if (!item || item.kind !== "project" || item.id === project.key) return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        onMoveProject(item.id, project.key, position);
+                      }
+                    : undefined
+                }
               >
-                <WebuiIconFolder className="webui-project-folder-icon flex-shrink-0" />
-                <span className="webui-project-row-labels">
-                  <span className="webui-project-name">{projectName}</span>
-                </span>
-              </WebuiButton>
-              <WebuiMotionSlot kind="feedback-opacity">
-                <div className="webui-project-row-actions" aria-hidden="false">
-                {project.workspaceDir &&
-                (onRenameProject || onToggleProjectPin || onArchiveProject) ? (
-                  <WebuiIconButton
-                    tone="bare"
-                    size="rail"
-                    label={`${projectName} 项目操作`}
-                    title="项目操作"
-                    onClick={(event) => onOpenProjectMenu(event, project)}
-                  >
-                    <WebuiIconMore />
-                  </WebuiIconButton>
-                ) : null}
-                {onCreateTaskInProject ? (
-                  <WebuiIconButton
-                    tone="bare"
-                    size="rail"
-                    label={`在 ${projectName} 中新建任务`}
-                    title="新建任务"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      onCreateTaskInProject(project);
-                    }}
-                  >
-                    <WebuiIconProjectAdd />
-                  </WebuiIconButton>
-                ) : null}
-                </div>
-              </WebuiMotionSlot>
-            </div>
-            <ProjectExpansion
-              projectKey={project.key}
-              expanded={expanded}
-              sessionsById={sessionsById}
-              childrenByParentId={childrenByParentId}
-              visibleSessionIds={visibleSessions.sessionIds}
-              hasMore={visibleSessions.hasMore}
-              expandedSessionIds={expandedSessions}
-              selectedSessionId={selectedSessionId}
-              activity={activity}
-              now={now}
-              pinnedSessions={pinnedSessionState}
-              onToggleChildren={onToggleChildren}
-              onShowMore={onShowMore}
-              onToggleSessionPin={onToggleSessionPin}
-              onArchiveSession={onArchiveSession}
-              onSessionContextMenu={onSessionContextMenu}
-              onSessionDragStart={dragSession}
-            />
-          </li>
-        );
-      })}
-    </WebuiStack>
-  );
+                <WebuiButton
+                  variant="selectable-row"
+                  size="rail"
+                  aria-expanded={expanded}
+                  onClick={() => {
+                    onProjectSelect?.(project.workspaceDir);
+                    onToggleProject(project.key);
+                  }}
+                  onContextMenu={(event) => onOpenProjectMenu(event, project)}
+                  draggable={reorderable ? !isUnassigned : true}
+                  onDragStart={(event) => {
+                    if (reorderable) {
+                      setDraggingProjectKey(project.key);
+                      setProjectDropTarget(null);
+                    }
+                    dragProject(event as unknown as ReactDragEvent<HTMLElement>, project.key);
+                  }}
+                  onDragEnd={reorderable ? clearProjectDrag : undefined}
+                  data-webui-project-link={project.key}
+                  title={project.workspaceDir}
+                  className="webui-project-card"
+                >
+                  <WebuiIconFolder className="webui-project-folder-icon flex-shrink-0" />
+                  <span className="webui-project-row-labels">
+                    <span className="webui-project-name">{projectName}</span>
+                  </span>
+                </WebuiButton>
+                <WebuiMotionSlot kind="feedback-opacity">
+                  <div className="webui-project-row-actions" aria-hidden="false">
+                  {project.workspaceDir &&
+                  (onRenameProject || onToggleProjectPin || onArchiveProject) ? (
+                    <WebuiIconButton
+                      tone="bare"
+                      size="rail"
+                      label={`${projectName} 项目操作`}
+                      title="项目操作"
+                      onClick={(event) => onOpenProjectMenu(event, project)}
+                    >
+                      <WebuiIconMore />
+                    </WebuiIconButton>
+                  ) : null}
+                  {onCreateTaskInProject ? (
+                    <WebuiIconButton
+                      tone="bare"
+                      size="rail"
+                      label={`在 ${projectName} 中新建任务`}
+                      title="新建任务"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        onCreateTaskInProject(project);
+                      }}
+                    >
+                      <WebuiIconProjectAdd />
+                    </WebuiIconButton>
+                  ) : null}
+                  </div>
+                </WebuiMotionSlot>
+              </div>
+              <ProjectExpansion
+                projectKey={project.key}
+                expanded={expanded}
+                sessionsById={sessionsById}
+                childrenByParentId={childrenByParentId}
+                visibleSessionIds={visibleSessions.sessionIds}
+                hasMore={visibleSessions.hasMore}
+                expandedSessionIds={expandedSessions}
+                selectedSessionId={selectedSessionId}
+                activity={activity}
+                now={now}
+                pinnedSessions={pinnedSessionState}
+                onToggleChildren={onToggleChildren}
+                onShowMore={onShowMore}
+                onToggleSessionPin={onToggleSessionPin}
+                onArchiveSession={onArchiveSession}
+                onSessionContextMenu={onSessionContextMenu}
+                onSessionDragStart={dragSession}
+              />
+            </li>
+          );
+        })}
+      </WebuiStack>
+    );
+  };
 
   const renderSessionRow = (
     session: WebuiClientSession,
@@ -602,7 +676,7 @@ export function ProjectList({
               </p>
             ) : (
               <>
-                {renderProjects(projects.slice(0, visibleProjectCount))}
+                {renderProjects(projects.slice(0, visibleProjectCount), { reorderable: true })}
                 {hasMoreProjects ? (
                   <div className="px-1 pt-px">
                     <WebuiButton

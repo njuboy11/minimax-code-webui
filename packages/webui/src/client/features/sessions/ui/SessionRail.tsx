@@ -44,10 +44,14 @@ import { RailRow } from "./RailRow.js";
 import {
   PROJECT_SESSION_BATCH_SIZE,
   PROJECT_GROUP_BATCH_SIZE,
+  WEBUI_UNASSIGNED_PROJECT_KEY,
   filterWebuiSessionsByQuery,
   filterWebuiProjectsByQuery,
   groupWebuiSessionsByWorkspace,
+  moveWebuiProjectKey,
   resolveDefaultExpandedProjectKey,
+  sortWebuiProjects,
+  type WebuiProjectDropPosition,
   type WebuiProjectGroup,
 } from "../projection/rail-groups.js";
 import {
@@ -117,6 +121,8 @@ function WebuiProjectListView({
   railSections = [],
   pinnedOrder = [],
   hiddenProjects,
+  projectOrder = [],
+  onSaveProjectOrder,
   onRenameRailSection,
   onDeleteRailSection,
   onRemoveSessionFromSection,
@@ -155,6 +161,9 @@ function WebuiProjectListView({
   readonly railSections?: readonly WebuiRailSection[];
   readonly pinnedOrder?: readonly string[];
   readonly hiddenProjects?: Readonly<Record<string, boolean>>;
+  /** The person's dragged project order, saved browser-locally. */
+  readonly projectOrder?: readonly string[];
+  readonly onSaveProjectOrder?: (order: readonly string[]) => void;
   readonly onRenameRailSection?: (
     section: WebuiRailSection,
     name: string,
@@ -211,8 +220,8 @@ function WebuiProjectListView({
           const sessionsByWorkspace = new Map<string, WebuiClientSession[]>();
           for (const session of page.sessions) {
             const key = session.isDefaultWorkspace
-              ? "__webui_unassigned_project__"
-              : session.workspaceDir?.trim() || "__webui_unassigned_project__";
+              ? WEBUI_UNASSIGNED_PROJECT_KEY
+              : session.workspaceDir?.trim() || WEBUI_UNASSIGNED_PROJECT_KEY;
             const values = sessionsByWorkspace.get(key) ?? [];
             values.push(session);
             sessionsByWorkspace.set(key, values);
@@ -221,11 +230,11 @@ function WebuiProjectListView({
             .filter(
               (project) =>
                 !project.hidden &&
-                !hidden[project.workspaceDir ?? "__webui_unassigned_project__"],
+                !hidden[project.workspaceDir ?? WEBUI_UNASSIGNED_PROJECT_KEY],
             )
             .map((project) => {
               const key =
-                project.workspaceDir ?? "__webui_unassigned_project__";
+                project.workspaceDir ?? WEBUI_UNASSIGNED_PROJECT_KEY;
               const sessions = sessionsByWorkspace.get(key) ?? [];
               return {
                 key,
@@ -237,16 +246,15 @@ function WebuiProjectListView({
                 sessionIds: sessions.map(({ sessionId }) => sessionId),
                 updatedAt: project.recentAtMs ?? project.latestActivityAtMs,
                 pinned: project.pinned,
+                projectId: project.projectId,
               };
             });
         })()
       : groupWebuiSessionsByWorkspace(page.sessions).filter(
           (project) => !hidden[project.key],
         );
-    return [...filterWebuiProjectsByQuery(grouped, query ?? "")].sort(
-      (left, right) => right.updatedAt - left.updatedAt,
-    );
-  }, [page.sessions, projectRecords, query, hiddenProjects]);
+    return sortWebuiProjects(filterWebuiProjectsByQuery(grouped, query ?? ""), projectOrder);
+  }, [page.sessions, projectRecords, query, hiddenProjects, projectOrder]);
   const pinnedProjectGroups = useMemo(
     () => projects.filter((project) => Boolean(pinnedProjects?.[project.key] ?? project.pinned)),
     [projects, pinnedProjects],
@@ -254,6 +262,22 @@ function WebuiProjectListView({
   const regularProjectGroups = useMemo(
     () => projects.filter((project) => !Boolean(pinnedProjects?.[project.key] ?? project.pinned)),
     [projects, pinnedProjects],
+  );
+  const onMoveProject = useCallback(
+    (draggedKey: string, targetKey: string, position: WebuiProjectDropPosition) => {
+      if (!onSaveProjectOrder) return;
+      const namedRegularKeys = regularProjectGroups
+        .map((project) => project.key)
+        .filter((key) => key !== WEBUI_UNASSIGNED_PROJECT_KEY);
+      if (!namedRegularKeys.includes(draggedKey)) return;
+      const nextRegular = moveWebuiProjectKey(namedRegularKeys, draggedKey, targetKey, position);
+      if (nextRegular.every((key, index) => key === namedRegularKeys[index])) return;
+      const trailingNamedKeys = projects
+        .map((project) => project.key)
+        .filter((key) => key !== WEBUI_UNASSIGNED_PROJECT_KEY && !nextRegular.includes(key));
+      onSaveProjectOrder([...nextRegular, ...trailingNamedKeys]);
+    },
+    [onSaveProjectOrder, projects, regularProjectGroups],
   );
   const pinnedSessionRows = useMemo(() => {
     const order = new Map(pinnedOrder.map((sessionId, index) => [sessionId, index]));
@@ -677,6 +701,7 @@ function WebuiProjectListView({
         onToggleProjectPin={onToggleProjectPin}
         onArchiveProject={onArchiveProject}
         railSections={railSections}
+        onMoveProject={onMoveProject}
         onRenameRailSection={onRenameRailSection}
         onDeleteRailSection={onDeleteRailSection}
         onRemoveSessionFromSection={onRemoveSessionFromSection}

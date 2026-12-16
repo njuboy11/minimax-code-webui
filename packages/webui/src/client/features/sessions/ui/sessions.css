@@ -193,6 +193,19 @@
   .webui-project-session-row,
   .webui-project-child-session-row { position: relative; min-width: 0; }
   .webui-project-row { display: flex; }
+  .webui-project-row[data-webui-project-drop="before"]::before,
+  .webui-project-row[data-webui-project-drop="after"]::after {
+    position: absolute;
+    right: var(--spacing_8);
+    left: var(--spacing_8);
+    height: 2px;
+    border-radius: 1px;
+    background: var(--border_accent);
+    content: "";
+    pointer-events: none;
+  }
+  .webui-project-row[data-webui-project-drop="before"]::before { top: 0; }
+  .webui-project-row[data-webui-project-drop="after"]::after { bottom: 0; }
   .webui-pinned-session-row {
     display: flex;
     min-height: 36px;
