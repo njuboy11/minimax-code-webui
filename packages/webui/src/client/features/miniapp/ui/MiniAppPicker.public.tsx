@@ -53,7 +53,6 @@ export function MiniAppLauncher({ sessionId }: { readonly sessionId?: string }):
   const { dom } = useWebuiBrowserCapabilities();
   const rows = state.listing.rows;
   const portalTarget = dom.portalTarget();
-  useWebuiToastError(open ? state.listing.error : undefined);
 
   const placeSurface = useCallback(() => {
     const trigger = triggerRef.current?.getBoundingClientRect();
@@ -140,7 +139,13 @@ export function MiniAppLauncher({ sessionId }: { readonly sessionId?: string }):
       </header>
       {state.unavailable ? <FeedbackEmpty title={state.unavailable} /> : null}
       {!state.unavailable && state.listing.loading && rows.length === 0 ? <FeedbackLiveRegion screenReaderOnly testId="miniapp-launcher-loading-status">正在加载应用…</FeedbackLiveRegion> : null}
-      {!state.unavailable && !state.listing.loading && rows.length === 0 ? <FeedbackEmpty title="暂无已安装的 Mini App" /> : null}
+      {!state.unavailable && !state.listing.loading && rows.length === 0 ? (
+        state.listing.error !== undefined ? (
+          <FeedbackEmpty title="当前内核版本不提供 Mini App 列表" testId="miniapp-list-unavailable" />
+        ) : (
+          <FeedbackEmpty title="暂无已安装的 Mini App" />
+        )
+      ) : null}
       <div className="webui-miniapp-launcher-grid">
         {state.listing.loading && rows.length === 0 ? Array.from({ length: 6 }, (_, index) => <div className="webui-miniapp-launcher-loading-card" key={`loading-${index}`} aria-hidden="true">
           <WebuiSkeleton testId="miniapp-launcher-loading-skeleton" />
@@ -287,7 +292,15 @@ export function MiniAppPicker({ sessionId, onOpened, onClose, onManage }: MiniAp
         <FeedbackLiveRegion className="webui-plugin-empty">加载中…</FeedbackLiveRegion>
       ) : null}
       {!state.unavailable && !loading && rows.length === 0 ? (
-        <FeedbackEmpty className="webui-plugin-empty" title={"暂无已安装的 Mini App"} />
+        state.listing.error !== undefined ? (
+          <FeedbackEmpty
+            className="webui-plugin-empty"
+            title="当前内核版本不提供 Mini App 列表"
+            testId="miniapp-list-unavailable"
+          />
+        ) : (
+          <FeedbackEmpty className="webui-plugin-empty" title={"暂无已安装的 Mini App"} />
+        )
       ) : null}
       {/* A refused fourth start says which applications are using the capacity,
           and each of them carries the stop button that frees one. */}

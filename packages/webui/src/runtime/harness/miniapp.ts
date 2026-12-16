@@ -33,7 +33,7 @@ import type {
 } from "./host-contract.js";
 import { requireCliService } from "./requirements.js";
 import { WebuiCapabilityUnavailableError } from "../../shared/envelope.js";
-import type { WebuiMiniAppSummary, WebuiMiniAppPermissionList } from "../../shared/contracts/miniapp.js";
+import type { WebuiMiniAppSummary, WebuiMiniAppList, WebuiMiniAppPermissionList } from "../../shared/contracts/miniapp.js";
 import type { WebuiMiniAppToolApprovalFrame } from "../../shared/contracts/miniapp-tools.js";
 
 /** The launch the runtime hands back, as much of it as this adapter reads. */
@@ -153,12 +153,21 @@ export function createMiniAppAdapter(
     async listMiniApps() {
       // The installed read when the host has one: it also answers for a Mini App
       // the person disabled, which is the row the catalogue offers to enable. A
-      // host that predates it answers with the startable set alone.
+      // host that predates it answers with the startable set alone. A kernel that
+      // keeps a refusing stub for the installed read (0.8.5) must fall back to
+      // the startable list rather than failing the whole catalogue.
       const capabilities = requireMiniApps(host);
-      const { miniApps } = capabilities.listInstalledMiniApps
-        ? await capabilities.listInstalledMiniApps()
-        : await capabilities.listMiniApps();
-      return { miniApps: miniApps.map(toWebuiMiniAppSummary) };
+      let listed: WebuiMiniAppList;
+      if (capabilities.listInstalledMiniApps) {
+        try {
+          listed = await capabilities.listInstalledMiniApps();
+        } catch {
+          listed = await capabilities.listMiniApps();
+        }
+      } else {
+        listed = await capabilities.listMiniApps();
+      }
+      return { miniApps: listed.miniApps.map(toWebuiMiniAppSummary) };
     },
 
     async openMiniApp(request) {

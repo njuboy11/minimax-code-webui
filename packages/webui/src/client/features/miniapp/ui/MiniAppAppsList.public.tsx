@@ -88,10 +88,10 @@ export function MiniAppAppsList({
   const { rows, loading, error } = state.listing;
   const permissionSlice =
     permissionsPluginId === undefined ? undefined : state.permissions[permissionsPluginId];
-  /* The read that failed, the list that is unavailable and the permission slice
-   * that failed are events, not states: each is said once, and the list keeps
-   * the rows it has. */
-  useWebuiToastError(error);
+  /* The list that is unavailable and the permission slice that failed are
+   * events, not states: each is said once, and the list keeps the rows it has.
+   * A listing failure is rendered as the empty state below instead of toasting
+   * a raw kernel error. */
   useWebuiToastError(state.unavailable);
   useWebuiToastError(permissionSlice?.error);
   useWebuiMiniAppListingInterest("catalogue");
@@ -164,10 +164,18 @@ export function MiniAppAppsList({
     <WebuiSkeletonProjection>
       <div className="webui-miniapp-apps" data-testid="miniapp-apps">
         {listingRows.length === 0 ? (
-          <FeedbackEmpty
-            className="webui-plugin-empty"
-            title={"暂无已安装的 Mini App"}
-          />
+          error !== undefined ? (
+            <FeedbackEmpty
+              className="webui-plugin-empty"
+              title="当前内核版本不提供 Mini App 列表"
+              testId="miniapp-list-unavailable"
+            />
+          ) : (
+            <FeedbackEmpty
+              className="webui-plugin-empty"
+              title={"暂无已安装的 Mini App"}
+            />
+          )
         ) : null}
         <PluginRowList>
           {listingRows.map((item) => {

@@ -685,6 +685,62 @@ describe("the runtime adapter behind the port", () => {
     expect(JSON.stringify(list)).not.toContain(CREDENTIAL);
   });
 
+  it("falls back to the startable list when the installed listing stub throws", async () => {
+    const calls: string[] = [];
+    const port = createHarnessPortFromHost({
+      apiHost: { close: async () => {} },
+      cliService: {
+        listInstalledMiniApps: () => {
+          calls.push("listInstalledMiniApps");
+          throw new Error(
+            "This kernel does not expose the installed Mini App listing.",
+          );
+        },
+        listMiniApps: async () => {
+          calls.push("listMiniApps");
+          return { miniApps: [runtimeSummary] };
+        },
+        openMiniApp: async () => {
+          throw new Error("not used");
+        },
+        stopMiniApp: async () => undefined,
+      } as never,
+    });
+
+    await expect(port.listMiniApps!()).resolves.toEqual({
+      miniApps: [
+        {
+          pluginId: "fixture.miniapp",
+          displayName: "Fixture Mini App",
+          runtime: { kind: "process", status: "running" },
+        },
+      ],
+    });
+    expect(calls).toEqual(["listInstalledMiniApps", "listMiniApps"]);
+  });
+
+  it("reports the startable-list failure when the installed fallback also fails", async () => {
+    const port = createHarnessPortFromHost({
+      apiHost: { close: async () => {} },
+      cliService: {
+        listInstalledMiniApps: () => {
+          throw new Error("This kernel does not expose the installed Mini App listing.");
+        },
+        listMiniApps: async () => {
+          throw new Error("startable Mini App listing failed");
+        },
+        openMiniApp: async () => {
+          throw new Error("not used");
+        },
+        stopMiniApp: async () => undefined,
+      } as never,
+    });
+
+    await expect(port.listMiniApps!()).rejects.toThrow(
+      "startable Mini App listing failed",
+    );
+  });
+
   it("hands the launch over with the credential and the header its guard reads", async () => {
     const { port, calls } = scriptedHost();
 

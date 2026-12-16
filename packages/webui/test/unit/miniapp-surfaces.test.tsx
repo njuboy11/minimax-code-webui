@@ -1083,6 +1083,42 @@ describe("the Mini App surfaces report their failures through the toast", () => 
     expect(picker).not.toContain("FeedbackError");
   });
 
+  it("renders a Chinese empty state instead of toasting a raw listing error", async () => {
+    const workflows = createWebuiMiniAppWorkflows({
+      port: {
+        listMiniApps: async () => {
+          throw new Error(
+            "This kernel does not expose the installed Mini App listing.",
+          );
+        },
+        openMiniApp: async ({ pluginId }) => ({
+          pluginId,
+          viewUrl: "http://127.0.0.1:49152",
+        }),
+        stopMiniApp: async () => ({ success: true as const }),
+      },
+    });
+    await workflows.loadListing();
+
+    const appsMarkup = render(createElement(MiniAppAppsList, {}), workflows);
+    const pickerMarkup = render(
+      createElement(MiniAppPicker, { onOpened: () => undefined }),
+      workflows,
+    );
+    for (const markup of [appsMarkup, pickerMarkup]) {
+      expect(markup).toContain("当前内核版本不提供 Mini App 列表");
+      expect(markup).toContain('data-testid="miniapp-list-unavailable"');
+      expect(markup).not.toContain("does not expose");
+      expect(markup).not.toContain("暂无已安装的 Mini App");
+    }
+
+    const apps = source("MiniAppAppsList.public.tsx");
+    expect(apps).not.toContain("useWebuiToastError(error)");
+    const picker = source("MiniAppPicker.public.tsx");
+    expect(picker).not.toContain("state.listing.error : undefined");
+    expect(picker.match(/当前内核版本不提供 Mini App 列表/g)?.length).toBe(2);
+  });
+
   it("raises the stopped reason, the refusal and the unresolved session through the toast", () => {
     const view = source("MiniAppView.public.tsx");
     expect(view).toContain("useWebuiToastError(");
