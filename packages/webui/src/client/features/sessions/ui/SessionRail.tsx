@@ -266,16 +266,14 @@ function WebuiProjectListView({
   const onMoveProject = useCallback(
     (draggedKey: string, targetKey: string, position: WebuiProjectDropPosition) => {
       if (!onSaveProjectOrder) return;
-      const namedRegularKeys = regularProjectGroups
+      const regularKeys = regularProjectGroups.map((project) => project.key);
+      if (!regularKeys.includes(draggedKey) || !regularKeys.includes(targetKey)) return;
+      const nextRegular = moveWebuiProjectKey(regularKeys, draggedKey, targetKey, position);
+      if (nextRegular.every((key, index) => key === regularKeys[index])) return;
+      const trailingKeys = projects
         .map((project) => project.key)
-        .filter((key) => key !== WEBUI_UNASSIGNED_PROJECT_KEY);
-      if (!namedRegularKeys.includes(draggedKey)) return;
-      const nextRegular = moveWebuiProjectKey(namedRegularKeys, draggedKey, targetKey, position);
-      if (nextRegular.every((key, index) => key === namedRegularKeys[index])) return;
-      const trailingNamedKeys = projects
-        .map((project) => project.key)
-        .filter((key) => key !== WEBUI_UNASSIGNED_PROJECT_KEY && !nextRegular.includes(key));
-      onSaveProjectOrder([...nextRegular, ...trailingNamedKeys]);
+        .filter((key) => !nextRegular.includes(key));
+      onSaveProjectOrder([...nextRegular, ...trailingKeys]);
     },
     [onSaveProjectOrder, projects, regularProjectGroups],
   );

@@ -19,7 +19,6 @@ import { sessionHash } from "../../../projection/common/router.js";
 import type { WebuiSessionActivityMap } from "../projection/session-activity.js";
 import {
   PROJECT_SESSION_BATCH_SIZE,
-  WEBUI_UNASSIGNED_PROJECT_KEY,
   matchesWebuiSessionQuery,
   type WebuiProjectDropPosition,
   type WebuiProjectGroup,
@@ -284,14 +283,11 @@ export function ProjectList({
           const expanded = expandedProjects.has(project.key);
           const projectName = projectNames?.[project.key] ?? project.name;
           const visibleSessions = visibleSessionsByProject.get(project.key) ?? { sessionIds: [], hasMore: false };
-          const isUnassigned = project.key === WEBUI_UNASSIGNED_PROJECT_KEY;
           const dropPosition =
             reorderable && projectDropTarget?.key === project.key
               ? projectDropTarget.position
               : undefined;
           const dropPositionAt = (event: ReactDragEvent<HTMLElement>): WebuiProjectDropPosition => {
-            if (isUnassigned) return "before";
-            if (projectDropTarget?.key === project.key) return projectDropTarget.position;
             const rect = event.currentTarget.getBoundingClientRect();
             return event.clientY < rect.top + rect.height / 2 ? "before" : "after";
           };
@@ -339,7 +335,7 @@ export function ProjectList({
                     onToggleProject(project.key);
                   }}
                   onContextMenu={(event) => onOpenProjectMenu(event, project)}
-                  draggable={reorderable ? !isUnassigned : true}
+                  draggable
                   onDragStart={(event) => {
                     if (reorderable) {
                       setDraggingProjectKey(project.key);

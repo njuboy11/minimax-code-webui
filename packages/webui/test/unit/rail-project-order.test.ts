@@ -2,10 +2,11 @@
 //
 // The rail's project rows are stored browser-locally once the person drags
 // them. These cases pin the two layers — the default (creation order, 未选项目
-// last) and the saved dragged order that overrides it — plus the drag move
-// helper and the storage round-trip. The VM105 data is the load-bearing case:
-// the records arrive as 未选项目, bunny, workspace, and the rail must show
-// workspace → bunny → 未选项目 with 未选项目 fixed last.
+// last) and the saved dragged order that overrides it (any row, including
+// 未选项目, can sit anywhere) — plus the drag move helper and the storage
+// round-trip. The VM105 data is the load-bearing case: the records arrive as
+// 未选项目, bunny, workspace, and with no saved order the rail must show
+// workspace → bunny → 未选项目.
 
 import { describe, expect, it } from "vitest";
 import {
@@ -85,11 +86,16 @@ describe("sortWebuiProjects", () => {
     expect(names(sorted)).toEqual(["bunny", "workspace", "late", "未选项目"]);
   });
 
-  it("never lets a saved order move 未选项目 out of last place", () => {
+  it("lets a saved order place 未选项目 first or in the middle", () => {
     const unassigned = VM105_PROJECTS[0]!;
+    const bunny = VM105_PROJECTS[1]!;
     const workspace = VM105_PROJECTS[2]!;
-    const sorted = sortWebuiProjects(VM105_PROJECTS, [unassigned.key, workspace.key]);
-    expect(names(sorted)).toEqual(["workspace", "bunny", "未选项目"]);
+    expect(
+      names(sortWebuiProjects(VM105_PROJECTS, [unassigned.key, workspace.key, bunny.key])),
+    ).toEqual(["未选项目", "workspace", "bunny"]);
+    expect(
+      names(sortWebuiProjects(VM105_PROJECTS, [workspace.key, unassigned.key, bunny.key])),
+    ).toEqual(["workspace", "未选项目", "bunny"]);
   });
 
   it("falls back to recent activity for groups built without project records", () => {
@@ -103,21 +109,44 @@ describe("sortWebuiProjects", () => {
 });
 
 describe("moveWebuiProjectKey", () => {
-  const order = ["workspace", "bunny"];
+  const order = ["workspace", "bunny", WEBUI_UNASSIGNED_PROJECT_KEY];
 
   it("moves a project after another", () => {
-    expect(moveWebuiProjectKey(order, "workspace", "bunny", "after")).toEqual(["bunny", "workspace"]);
-  });
-
-  it("moves a project before another", () => {
-    expect(moveWebuiProjectKey(["bunny", "workspace"], "workspace", "bunny", "before")).toEqual([
-      "workspace",
+    expect(moveWebuiProjectKey(order, "workspace", "bunny", "after")).toEqual([
       "bunny",
+      "workspace",
+      WEBUI_UNASSIGNED_PROJECT_KEY,
     ]);
   });
 
-  it("appends to the end when dropped on 未选项目 or an unknown target", () => {
-    expect(moveWebuiProjectKey(["workspace", "bunny"], "workspace", WEBUI_UNASSIGNED_PROJECT_KEY, "before")).toEqual([
+  it("moves a project before another", () => {
+    expect(moveWebuiProjectKey(order, "workspace", "bunny", "before")).toEqual(order);
+  });
+
+  it("moves a named project after 未选项目", () => {
+    expect(moveWebuiProjectKey(order, "workspace", WEBUI_UNASSIGNED_PROJECT_KEY, "after")).toEqual([
+      "bunny",
+      WEBUI_UNASSIGNED_PROJECT_KEY,
+      "workspace",
+    ]);
+  });
+
+  it("moves 未选项目 before a named project or between named projects", () => {
+    expect(moveWebuiProjectKey(order, WEBUI_UNASSIGNED_PROJECT_KEY, "workspace", "before")).toEqual([
+      WEBUI_UNASSIGNED_PROJECT_KEY,
+      "workspace",
+      "bunny",
+    ]);
+    expect(moveWebuiProjectKey(order, WEBUI_UNASSIGNED_PROJECT_KEY, "workspace", "after")).toEqual([
+      "workspace",
+      WEBUI_UNASSIGNED_PROJECT_KEY,
+      "bunny",
+    ]);
+    expect(moveWebuiProjectKey(order, WEBUI_UNASSIGNED_PROJECT_KEY, "bunny", "after")).toEqual(order);
+  });
+
+  it("appends to the end when dropped on an unknown target", () => {
+    expect(moveWebuiProjectKey(["workspace", "bunny"], "workspace", "missing", "after")).toEqual([
       "bunny",
       "workspace",
     ]);

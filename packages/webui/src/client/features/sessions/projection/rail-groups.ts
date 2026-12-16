@@ -40,10 +40,10 @@ export type WebuiProjectDropPosition = "before" | "after";
  *    the list. Keys it does not mention keep the default order and follow it.
  * 2. The default order: named projects by creation order (`projectId`), so it
  *    is stable and does not reshuffle when sessions run; projects built without
- *    records fall back to most recent activity.
+ *    records fall back to most recent activity. 未选项目 comes last by default.
  *
- * 未选项目 is always last, dragged or not, so it cannot sit in front of named
- * projects.
+ * A saved order may place any project — including 未选项目 — anywhere; the
+ * default-last rule only decides where unlisted projects land.
  */
 export function sortWebuiProjects(
   projects: readonly WebuiProjectGroup[],
@@ -51,6 +51,10 @@ export function sortWebuiProjects(
 ): readonly WebuiProjectGroup[] {
   const savedRank = new Map(savedOrder.map((key, index) => [key, index]));
   const compareDefault = (left: WebuiProjectGroup, right: WebuiProjectGroup): number => {
+    const leftUnassigned = left.key === WEBUI_UNASSIGNED_PROJECT_KEY;
+    const rightUnassigned = right.key === WEBUI_UNASSIGNED_PROJECT_KEY;
+    if (leftUnassigned !== rightUnassigned) return leftUnassigned ? 1 : -1;
+    if (leftUnassigned && rightUnassigned) return 0;
     if (
       left.projectId !== undefined &&
       right.projectId !== undefined &&
@@ -61,10 +65,6 @@ export function sortWebuiProjects(
     return right.updatedAt - left.updatedAt;
   };
   return [...projects].sort((left, right) => {
-    const leftUnassigned = left.key === WEBUI_UNASSIGNED_PROJECT_KEY;
-    const rightUnassigned = right.key === WEBUI_UNASSIGNED_PROJECT_KEY;
-    if (leftUnassigned !== rightUnassigned) return leftUnassigned ? 1 : -1;
-    if (leftUnassigned && rightUnassigned) return 0;
     const leftRank = savedRank.get(left.key);
     const rightRank = savedRank.get(right.key);
     if (leftRank !== undefined && rightRank !== undefined) return leftRank - rightRank;
@@ -75,9 +75,9 @@ export function sortWebuiProjects(
 }
 
 /**
- * Moves `draggedKey` before or after `targetKey` in the named project list.
- * A target that is not one of the named rows (未选项目, which stays last) puts
- * the dragged project at the end. Unknown or self drops leave the list as-is.
+ * Moves `draggedKey` before or after `targetKey` in the project list. Any row,
+ * including 未选项目, can be moved. A target not in the list puts the dragged
+ * project at the end; unknown or self drops leave the list as-is.
  */
 export function moveWebuiProjectKey(
   orderedKeys: readonly string[],
